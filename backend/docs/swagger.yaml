@@ -1,0 +1,1643 @@
+basePath: /api/v1
+definitions:
+  admin.AdminMeResponse:
+    properties:
+      is_admin:
+        type: boolean
+      user:
+        $ref: '#/definitions/domain.AdminUserListItem'
+    type: object
+  admin.AssignRoleRequest:
+    properties:
+      active:
+        type: boolean
+      role_id:
+        type: integer
+    required:
+    - role_id
+    type: object
+  admin.CreateRoleRequest:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      permission_ids:
+        items:
+          type: integer
+        type: array
+    required:
+    - name
+    type: object
+  admin.RejectVerificationRequest:
+    properties:
+      reason:
+        type: string
+    type: object
+  admin.TogglePermissionRequest:
+    properties:
+      granted:
+        type: boolean
+      permission_id:
+        type: integer
+    required:
+    - permission_id
+    type: object
+  admin.UpdateRoleRequest:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      permission_ids:
+        items:
+          type: integer
+        type: array
+    type: object
+  admin.UpdateUserStatusRequest:
+    properties:
+      reset_locked:
+        type: boolean
+      status:
+        type: string
+    type: object
+  admin.UserListResponse:
+    properties:
+      limit:
+        type: integer
+      page:
+        type: integer
+      total:
+        type: integer
+      users:
+        items:
+          $ref: '#/definitions/domain.AdminUserListItem'
+        type: array
+    type: object
+  auth.CreateEducatorProfileRequest:
+    properties:
+      bio:
+        example: Passionate about STEM education for over 10 years.
+        type: string
+      display_name:
+        example: Dr. John Doe
+        type: string
+      headline:
+        example: Senior Mathematics Teacher
+        type: string
+      qualification_summary:
+        example: PhD in Applied Mathematics
+        type: string
+      years_of_experience:
+        example: 10
+        minimum: 0
+        type: integer
+    required:
+    - display_name
+    type: object
+  auth.CreateLearnerProfileRequest:
+    properties:
+      date_of_birth:
+        example: "2012-05-18"
+        type: string
+      first_name:
+        example: Alice
+        type: string
+      grade_level:
+        example: Grade 10
+        type: string
+      last_name:
+        example: Smith
+        type: string
+      verification_document_name:
+        example: grade_9_certificate.pdf
+        type: string
+      verification_document_type:
+        example: Grade 9 Certificate
+        type: string
+      verification_document_url:
+        example: /uploads/documents/cert.pdf
+        type: string
+    required:
+    - date_of_birth
+    - first_name
+    - grade_level
+    - last_name
+    type: object
+  auth.LinkParentRequest:
+    properties:
+      learner_profile_id:
+        example: 00000000-0000-0000-0000-000000000000
+        type: string
+      parent_profile_id:
+        example: 00000000-0000-0000-0000-000000000000
+        type: string
+      relationship_type:
+        example: mother
+        type: string
+    required:
+    - learner_profile_id
+    - parent_profile_id
+    type: object
+  auth.LockoutStatusResponse:
+    properties:
+      locked:
+        type: boolean
+    type: object
+  auth.LoginRequest:
+    properties:
+      email:
+        example: user@example.com
+        type: string
+      password:
+        example: Secret123!
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  auth.LoginResponse:
+    properties:
+      access_token:
+        type: string
+      expires_in:
+        description: expiration duration in seconds
+        type: integer
+      token_type:
+        type: string
+      user:
+        $ref: '#/definitions/domain.User'
+    type: object
+  auth.RegisterRequest:
+    properties:
+      email:
+        example: user@example.com
+        type: string
+      password:
+        example: Secret123!
+        minLength: 8
+        type: string
+      phone_number:
+        example: "+1234567890"
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  auth.ResendVerificationRequest:
+    properties:
+      email:
+        example: user@example.com
+        type: string
+    required:
+    - email
+    type: object
+  auth.UploadResponse:
+    properties:
+      file_name:
+        type: string
+      file_size:
+        type: integer
+      file_url:
+        type: string
+    type: object
+  auth.VerifyEmailRequest:
+    properties:
+      code:
+        example: "123456"
+        type: string
+      email:
+        example: user@example.com
+        type: string
+    required:
+    - code
+    - email
+    type: object
+  domain.AdminStats:
+    properties:
+      active_students:
+        type: integer
+      educator_profiles:
+        type: integer
+      locked_accounts:
+        type: integer
+      multi_profile_users:
+        type: integer
+      parent_profiles:
+        type: integer
+      pending_student_verifications:
+        type: integer
+      total_users:
+        type: integer
+      verified_educators:
+        type: integer
+      verified_students:
+        type: integer
+    type: object
+  domain.AdminUserListItem:
+    properties:
+      created_at:
+        type: string
+      educator_profile:
+        $ref: '#/definitions/domain.EducatorSummary'
+      email:
+        type: string
+      email_verified:
+        type: boolean
+      failed_login_attempts:
+        type: integer
+      has_educator_profile:
+        type: boolean
+      has_learner_profile:
+        type: boolean
+      has_parent_profile:
+        type: boolean
+      id:
+        type: string
+      learner_profile:
+        $ref: '#/definitions/domain.LearnerSummary'
+      locked_until:
+        type: string
+      parent_profile:
+        $ref: '#/definitions/domain.ParentSummary'
+      permissions:
+        items:
+          type: string
+        type: array
+      phone_number:
+        type: string
+      phone_verified:
+        type: boolean
+      roles:
+        items:
+          type: string
+        type: array
+      status:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  domain.EducatorProfile:
+    properties:
+      account_status:
+        type: string
+      bio:
+        type: string
+      created_at:
+        type: string
+      display_name:
+        type: string
+      headline:
+        type: string
+      id:
+        type: string
+      qualification_summary:
+        type: string
+      updated_at:
+        type: string
+      user_id:
+        type: string
+      verification_status:
+        type: string
+      years_of_experience:
+        type: integer
+    type: object
+  domain.EducatorSummary:
+    properties:
+      account_status:
+        type: string
+      display_name:
+        type: string
+      headline:
+        type: string
+      id:
+        type: string
+      specialty:
+        type: string
+      verification_status:
+        type: string
+      years_of_experience:
+        type: integer
+    type: object
+  domain.HealthResponse:
+    properties:
+      database:
+        type: string
+      status:
+        type: string
+      version:
+        type: string
+    type: object
+  domain.LearnerProfile:
+    properties:
+      created_at:
+        type: string
+      date_of_birth:
+        type: string
+      first_name:
+        type: string
+      grade_level:
+        type: string
+      grade_level_verified:
+        type: boolean
+      grade_level_verified_at:
+        type: string
+      id:
+        type: string
+      last_name:
+        type: string
+      parents:
+        description: '2-to-many relationship: A Learner can have at most 2 ParentProfiles'
+        items:
+          $ref: '#/definitions/domain.ParentProfile'
+        type: array
+      status:
+        type: string
+      updated_at:
+        type: string
+      user_id:
+        type: string
+      verification_document_name:
+        type: string
+      verification_document_type:
+        type: string
+      verification_document_url:
+        type: string
+      verification_notes:
+        type: string
+      verification_status:
+        type: string
+    type: object
+  domain.LearnerSummary:
+    properties:
+      date_of_birth:
+        type: string
+      first_name:
+        type: string
+      grade_level:
+        type: string
+      grade_level_verified:
+        type: boolean
+      grade_level_verified_at:
+        type: string
+      id:
+        type: string
+      last_name:
+        type: string
+      status:
+        type: string
+      verification_document_name:
+        type: string
+      verification_document_type:
+        type: string
+      verification_document_url:
+        type: string
+      verification_notes:
+        type: string
+      verification_status:
+        type: string
+    type: object
+  domain.ParentProfile:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      learners:
+        description: '2-to-many relationship: A Parent can have many Student/Learner
+          profiles'
+        items:
+          $ref: '#/definitions/domain.LearnerProfile'
+        type: array
+      status:
+        type: string
+      updated_at:
+        type: string
+      user_id:
+        type: string
+    type: object
+  domain.ParentSummary:
+    properties:
+      id:
+        type: string
+      learner_count:
+        type: integer
+      status:
+        type: string
+    type: object
+  domain.PermissionItem:
+    properties:
+      code:
+        type: string
+      created_at:
+        type: string
+      description:
+        type: string
+      id:
+        type: integer
+      module:
+        type: string
+    type: object
+  domain.RoleItem:
+    properties:
+      created_at:
+        type: string
+      description:
+        type: string
+      id:
+        type: integer
+      is_system:
+        type: boolean
+      name:
+        type: string
+      permissions:
+        items:
+          $ref: '#/definitions/domain.PermissionItem'
+        type: array
+      user_count:
+        type: integer
+    type: object
+  domain.StudentVerificationItem:
+    properties:
+      created_at:
+        type: string
+      date_of_birth:
+        type: string
+      first_name:
+        type: string
+      grade_level:
+        type: string
+      grade_level_verified:
+        type: boolean
+      grade_level_verified_at:
+        type: string
+      last_name:
+        type: string
+      learner_profile_id:
+        type: string
+      status:
+        type: string
+      user_email:
+        type: string
+      user_id:
+        type: string
+      verification_document_name:
+        type: string
+      verification_document_type:
+        type: string
+      verification_document_url:
+        type: string
+      verification_notes:
+        type: string
+      verification_status:
+        type: string
+    type: object
+  domain.User:
+    properties:
+      created_at:
+        type: string
+      educator_profile:
+        $ref: '#/definitions/domain.EducatorProfile'
+      email:
+        type: string
+      email_verified:
+        type: boolean
+      email_verified_at:
+        type: string
+      failed_login_attempts:
+        type: integer
+      id:
+        type: string
+      learner_profile:
+        allOf:
+        - $ref: '#/definitions/domain.LearnerProfile'
+        description: 1-to-1 relationships to each profile type (a user may hold any
+          combination of profiles)
+      locked_until:
+        type: string
+      parent_profile:
+        $ref: '#/definitions/domain.ParentProfile'
+      phone_number:
+        type: string
+      phone_verified:
+        type: boolean
+      phone_verified_at:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  response.Response:
+    properties:
+      data: {}
+      error: {}
+      message:
+        type: string
+      success:
+        type: boolean
+    type: object
+host: localhost:8080
+info:
+  contact: {}
+  description: Modular Go Backend with Clean Delivery & Domain Separation.
+  title: Adadiko Backend API
+  version: "1.0"
+paths:
+  /admin/me:
+    get:
+      description: Check if the authenticated user has administrative privileges and
+        return user details
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/admin.AdminMeResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Verify administrator session
+      tags:
+      - admin
+  /admin/permissions:
+    get:
+      description: Retrieve all available system permissions grouped by module
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/domain.PermissionItem'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: List platform permissions
+      tags:
+      - admin
+  /admin/roles:
+    get:
+      description: Retrieve all system and custom RBAC roles with associated permissions
+        and assigned user counts
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/domain.RoleItem'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: List platform RBAC roles
+      tags:
+      - admin
+    post:
+      consumes:
+      - application/json
+      description: Create a new custom platform role with specified permissions
+      parameters:
+      - description: Create role payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admin.CreateRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.RoleItem'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Create custom RBAC role
+      tags:
+      - admin
+  /admin/roles/{id}:
+    put:
+      consumes:
+      - application/json
+      description: Update a custom role's name, description, and assigned permissions
+      parameters:
+      - description: Role ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Update role payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admin.UpdateRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.RoleItem'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Update RBAC role
+      tags:
+      - admin
+  /admin/stats:
+    get:
+      description: Fetch platform metrics including total users, student/educator/parent
+        counts, and pending verifications
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.AdminStats'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Platform operations statistics
+      tags:
+      - admin
+  /admin/users:
+    get:
+      description: Retrieve paginated list of users filtered by role, profile type,
+        account status, or search keywords
+      parameters:
+      - default: 1
+        description: Page number
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size
+        in: query
+        name: limit
+        type: integer
+      - description: Search query by name or email
+        in: query
+        name: search
+        type: string
+      - description: Filter by role (e.g. admin, student, content-creator)
+        in: query
+        name: role
+        type: string
+      - description: Filter by profile type (student, educator, parent, multi, all)
+        in: query
+        name: profile_type
+        type: string
+      - description: Filter by account status (active, locked, pending, disabled)
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/admin.UserListResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: List platform users with filtering and pagination
+      tags:
+      - admin
+  /admin/users/{id}:
+    get:
+      description: Retrieve detailed user account information, attached profiles (learner,
+        educator, parent), and inherited permissions
+      parameters:
+      - description: User UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.AdminUserListItem'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Get user details by ID
+      tags:
+      - admin
+  /admin/users/{id}/permissions:
+    post:
+      consumes:
+      - application/json
+      description: Grant or revoke a direct permission on a user account
+      parameters:
+      - description: User UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Permission toggle payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admin.TogglePermissionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Toggle direct user permission
+      tags:
+      - admin
+  /admin/users/{id}/role:
+    post:
+      consumes:
+      - application/json
+      description: Assign or change active status of a role on a user account
+      parameters:
+      - description: User UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Role assignment payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admin.AssignRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.AdminUserListItem'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Assign or toggle user role
+      tags:
+      - admin
+  /admin/users/{id}/role/toggle:
+    post:
+      consumes:
+      - application/json
+      description: Activate or deactivate a role for a user (alias for role assignment)
+      parameters:
+      - description: User UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Role toggle payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admin.AssignRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.AdminUserListItem'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Toggle user role
+      tags:
+      - admin
+  /admin/users/{id}/status:
+    put:
+      consumes:
+      - application/json
+      description: Update account status (active, disabled, suspended) and optionally
+        reset failed login attempts and lockout
+      parameters:
+      - description: User UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User status update payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admin.UpdateUserStatusRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Update user account status or unlock account
+      tags:
+      - admin
+  /admin/verifications/students:
+    get:
+      description: Retrieve student grade level certificate verification submissions
+        filtered by status
+      parameters:
+      - default: pending
+        description: Verification status (pending, approved, rejected, all)
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/domain.StudentVerificationItem'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: List student document verifications
+      tags:
+      - admin
+  /admin/verifications/students/{id}/approve:
+    post:
+      description: Approve a student's grade level verification document and mark
+        profile verified
+      parameters:
+      - description: Learner profile UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Approve student verification
+      tags:
+      - admin
+  /admin/verifications/students/{id}/reject:
+    post:
+      consumes:
+      - application/json
+      description: Reject a student's grade level verification document with an optional
+        reason/note
+      parameters:
+      - description: Learner profile UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Rejection reason payload
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/admin.RejectVerificationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Reject student verification
+      tags:
+      - admin
+  /auth/lockout-status:
+    get:
+      description: Check whether a user account is temporarily locked due to consecutive
+        failed login attempts
+      parameters:
+      - description: User email address
+        in: query
+        name: email
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/auth.LockoutStatusResponse'
+              type: object
+      summary: Check account lockout status
+      tags:
+      - auth
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Authenticate user with email and password, returning JWT access
+        token
+      parameters:
+      - description: Login credentials
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/auth.LoginResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Login user
+      tags:
+      - auth
+  /auth/profiles/educator/{userId}:
+    post:
+      consumes:
+      - application/json
+      description: Attach an educator profile to an existing user account
+      parameters:
+      - description: User UUID
+        in: path
+        name: userId
+        required: true
+        type: string
+      - description: Educator profile payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.CreateEducatorProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.EducatorProfile'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Create educator profile
+      tags:
+      - auth
+  /auth/profiles/learner/{userId}:
+    post:
+      consumes:
+      - application/json
+      description: Attach a learner/student profile to an existing user account
+      parameters:
+      - description: User UUID
+        in: path
+        name: userId
+        required: true
+        type: string
+      - description: Learner profile payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.CreateLearnerProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.LearnerProfile'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Create learner profile
+      tags:
+      - auth
+  /auth/profiles/link-parent:
+    post:
+      consumes:
+      - application/json
+      description: Associate a parent profile with a learner profile (max 2 parents
+        per learner)
+      parameters:
+      - description: Parent-learner link payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.LinkParentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Link parent to learner
+      tags:
+      - auth
+  /auth/profiles/parent/{userId}:
+    post:
+      description: Attach a parent profile to an existing user account
+      parameters:
+      - description: User UUID
+        in: path
+        name: userId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.ParentProfile'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Create parent profile
+      tags:
+      - auth
+  /auth/register:
+    post:
+      consumes:
+      - application/json
+      description: Create a new user account with email and password complexity check
+        (min 8 chars, 1 uppercase, 1 lowercase, 1 digit, 1 special char)
+      parameters:
+      - description: Registration payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.User'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Response'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Register a new user
+      tags:
+      - auth
+  /auth/resend-verification:
+    post:
+      consumes:
+      - application/json
+      description: Dispatch a fresh verification code and email to user inbox
+      parameters:
+      - description: Email payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.ResendVerificationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Resend email verification
+      tags:
+      - auth
+  /auth/upload:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Upload an allowed document (PDF, PNG, JPG, JPEG, WEBP, DOC, DOCX)
+        up to 10MB
+      parameters:
+      - description: Document file to upload
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/auth.UploadResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Upload verification or educational document
+      tags:
+      - auth
+  /auth/users/{id}:
+    get:
+      description: Get user account details along with any attached profiles (Learner,
+        Educator, Parent)
+      parameters:
+      - description: User UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.User'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Get user by ID
+      tags:
+      - auth
+  /auth/verify-email:
+    get:
+      description: Redirect user from verification email link directly to frontend
+        OTP verification page
+      parameters:
+      - description: User email address
+        in: query
+        name: email
+        type: string
+      responses:
+        "307":
+          description: Temporary Redirect
+          schema:
+            type: string
+      summary: Verify email via link redirect
+      tags:
+      - auth
+    post:
+      consumes:
+      - application/json
+      description: Confirm user email using either a 6-digit code or token
+      parameters:
+      - description: Verification payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.VerifyEmailRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.User'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Verify user email
+      tags:
+      - auth
+  /health:
+    get:
+      description: Get system status and database connection health
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.HealthResponse'
+              type: object
+      summary: Health check
+      tags:
+      - health
+  /uploads:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Upload an allowed document (PDF, PNG, JPG, JPEG, WEBP, DOC, DOCX)
+        up to 10MB
+      parameters:
+      - description: Document file to upload
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/auth.UploadResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Upload verification or educational document
+      tags:
+      - auth
+securityDefinitions:
+  BearerAuth:
+    description: Type "Bearer" followed by a space and JWT token.
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
