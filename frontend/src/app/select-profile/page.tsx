@@ -1,5 +1,5 @@
 import React from "react";
-import { SelectProfileAuthScreen } from "@/components/flow/SelectProfileAuthScreen";
+import { SelectProfileAuthScreen } from "@/features/onboarding/components/SelectProfileAuthScreen";
 
 export default function SelectProfilePage() {
   return <SelectProfileAuthScreen />;

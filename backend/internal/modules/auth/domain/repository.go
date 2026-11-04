@@ -20,7 +20,6 @@ type UserRepository interface {
 	// Email Verification Tokens
 	CreateVerificationToken(ctx context.Context, token *EmailVerificationToken) error
 	GetVerificationTokenByCode(ctx context.Context, email, code string) (*EmailVerificationToken, error)
-	GetVerificationTokenByToken(ctx context.Context, token string) (*EmailVerificationToken, error)
 	MarkVerificationTokenUsed(ctx context.Context, id uuid.UUID) error
 }
 

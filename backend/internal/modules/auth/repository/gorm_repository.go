@@ -223,20 +223,6 @@ func (r *GormAuthRepository) GetVerificationTokenByCode(ctx context.Context, ema
 	return &token, nil
 }
 
-func (r *GormAuthRepository) GetVerificationTokenByToken(ctx context.Context, tokenStr string) (*domain.EmailVerificationToken, error) {
-	var token domain.EmailVerificationToken
-	err := r.db.WithContext(ctx).
-		Where("token = ? AND used_at IS NULL", tokenStr).
-		First(&token).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, domain.ErrInvalidVerificationCode
-		}
-		return nil, err
-	}
-	return &token, nil
-}
-
 func (r *GormAuthRepository) MarkVerificationTokenUsed(ctx context.Context, id uuid.UUID) error {
 	now := time.Now().UTC()
 	return r.db.WithContext(ctx).

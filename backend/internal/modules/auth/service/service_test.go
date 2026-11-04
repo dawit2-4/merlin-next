@@ -100,10 +100,6 @@ func (m *mockAuthRepo) GetVerificationTokenByCode(ctx context.Context, email, co
 	return nil, nil
 }
 
-func (m *mockAuthRepo) GetVerificationTokenByToken(ctx context.Context, token string) (*domain.EmailVerificationToken, error) {
-	return nil, nil
-}
-
 func (m *mockAuthRepo) MarkVerificationTokenUsed(ctx context.Context, id uuid.UUID) error {
 	return nil
 }

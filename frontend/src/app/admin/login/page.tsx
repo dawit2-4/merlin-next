@@ -16,8 +16,8 @@ import {
   Moon,
   CheckCircle2,
 } from "lucide-react";
-import { authService, LoginPayload } from "@/services/authService";
-import { adminService } from "@/services/adminService";
+import { authService, LoginPayload } from "@/features/auth/services/authService";
+import { adminService } from "@/features/admin/services/adminService";
 
 export default function AdminLoginPage() {
   const router = useRouter();

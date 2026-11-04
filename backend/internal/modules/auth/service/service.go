@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"math/big"
 	"strings"
@@ -128,19 +127,14 @@ func (s *authService) Register(ctx context.Context, email, password string, phon
 		return nil, err
 	}
 
-	// 6. Generate verification code and secure token
+	// 6. Generate 6-digit verification code
 	codeNum, _ := rand.Int(rand.Reader, big.NewInt(900000))
 	code := fmt.Sprintf("%06d", codeNum.Int64()+100000)
-
-	rawBytes := make([]byte, 32)
-	_, _ = rand.Read(rawBytes)
-	rawToken := hex.EncodeToString(rawBytes)
 
 	tokenObj := &domain.EmailVerificationToken{
 		ID:        uuid.New(),
 		UserID:    user.ID,
 		Email:     user.Email,
-		Token:     rawToken,
 		Code:      code,
 		ExpiresAt: time.Now().UTC().Add(24 * time.Hour),
 	}
@@ -148,7 +142,7 @@ func (s *authService) Register(ctx context.Context, email, password string, phon
 
 	// 7. Dispatch verification email via mailer
 	if s.mailer != nil {
-		_ = s.mailer.SendVerificationEmail(ctx, user.Email, rawToken, code)
+		_ = s.mailer.SendVerificationEmail(ctx, user.Email, "", code)
 	}
 
 	return user, nil
@@ -207,15 +201,10 @@ func (s *authService) ResendVerification(ctx context.Context, email string) erro
 	codeNum, _ := rand.Int(rand.Reader, big.NewInt(900000))
 	code := fmt.Sprintf("%06d", codeNum.Int64()+100000)
 
-	rawBytes := make([]byte, 32)
-	_, _ = rand.Read(rawBytes)
-	rawToken := hex.EncodeToString(rawBytes)
-
 	tokenObj := &domain.EmailVerificationToken{
 		ID:        uuid.New(),
 		UserID:    user.ID,
 		Email:     user.Email,
-		Token:     rawToken,
 		Code:      code,
 		ExpiresAt: time.Now().UTC().Add(24 * time.Hour),
 	}
@@ -224,7 +213,7 @@ func (s *authService) ResendVerification(ctx context.Context, email string) erro
 	}
 
 	if s.mailer != nil {
-		return s.mailer.SendVerificationEmail(ctx, user.Email, rawToken, code)
+		return s.mailer.SendVerificationEmail(ctx, user.Email, "", code)
 	}
 
 	return nil

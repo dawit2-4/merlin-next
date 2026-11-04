@@ -3,9 +3,9 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Mail, Lock, Eye, EyeOff, CheckCircle2, AlertCircle, ArrowLeft, Phone } from "lucide-react";
-import { authService, LoginPayload, RegisterPayload, LoginResult } from "@/services/authService";
+import { authService, LoginPayload, RegisterPayload, LoginResult } from "@/features/auth/services/authService";
 import { apiRequest } from "@/lib/api";
-import { Logo } from "@/components/common/Logo";
+import { Logo } from "@/components/shared/Logo";
 
 interface LoginScreenProps {
   initialTab?: "signin" | "signup";

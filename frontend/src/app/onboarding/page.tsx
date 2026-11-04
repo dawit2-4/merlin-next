@@ -1,13 +1,13 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { WelcomeScreen } from "@/components/flow/WelcomeScreen";
-import { CreateAccountScreen } from "@/components/flow/CreateAccountScreen";
-import { EmailVerificationScreen } from "@/components/flow/EmailVerificationScreen";
-import { FinishAccountSetupScreen } from "@/components/flow/FinishAccountSetupScreen";
-import { SelectProfileAuthScreen } from "@/components/flow/SelectProfileAuthScreen";
-import { StudentDashboardScreen } from "@/components/flow/StudentDashboardScreen";
-import { LoginScreen } from "@/components/flow/LoginScreen";
+import { WelcomeScreen } from "@/features/onboarding/components/WelcomeScreen";
+import { CreateAccountScreen } from "@/features/auth/components/CreateAccountScreen";
+import { EmailVerificationScreen } from "@/features/auth/components/EmailVerificationScreen";
+import { FinishAccountSetupScreen } from "@/features/onboarding/components/FinishAccountSetupScreen";
+import { SelectProfileAuthScreen } from "@/features/onboarding/components/SelectProfileAuthScreen";
+import { StudentDashboardScreen } from "@/features/dashboard/components/StudentDashboardScreen";
+import { LoginScreen } from "@/features/auth/components/LoginScreen";
 
 export default function OnboardingPage() {
   const [currentStep, setCurrentStep] = useState<number>(1);

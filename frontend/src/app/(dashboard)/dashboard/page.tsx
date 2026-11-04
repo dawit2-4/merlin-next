@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { StudentDashboardScreen } from "@/components/flow/StudentDashboardScreen";
-import { ParentDashboardScreen } from "@/components/flow/ParentDashboardScreen";
-import { EducatorDashboardScreen } from "@/components/flow/EducatorDashboardScreen";
+import { StudentDashboardScreen } from "@/features/dashboard/components/StudentDashboardScreen";
+import { ParentDashboardScreen } from "@/features/dashboard/components/ParentDashboardScreen";
+import { EducatorDashboardScreen } from "@/features/dashboard/components/EducatorDashboardScreen";
 
 export default function DashboardPage() {
   const [role, setRole] = useState<string>("student");

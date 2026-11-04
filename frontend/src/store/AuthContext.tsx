@@ -7,7 +7,7 @@ import {
   RegisterPayload,
   CreateLearnerProfilePayload,
 } from "@/types/auth";
-import { authService } from "@/services/authService";
+import { authService } from "@/features/auth/services/authService";
 import { STORAGE_KEYS } from "@/constants/storage";
 
 export interface AuthContextType {

@@ -38,7 +38,7 @@ import {
   RoleItem,
   PermissionItem,
   StudentVerificationItem,
-} from "@/services/adminService";
+} from "@/features/admin/services/adminService";
 import { UserDetailModal } from "./UserDetailModal";
 import { CreateRoleModal } from "./CreateRoleModal";
 import { DocumentViewerModal } from "./DocumentViewerModal";

@@ -3,8 +3,8 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { ShieldAlert, ArrowLeft, LogIn, Loader2, RefreshCw } from "lucide-react";
-import { adminService, AdminUserListItem } from "@/services/adminService";
-import { AdminDashboard } from "@/components/admin/AdminDashboard";
+import { adminService, AdminUserListItem } from "@/features/admin/services/adminService";
+import { AdminDashboard } from "@/features/admin/components/AdminDashboard";
 import { ApiError } from "@/lib/api";
 
 export default function AdminPage() {

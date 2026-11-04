@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { Send } from "lucide-react";
-import { Logo } from "../common/Logo";
+import { Logo } from "../shared/Logo";
 
 export const Footer = () => {
   return (

@@ -1,5 +1,5 @@
 import React from "react";
-import { ProfileDetailsScreen } from "@/components/flow/ProfileDetailsScreen";
+import { ProfileDetailsScreen } from "@/features/onboarding/components/ProfileDetailsScreen";
 
 export default function ProfileDetailsPage() {
   return <ProfileDetailsScreen />;

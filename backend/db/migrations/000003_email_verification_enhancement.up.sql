@@ -1,6 +1,15 @@
-ALTER TABLE email_verification_tokens ADD COLUMN IF NOT EXISTS email VARCHAR(255);
-ALTER TABLE email_verification_tokens ADD COLUMN IF NOT EXISTS token VARCHAR(255);
-ALTER TABLE email_verification_tokens ADD COLUMN IF NOT EXISTS code VARCHAR(10);
-ALTER TABLE email_verification_tokens ALTER COLUMN token_hash DROP NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_email_verification_tokens_code ON email_verification_tokens (code);
+-- Create email_verification_tokens table for code-based verification
+CREATE TABLE IF NOT EXISTS email_verification_tokens (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    email VARCHAR(255) NOT NULL,
+    code VARCHAR(10) NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+
+CREATE INDEX IF NOT EXISTS idx_email_verification_tokens_user_id ON email_verification_tokens (user_id);
 CREATE INDEX IF NOT EXISTS idx_email_verification_tokens_email ON email_verification_tokens (email);
+CREATE INDEX IF NOT EXISTS idx_email_verification_tokens_code ON email_verification_tokens (code);

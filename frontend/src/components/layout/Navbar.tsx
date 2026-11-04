@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { Search, Menu, X } from "lucide-react";
-import { Logo } from "../common/Logo";
+import { Logo } from "../shared/Logo";
 
 interface NavbarProps {
   onLoginClick?: () => void;

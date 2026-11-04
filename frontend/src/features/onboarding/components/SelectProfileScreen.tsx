@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { FlowStepper } from "@/components/ui/FlowStepper";
 import { GraduationCap, Heart, UserCheck, ChevronRight } from "lucide-react";
 import { FlowModalWrapper } from "@/components/ui/FlowModalWrapper";
-import { Logo } from "@/components/common/Logo";
+import { Logo } from "@/components/shared/Logo";
 
 export type ProfileRole = "student" | "parent" | "educator";
 

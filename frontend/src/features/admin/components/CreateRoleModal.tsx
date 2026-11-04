@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { X, ShieldCheck, Check, AlertCircle, Loader2 } from "lucide-react";
-import { PermissionItem, RoleItem, adminService } from "@/services/adminService";
+import { PermissionItem, RoleItem, adminService } from "@/features/admin/services/adminService";
 
 interface CreateRoleModalProps {
   permissions: PermissionItem[];

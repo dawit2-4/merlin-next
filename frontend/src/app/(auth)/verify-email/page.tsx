@@ -1,5 +1,5 @@
 import React from "react";
-import { EmailVerificationScreen } from "@/components/flow/EmailVerificationScreen";
+import { EmailVerificationScreen } from "@/features/auth/components/EmailVerificationScreen";
 
 export default function VerifyEmailPage() {
   return <EmailVerificationScreen />;

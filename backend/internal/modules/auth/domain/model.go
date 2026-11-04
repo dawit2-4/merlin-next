@@ -95,12 +95,11 @@ func (LearnerParent) TableName() string {
 	return "learner_parents"
 }
 
-// EmailVerificationToken represents a verification code and token for email confirmation.
+// EmailVerificationToken represents a verification code for email confirmation.
 type EmailVerificationToken struct {
 	ID        uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
 	UserID    uuid.UUID  `gorm:"type:uuid;not null;index" json:"user_id"`
 	Email     string     `gorm:"type:varchar(255);not null;index" json:"email"`
-	Token     string     `gorm:"type:varchar(255);uniqueIndex;not null" json:"token"`
 	Code      string     `gorm:"type:varchar(10);not null;index" json:"code"`
 	ExpiresAt time.Time  `gorm:"type:timestamptz;not null" json:"expires_at"`
 	UsedAt    *time.Time `gorm:"type:timestamptz" json:"used_at,omitempty"`

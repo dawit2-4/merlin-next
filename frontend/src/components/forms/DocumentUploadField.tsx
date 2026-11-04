@@ -2,7 +2,7 @@
 
 import React, { useRef, useState } from "react";
 import { UploadCloud, CheckCircle2, X, AlertCircle, FileCheck, Eye } from "lucide-react";
-import { authService } from "@/services/authService";
+import { authService } from "@/features/auth/services/authService";
 import { getRequiredCertificate } from "@/utils/verification";
 import { ENV } from "@/config/env";
 

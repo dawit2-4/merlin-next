@@ -23,8 +23,8 @@ import {
   Clock,
   AlertCircle,
 } from "lucide-react";
-import { authService } from "@/services/authService";
-import { Logo } from "@/components/common/Logo";
+import { authService } from "@/features/auth/services/authService";
+import { Logo } from "@/components/shared/Logo";
 
 interface StudentDashboardScreenProps {
   onLogout?: () => void;

@@ -18,7 +18,7 @@ import {
   CheckCircle2,
   ExternalLink,
 } from "lucide-react";
-import { RoleItem, AdminUserListItem, PermissionItem } from "@/services/adminService";
+import { RoleItem, AdminUserListItem, PermissionItem } from "@/features/admin/services/adminService";
 
 interface RoleDetailModalProps {
   role: RoleItem | null;

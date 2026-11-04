@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { X, Eye, EyeOff, Loader2, Lock, Mail, Phone, AlertCircle, Check } from "lucide-react";
 import { Logo } from "@/components/shared/Logo";
-import { authService, User } from "@/services/authService";
+import { authService, User } from "@/features/auth/services/authService";
 
 interface RegisterModalProps {
   isOpen: boolean;

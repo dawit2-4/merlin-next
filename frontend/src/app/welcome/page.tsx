@@ -1,5 +1,5 @@
 import React from "react";
-import { WelcomeScreen } from "@/components/flow/WelcomeScreen";
+import { WelcomeScreen } from "@/features/onboarding/components/WelcomeScreen";
 
 export default function WelcomePage() {
   return <WelcomeScreen />;

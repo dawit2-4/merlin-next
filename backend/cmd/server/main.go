@@ -21,6 +21,10 @@ import (
 // @description     Modular Go Backend with Clean Delivery & Domain Separation.
 // @host            localhost:8080
 // @BasePath        /api/v1
+// @securityDefinitions.apikey BearerAuth
+// @in              header
+// @name            Authorization
+// @description     Type "Bearer" followed by a space and JWT token.
 func main() {
 
 	cfg := config.Load()

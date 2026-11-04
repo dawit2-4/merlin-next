@@ -12,8 +12,8 @@ import {
   ShieldCheck,
   Layers,
 } from "lucide-react";
-import { authService, User } from "@/services/authService";
-import { Logo } from "@/components/common/Logo";
+import { authService, User } from "@/features/auth/services/authService";
+import { Logo } from "@/components/shared/Logo";
 
 interface SelectProfileAuthScreenProps {
   onSelectRole?: (role: "student" | "parent" | "educator") => void;

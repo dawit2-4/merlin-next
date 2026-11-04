@@ -27,7 +27,7 @@ import {
   Calculator,
   FileCheck,
 } from "lucide-react";
-import { Logo } from "@/components/common/Logo";
+import { Logo } from "@/components/shared/Logo";
 
 export const LandingHomePage: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);

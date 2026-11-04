@@ -129,20 +129,32 @@ func (h *Handler) Login(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Login successful", resp)
 }
 
+type LockoutStatusResponse struct {
+	Locked bool `json:"locked"`
+}
+
+// CheckLockoutStatus godoc
+// @Summary      Check account lockout status
+// @Description  Check whether a user account is temporarily locked due to consecutive failed login attempts
+// @Tags         auth
+// @Produce      json
+// @Param        email query string false "User email address"
+// @Success      200 {object} response.Response{data=LockoutStatusResponse}
+// @Router       /auth/lockout-status [get]
 func (h *Handler) CheckLockoutStatus(c *gin.Context) {
 	email := strings.TrimSpace(strings.ToLower(c.Query("email")))
 	if email == "" {
-		response.Success(c, http.StatusOK, "Lockout status checked", gin.H{"locked": false})
+		response.Success(c, http.StatusOK, "Lockout status checked", LockoutStatusResponse{Locked: false})
 		return
 	}
 
 	locked, err := h.service.IsAccountLocked(c.Request.Context(), email)
 	if err != nil {
-		response.Success(c, http.StatusOK, "Lockout status checked", gin.H{"locked": false})
+		response.Success(c, http.StatusOK, "Lockout status checked", LockoutStatusResponse{Locked: false})
 		return
 	}
 
-	response.Success(c, http.StatusOK, "Lockout status checked", gin.H{"locked": locked})
+	response.Success(c, http.StatusOK, "Lockout status checked", LockoutStatusResponse{Locked: locked})
 }
 
 // VerifyEmail godoc
@@ -175,7 +187,13 @@ func (h *Handler) VerifyEmail(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Email verified successfully", user)
 }
 
-// VerifyEmailGet redirects to frontend verification screen where OTP code is entered
+// VerifyEmailGet godoc
+// @Summary      Verify email via link redirect
+// @Description  Redirect user from verification email link directly to frontend OTP verification page
+// @Tags         auth
+// @Param        email query string false "User email address"
+// @Success      307 {string} string "Temporary Redirect"
+// @Router       /auth/verify-email [get]
 func (h *Handler) VerifyEmailGet(c *gin.Context) {
 	email := c.Query("email")
 	c.Redirect(http.StatusTemporaryRedirect, "http://localhost:3000/verify-email?email="+email)
@@ -423,17 +441,24 @@ func (h *Handler) LinkParent(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Parent linked to learner successfully", nil)
 }
 
+type UploadResponse struct {
+	FileURL  string `json:"file_url"`
+	FileName string `json:"file_name"`
+	FileSize int64  `json:"file_size"`
+}
+
 // UploadDocument godoc
-// @Summary      Upload verification or profile document
-// @Description  Upload PDF, image, or document for student verification
+// @Summary      Upload verification or educational document
+// @Description  Upload an allowed document (PDF, PNG, JPG, JPEG, WEBP, DOC, DOCX) up to 10MB
 // @Tags         auth
 // @Accept       multipart/form-data
 // @Produce      json
-// @Param        file formData file true "Document file"
-// @Success      200 {object} response.Response
+// @Param        file formData file true "Document file to upload"
+// @Success      200 {object} response.Response{data=UploadResponse}
 // @Failure      400 {object} response.Response
 // @Failure      500 {object} response.Response
 // @Router       /auth/upload [post]
+// @Router       /uploads [post]
 func (h *Handler) UploadDocument(c *gin.Context) {
 	file, err := c.FormFile("file")
 	if err != nil {

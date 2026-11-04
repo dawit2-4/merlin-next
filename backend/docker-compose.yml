@@ -1,0 +1,18 @@
+services:
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: adadinext-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"   # SMTP server (matches backend SMTP_PORT=1025)
+      - "8025:8025"   # Web UI & REST API (access at http://localhost:8025)
+    environment:
+      MP_MAX_MESSAGES: 5000
+      MP_DATABASE: /data/mailpit.db
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+    volumes:
+      - mailpit-data:/data
+
+volumes:
+  mailpit-data:
+    driver: local

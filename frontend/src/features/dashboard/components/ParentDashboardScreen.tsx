@@ -16,8 +16,8 @@ import {
   LogOut,
   Award,
 } from "lucide-react";
-import { authService } from "@/services/authService";
-import { Logo } from "@/components/common/Logo";
+import { authService } from "@/features/auth/services/authService";
+import { Logo } from "@/components/shared/Logo";
 
 interface ParentDashboardScreenProps {
   onLogout?: () => void;

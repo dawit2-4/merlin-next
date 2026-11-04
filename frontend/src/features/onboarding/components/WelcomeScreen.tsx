@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, GraduationCap, Compass, Sun, Sparkles } from "lucide-react";
-import { Logo } from "@/components/common/Logo";
+import { Logo } from "@/components/shared/Logo";
 
 interface WelcomeScreenProps {
   onGetStarted?: () => void;

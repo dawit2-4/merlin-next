@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { LandingHomePage } from "@/components/home/LandingHomePage";
+import { LandingHomePage } from "@/features/landing/components/LandingHomePage";
 
 export default function HomePage() {
   return <LandingHomePage />;

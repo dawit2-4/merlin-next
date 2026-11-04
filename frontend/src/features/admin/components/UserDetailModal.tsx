@@ -13,7 +13,7 @@ import {
   Eye,
   FileCheck,
 } from "lucide-react";
-import { AdminUserListItem } from "@/services/adminService";
+import { AdminUserListItem } from "@/features/admin/services/adminService";
 
 interface UserDetailModalProps {
   user: AdminUserListItem | null;

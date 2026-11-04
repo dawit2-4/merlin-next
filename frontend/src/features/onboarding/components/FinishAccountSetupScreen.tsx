@@ -17,9 +17,9 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { Logo } from "@/components/common/Logo";
-import { authService, CreateLearnerProfilePayload } from "@/services/authService";
-import { getRequiredCertificate } from "@/lib/verificationUtils";
+import { Logo } from "@/components/shared/Logo";
+import { authService, CreateLearnerProfilePayload } from "@/features/auth/services/authService";
+import { getRequiredCertificate } from "@/utils/verification";
 
 export type ProfileRole = "student" | "parent" | "educator";
 

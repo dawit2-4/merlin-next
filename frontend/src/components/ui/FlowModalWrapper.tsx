@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
-import { WelcomeScreen } from "@/components/flow/WelcomeScreen";
+import { WelcomeScreen } from "@/features/onboarding/components/WelcomeScreen";
 
 interface FlowModalWrapperProps {
   children: React.ReactNode;

@@ -100,3 +100,21 @@ To regenerate Swagger documentation:
 ```bash
 swag init -g cmd/server/main.go -o docs
 ```
+
+## Development Mail Server (Mailpit)
+
+For environments without a configured external SMTP mail server, a Docker Compose configuration is provided to run Mailpit locally:
+
+```bash
+# Start Mailpit in the background
+docker compose up -d
+```
+
+- **SMTP Host & Port**: `localhost:1025` (matches default `SMTP_HOST` and `SMTP_PORT` in `.env`)
+- **Web UI & Inbox**: [http://localhost:8025](http://localhost:8025) (inspect emails, tokens, and 6-digit verification codes)
+
+To stop the mail server:
+```bash
+docker compose down
+```
+

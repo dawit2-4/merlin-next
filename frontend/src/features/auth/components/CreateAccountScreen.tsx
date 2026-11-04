@@ -4,9 +4,9 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { FlowStepper } from "@/components/ui/FlowStepper";
 import { User, Phone, Lock, Eye, EyeOff, ArrowRight, AlertCircle, Check } from "lucide-react";
-import { authService, RegisterPayload } from "@/services/authService";
+import { authService, RegisterPayload } from "@/features/auth/services/authService";
 import { FlowModalWrapper } from "@/components/ui/FlowModalWrapper";
-import { Logo } from "@/components/common/Logo";
+import { Logo } from "@/components/shared/Logo";
 
 interface CreateAccountScreenProps {
   onSuccess?: (accountData: RegisterPayload & { userId?: string }) => void;

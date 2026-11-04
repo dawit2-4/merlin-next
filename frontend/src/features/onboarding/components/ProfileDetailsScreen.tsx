@@ -4,10 +4,10 @@ import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import { FlowStepper } from "@/components/ui/FlowStepper";
 import { User, Award, Lightbulb, ArrowRight, AlertCircle, BookOpen, Upload, CheckCircle2, X } from "lucide-react";
-import { authService, CreateLearnerProfilePayload } from "@/services/authService";
+import { authService, CreateLearnerProfilePayload } from "@/features/auth/services/authService";
 import { FlowModalWrapper } from "@/components/ui/FlowModalWrapper";
-import { Logo } from "@/components/common/Logo";
-import { getRequiredCertificate } from "@/lib/verificationUtils";
+import { Logo } from "@/components/shared/Logo";
+import { getRequiredCertificate } from "@/utils/verification";
 
 interface ProfileDetailsScreenProps {
   onSuccess?: (profileData: CreateLearnerProfilePayload) => void;
