@@ -1,0 +1,514 @@
+basePath: /api/v1
+definitions:
+  auth.CreateEducatorProfileRequest:
+    properties:
+      bio:
+        example: Passionate about STEM education for over 10 years.
+        type: string
+      display_name:
+        example: Dr. John Doe
+        type: string
+      headline:
+        example: Senior Mathematics Teacher
+        type: string
+      qualification_summary:
+        example: PhD in Applied Mathematics
+        type: string
+      years_of_experience:
+        example: 10
+        minimum: 0
+        type: integer
+    required:
+    - display_name
+    type: object
+  auth.CreateLearnerProfileRequest:
+    properties:
+      date_of_birth:
+        example: "2008-05-15T00:00:00Z"
+        type: string
+      first_name:
+        example: Alice
+        type: string
+      grade_level:
+        example: Grade 10
+        type: string
+      last_name:
+        example: Smith
+        type: string
+    required:
+    - date_of_birth
+    - first_name
+    - grade_level
+    - last_name
+    type: object
+  auth.LinkParentRequest:
+    properties:
+      learner_profile_id:
+        example: 00000000-0000-0000-0000-000000000000
+        type: string
+      parent_profile_id:
+        example: 00000000-0000-0000-0000-000000000000
+        type: string
+      relationship_type:
+        example: mother
+        type: string
+    required:
+    - learner_profile_id
+    - parent_profile_id
+    type: object
+  auth.LoginRequest:
+    properties:
+      email:
+        example: user@example.com
+        type: string
+      password:
+        example: Secret123!
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  auth.LoginResponse:
+    properties:
+      access_token:
+        type: string
+      expires_in:
+        description: expiration duration in seconds
+        type: integer
+      token_type:
+        type: string
+      user:
+        $ref: '#/definitions/domain.User'
+    type: object
+  auth.RegisterRequest:
+    properties:
+      email:
+        example: user@example.com
+        type: string
+      password:
+        example: Secret123!
+        minLength: 8
+        type: string
+      phone_number:
+        example: "+1234567890"
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  domain.EducatorProfile:
+    properties:
+      account_status:
+        type: string
+      bio:
+        type: string
+      created_at:
+        type: string
+      display_name:
+        type: string
+      headline:
+        type: string
+      id:
+        type: string
+      qualification_summary:
+        type: string
+      updated_at:
+        type: string
+      user_id:
+        type: string
+      verification_status:
+        type: string
+      years_of_experience:
+        type: integer
+    type: object
+  domain.HealthResponse:
+    properties:
+      database:
+        type: string
+      status:
+        type: string
+      version:
+        type: string
+    type: object
+  domain.LearnerProfile:
+    properties:
+      created_at:
+        type: string
+      date_of_birth:
+        type: string
+      first_name:
+        type: string
+      grade_level:
+        type: string
+      grade_level_verified:
+        type: boolean
+      grade_level_verified_at:
+        type: string
+      id:
+        type: string
+      last_name:
+        type: string
+      parents:
+        description: '2-to-many relationship: A Learner can have at most 2 ParentProfiles'
+        items:
+          $ref: '#/definitions/domain.ParentProfile'
+        type: array
+      status:
+        type: string
+      updated_at:
+        type: string
+      user_id:
+        type: string
+    type: object
+  domain.ParentProfile:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      learners:
+        description: '2-to-many relationship: A Parent can have many Student/Learner
+          profiles'
+        items:
+          $ref: '#/definitions/domain.LearnerProfile'
+        type: array
+      status:
+        type: string
+      updated_at:
+        type: string
+      user_id:
+        type: string
+    type: object
+  domain.User:
+    properties:
+      created_at:
+        type: string
+      educator_profile:
+        $ref: '#/definitions/domain.EducatorProfile'
+      email:
+        type: string
+      email_verified:
+        type: boolean
+      email_verified_at:
+        type: string
+      id:
+        type: string
+      learner_profile:
+        allOf:
+        - $ref: '#/definitions/domain.LearnerProfile'
+        description: 1-to-1 relationships to each profile type (a user may hold any
+          combination of profiles)
+      parent_profile:
+        $ref: '#/definitions/domain.ParentProfile'
+      phone_number:
+        type: string
+      phone_verified:
+        type: boolean
+      phone_verified_at:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  response.Response:
+    properties:
+      data: {}
+      error: {}
+      message:
+        type: string
+      success:
+        type: boolean
+    type: object
+host: localhost:8080
+info:
+  contact: {}
+  description: Modular Go Backend with Clean Delivery & Domain Separation.
+  title: Adadiko Backend API
+  version: "1.0"
+paths:
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Authenticate user with email and password, returning JWT access
+        token
+      parameters:
+      - description: Login credentials
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/auth.LoginResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Login user
+      tags:
+      - auth
+  /auth/profiles/educator/{userId}:
+    post:
+      consumes:
+      - application/json
+      description: Attach an educator profile to an existing user account
+      parameters:
+      - description: User UUID
+        in: path
+        name: userId
+        required: true
+        type: string
+      - description: Educator profile payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.CreateEducatorProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.EducatorProfile'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Create educator profile
+      tags:
+      - auth
+  /auth/profiles/learner/{userId}:
+    post:
+      consumes:
+      - application/json
+      description: Attach a learner/student profile to an existing user account
+      parameters:
+      - description: User UUID
+        in: path
+        name: userId
+        required: true
+        type: string
+      - description: Learner profile payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.CreateLearnerProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.LearnerProfile'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Create learner profile
+      tags:
+      - auth
+  /auth/profiles/link-parent:
+    post:
+      consumes:
+      - application/json
+      description: Associate a parent profile with a learner profile (max 2 parents
+        per learner)
+      parameters:
+      - description: Parent-learner link payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.LinkParentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Link parent to learner
+      tags:
+      - auth
+  /auth/profiles/parent/{userId}:
+    post:
+      description: Attach a parent profile to an existing user account
+      parameters:
+      - description: User UUID
+        in: path
+        name: userId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.ParentProfile'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Create parent profile
+      tags:
+      - auth
+  /auth/register:
+    post:
+      consumes:
+      - application/json
+      description: Create a new user account with email and password complexity check
+        (min 8 chars, 1 uppercase, 1 lowercase, 1 digit, 1 special char)
+      parameters:
+      - description: Registration payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.User'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Response'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Register a new user
+      tags:
+      - auth
+  /auth/users/{id}:
+    get:
+      description: Get user account details along with any attached profiles (Learner,
+        Educator, Parent)
+      parameters:
+      - description: User UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.User'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Get user by ID
+      tags:
+      - auth
+  /health:
+    get:
+      description: Get system status and database connection health
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/domain.HealthResponse'
+              type: object
+      summary: Health check
+      tags:
+      - health
+swagger: "2.0"

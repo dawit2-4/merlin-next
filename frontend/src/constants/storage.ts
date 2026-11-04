@@ -1,0 +1,36 @@
+/**
+ * LocalStorage keys used throughout the application.
+ * Centralizing these keys prevents typos and improves maintainability.
+ */
+export const STORAGE_KEYS = {
+  TOKEN: "adadinext_token",
+  USER: "adadinext_user",
+  ADMIN_TOKEN: "adadinext_admin_token",
+  ADMIN_USER: "adadinext_admin_user",
+  ADMIN_THEME: "adadinext_admin_theme",
+  REMEMBER_ME: "adadinext_remember_me",
+  REMEMBERED_EMAIL: "adadinext_remembered_email",
+  ACTIVE_ROLE: "adadinext_active_role",
+  SELECTED_ROLE: "adadinext_selected_role",
+  PENDING_EMAIL: "adadinext_pending_email",
+  PENDING_PHONE: "adadinext_pending_phone",
+  EMAIL_VERIFIED: "adadinext_email_verified",
+  STUDENT_NAME: "adadinext_student_name",
+  STUDENT_GRADE: "adadinext_student_grade",
+  STUDENT_INTERESTS: "adadinext_student_interests",
+  EDUCATOR_NAME: "adadinext_educator_name",
+  PARENT_NAME: "adadinext_parent_name",
+  HAS_STUDENT_PROFILE: "adadinext_has_student_profile",
+  HAS_PARENT_PROFILE: "adadinext_has_parent_profile",
+  HAS_EDUCATOR_PROFILE: "adadinext_has_educator_profile",
+  CREATED_PROFILES: "adadinext_created_profiles",
+  PROFILE_COMPLETED: "adadinext_profile_completed",
+  STEP_1_COMPLETED: "adadinext_step_1_completed",
+  STEP_2_COMPLETED: "adadinext_step_2_completed",
+  STEP_3_COMPLETED: "adadinext_step_3_completed",
+  STEP_4_COMPLETED: "adadinext_step_4_completed",
+  LOCKOUT_UNTIL: "adadinext_lockout_until",
+  LOCKED_EMAIL: "adadinext_locked_email",
+  UNLOCKED_AT: "adadinext_unlocked_at",
+  ADMIN_LOCKOUT_UNTIL: "adadinext_admin_lockout_until",
+} as const;

@@ -1,0 +1,72 @@
+import { ENV } from "@/config/env";
+import { ApiResponse } from "@/types/common";
+
+export type { ApiResponse };
+
+export class ApiError extends Error {
+  status: number;
+  data?: unknown;
+
+  constructor(message: string, status: number, data?: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.data = data;
+  }
+}
+
+export async function apiRequest<T = unknown>(
+  endpoint: string,
+  options: RequestInit = {}
+): Promise<ApiResponse<T>> {
+  const url = `${ENV.API_URL}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
+
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    ...((options.headers as Record<string, string>) || {}),
+  };
+
+  // Only set application/json if not sending FormData
+  if (!(options.body instanceof FormData) && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  // Attach token if present in localStorage (client-side only)
+  if (typeof window !== "undefined") {
+    const isAdminEndpoint = endpoint.startsWith("/admin") || endpoint.startsWith("admin");
+    const adminToken = localStorage.getItem("adadinext_admin_token");
+    const userToken = localStorage.getItem("adadinext_token");
+
+    // For admin endpoints, prioritize dedicated admin session so student logins never overwrite admin access!
+    const token = isAdminEndpoint ? (adminToken || userToken) : (userToken || adminToken);
+    if (token && !headers["Authorization"]) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+  }
+
+  try {
+    const response = await fetch(url, {
+      ...options,
+      headers,
+    });
+
+    const data: ApiResponse<T> = await response.json().catch(() => ({
+      success: false,
+      error: "Failed to parse response from server",
+    }));
+
+    if (!response.ok || !data.success) {
+      const errorMessage =
+        data.error || data.message || `Request failed with status ${response.status}`;
+      throw new ApiError(errorMessage, response.status, data);
+    }
+
+    return data;
+  } catch (error: unknown) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+    const message = error instanceof Error ? error.message : "Unable to connect to server.";
+    throw new ApiError(message, 0);
+  }
+}

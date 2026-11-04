@@ -1,0 +1,486 @@
+package auth
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/adadiko-org/NEXT/backend/internal/infrastructure/response"
+	"github.com/adadiko-org/NEXT/backend/internal/modules/auth/domain"
+	"github.com/adadiko-org/NEXT/backend/internal/modules/auth/service"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+)
+
+type Handler struct {
+	service service.Service
+}
+
+func NewHandler(service service.Service) *Handler {
+	return &Handler{service: service}
+}
+
+func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
+	rg.POST("/uploads", h.UploadDocument)
+	auth := rg.Group("/auth")
+	{
+		auth.POST("/register", h.Register)
+		auth.POST("/login", h.Login)
+		auth.GET("/lockout-status", h.CheckLockoutStatus)
+		auth.GET("/users/:id", h.GetUserWithProfiles)
+		auth.POST("/verify-email", h.VerifyEmail)
+		auth.GET("/verify-email", h.VerifyEmailGet)
+		auth.POST("/resend-verification", h.ResendVerification)
+		auth.POST("/upload", h.UploadDocument)
+
+		profiles := auth.Group("/profiles")
+		{
+			profiles.POST("/learner/:userId", h.CreateLearnerProfile)
+			profiles.POST("/educator/:userId", h.CreateEducatorProfile)
+			profiles.POST("/parent/:userId", h.CreateParentProfile)
+			profiles.POST("/link-parent", h.LinkParent)
+		}
+	}
+}
+
+// Register godoc
+// @Summary      Register a new user
+// @Description  Create a new user account with email and password complexity check (min 8 chars, 1 uppercase, 1 lowercase, 1 digit, 1 special char)
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request body RegisterRequest true "Registration payload"
+// @Success      201 {object} response.Response{data=domain.User}
+// @Failure      400 {object} response.Response
+// @Failure      409 {object} response.Response
+// @Failure      422 {object} response.Response
+// @Router       /auth/register [post]
+func (h *Handler) Register(c *gin.Context) {
+	var req RegisterRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ValidationError(c, err)
+		return
+	}
+
+	user, err := h.service.Register(c.Request.Context(), req.Email, req.Password, req.PhoneNumber)
+	if err != nil {
+		if errors.Is(err, domain.ErrInvalidPasswordComplexity) || errors.Is(err, domain.ErrInvalidEmailFormat) {
+			response.Error(c, http.StatusUnprocessableEntity, "Validation failed", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrEmailAlreadyExists) {
+			response.Error(c, http.StatusConflict, "This email address is already registered", domain.ErrEmailAlreadyExists.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrPhoneAlreadyExists) {
+			response.Error(c, http.StatusConflict, "This phone number is already registered", domain.ErrPhoneAlreadyExists.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to register user", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusCreated, "User registered successfully", user)
+}
+
+// Login godoc
+// @Summary      Login user
+// @Description  Authenticate user with email and password, returning JWT access token
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request body LoginRequest true "Login credentials"
+// @Success      200 {object} response.Response{data=LoginResponse}
+// @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Router       /auth/login [post]
+func (h *Handler) Login(c *gin.Context) {
+	var req LoginRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusUnauthorized, "Invalid email or password. Please verify your credentials and try again.", domain.ErrInvalidCredentials.Error())
+		return
+	}
+
+	result, err := h.service.Login(c.Request.Context(), req.Email, req.Password)
+	if err != nil {
+		if errors.Is(err, domain.ErrAccountLocked) {
+			response.Error(c, http.StatusTooManyRequests, "Too many failed login attempts. Please come back after 5 minutes.", domain.ErrAccountLocked.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInvalidCredentials) {
+			response.Error(c, http.StatusUnauthorized, "Invalid email or password. Please verify your credentials and try again.", domain.ErrInvalidCredentials.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Login failed", err.Error())
+		return
+	}
+
+	resp := LoginResponse{
+		User:        result.User,
+		AccessToken: result.AccessToken,
+		TokenType:   result.TokenType,
+		ExpiresIn:   result.ExpiresIn,
+	}
+
+	response.Success(c, http.StatusOK, "Login successful", resp)
+}
+
+func (h *Handler) CheckLockoutStatus(c *gin.Context) {
+	email := strings.TrimSpace(strings.ToLower(c.Query("email")))
+	if email == "" {
+		response.Success(c, http.StatusOK, "Lockout status checked", gin.H{"locked": false})
+		return
+	}
+
+	locked, err := h.service.IsAccountLocked(c.Request.Context(), email)
+	if err != nil {
+		response.Success(c, http.StatusOK, "Lockout status checked", gin.H{"locked": false})
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Lockout status checked", gin.H{"locked": locked})
+}
+
+// VerifyEmail godoc
+// @Summary      Verify user email
+// @Description  Confirm user email using either a 6-digit code or token
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request body VerifyEmailRequest true "Verification payload"
+// @Success      200 {object} response.Response{data=domain.User}
+// @Failure      400 {object} response.Response
+// @Router       /auth/verify-email [post]
+func (h *Handler) VerifyEmail(c *gin.Context) {
+	var req VerifyEmailRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ValidationError(c, err)
+		return
+	}
+
+	user, err := h.service.VerifyEmail(c.Request.Context(), req.Email, req.Code)
+	if err != nil {
+		if errors.Is(err, domain.ErrInvalidVerificationCode) {
+			response.Error(c, http.StatusBadRequest, "Verification failed", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to verify email", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Email verified successfully", user)
+}
+
+// VerifyEmailGet redirects to frontend verification screen where OTP code is entered
+func (h *Handler) VerifyEmailGet(c *gin.Context) {
+	email := c.Query("email")
+	c.Redirect(http.StatusTemporaryRedirect, "http://localhost:3000/verify-email?email="+email)
+}
+
+// ResendVerification godoc
+// @Summary      Resend email verification
+// @Description  Dispatch a fresh verification code and email to user inbox
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request body ResendVerificationRequest true "Email payload"
+// @Success      200 {object} response.Response
+// @Failure      400 {object} response.Response
+// @Router       /auth/resend-verification [post]
+func (h *Handler) ResendVerification(c *gin.Context) {
+	var req ResendVerificationRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ValidationError(c, err)
+		return
+	}
+
+	if err := h.service.ResendVerification(c.Request.Context(), req.Email); err != nil {
+		if errors.Is(err, domain.ErrEmailAlreadyVerified) {
+			response.Error(c, http.StatusBadRequest, "Already verified", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to resend verification email", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Verification email dispatched successfully", nil)
+}
+
+// GetUserWithProfiles godoc
+// @Summary      Get user by ID
+// @Description  Get user account details along with any attached profiles (Learner, Educator, Parent)
+// @Tags         auth
+// @Produce      json
+// @Param        id path string true "User UUID"
+// @Success      200 {object} response.Response{data=domain.User}
+// @Failure      400 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Router       /auth/users/{id} [get]
+func (h *Handler) GetUserWithProfiles(c *gin.Context) {
+	idStr := c.Param("id")
+	userID, err := uuid.Parse(idStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid user ID format", err.Error())
+		return
+	}
+
+	user, err := h.service.GetUserWithProfiles(c.Request.Context(), userID)
+	if err != nil {
+		if errors.Is(err, domain.ErrUserNotFound) {
+			response.Error(c, http.StatusNotFound, "User not found", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to fetch user", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "User retrieved successfully", user)
+}
+
+// CreateLearnerProfile godoc
+// @Summary      Create learner profile
+// @Description  Attach a learner/student profile to an existing user account
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        userId path string true "User UUID"
+// @Param        request body CreateLearnerProfileRequest true "Learner profile payload"
+// @Success      201 {object} response.Response{data=domain.LearnerProfile}
+// @Failure      400 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      409 {object} response.Response
+// @Router       /auth/profiles/learner/{userId} [post]
+func (h *Handler) CreateLearnerProfile(c *gin.Context) {
+	userID, err := uuid.Parse(c.Param("userId"))
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid user ID format", err.Error())
+		return
+	}
+
+	var req CreateLearnerProfileRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ValidationError(c, err)
+		return
+	}
+
+	// Support both "2006-01-02" and RFC3339 formats
+	cleanDob := strings.TrimSpace(req.DateOfBirth)
+	dob, err := time.Parse("2006-01-02", cleanDob)
+	if err != nil {
+		dob, err = time.Parse(time.RFC3339, cleanDob)
+		if err != nil {
+			response.Error(c, http.StatusBadRequest, "Invalid date of birth format. Use YYYY-MM-DD or RFC3339", err.Error())
+			return
+		}
+	}
+
+	profile, err := h.service.CreateLearnerProfile(c.Request.Context(), userID, service.CreateLearnerInput{
+		FirstName:                req.FirstName,
+		LastName:                 req.LastName,
+		GradeLevel:               req.GradeLevel,
+		DateOfBirth:              dob,
+		VerificationDocumentURL:  req.VerificationDocumentURL,
+		VerificationDocumentName: req.VerificationDocumentName,
+		VerificationDocumentType: req.VerificationDocumentType,
+	})
+	if err != nil {
+		if errors.Is(err, domain.ErrUserNotFound) {
+			response.Error(c, http.StatusNotFound, err.Error(), err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrProfileAlreadyExists) {
+			response.Error(c, http.StatusConflict, err.Error(), err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to create learner profile", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusCreated, "Learner profile created successfully", profile)
+}
+
+// CreateEducatorProfile godoc
+// @Summary      Create educator profile
+// @Description  Attach an educator profile to an existing user account
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        userId path string true "User UUID"
+// @Param        request body CreateEducatorProfileRequest true "Educator profile payload"
+// @Success      201 {object} response.Response{data=domain.EducatorProfile}
+// @Failure      400 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      409 {object} response.Response
+// @Router       /auth/profiles/educator/{userId} [post]
+func (h *Handler) CreateEducatorProfile(c *gin.Context) {
+	userID, err := uuid.Parse(c.Param("userId"))
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid user ID format", err.Error())
+		return
+	}
+
+	var req CreateEducatorProfileRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ValidationError(c, err)
+		return
+	}
+
+	profile, err := h.service.CreateEducatorProfile(c.Request.Context(), userID, service.CreateEducatorInput{
+		DisplayName:          req.DisplayName,
+		Headline:             req.Headline,
+		Bio:                  req.Bio,
+		QualificationSummary: req.QualificationSummary,
+		YearsOfExperience:    req.YearsOfExperience,
+	})
+	if err != nil {
+		if errors.Is(err, domain.ErrUserNotFound) {
+			response.Error(c, http.StatusNotFound, err.Error(), err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrProfileAlreadyExists) {
+			response.Error(c, http.StatusConflict, err.Error(), err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to create educator profile", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusCreated, "Educator profile created successfully", profile)
+}
+
+// CreateParentProfile godoc
+// @Summary      Create parent profile
+// @Description  Attach a parent profile to an existing user account
+// @Tags         auth
+// @Produce      json
+// @Param        userId path string true "User UUID"
+// @Success      201 {object} response.Response{data=domain.ParentProfile}
+// @Failure      400 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      409 {object} response.Response
+// @Router       /auth/profiles/parent/{userId} [post]
+func (h *Handler) CreateParentProfile(c *gin.Context) {
+	userID, err := uuid.Parse(c.Param("userId"))
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid user ID format", err.Error())
+		return
+	}
+
+	profile, err := h.service.CreateParentProfile(c.Request.Context(), userID)
+	if err != nil {
+		if errors.Is(err, domain.ErrUserNotFound) {
+			response.Error(c, http.StatusNotFound, err.Error(), err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrProfileAlreadyExists) {
+			response.Error(c, http.StatusConflict, err.Error(), err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to create parent profile", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusCreated, "Parent profile created successfully", profile)
+}
+
+// LinkParent godoc
+// @Summary      Link parent to learner
+// @Description  Associate a parent profile with a learner profile (max 2 parents per learner)
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request body LinkParentRequest true "Parent-learner link payload"
+// @Success      200 {object} response.Response
+// @Failure      400 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      409 {object} response.Response
+// @Router       /auth/profiles/link-parent [post]
+func (h *Handler) LinkParent(c *gin.Context) {
+	var req LinkParentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ValidationError(c, err)
+		return
+	}
+
+	err := h.service.LinkParentToLearner(c.Request.Context(), req.LearnerProfileID, req.ParentProfileID, req.RelationshipType)
+	if err != nil {
+		if errors.Is(err, domain.ErrLearnerNotFound) || errors.Is(err, domain.ErrParentNotFound) {
+			response.Error(c, http.StatusNotFound, err.Error(), err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrMaxParentsReached) || errors.Is(err, domain.ErrParentAlreadyLinked) || errors.Is(err, domain.ErrSelfParentLinkInvalid) {
+			response.Error(c, http.StatusConflict, err.Error(), err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to link parent to learner", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Parent linked to learner successfully", nil)
+}
+
+// UploadDocument godoc
+// @Summary      Upload verification or profile document
+// @Description  Upload PDF, image, or document for student verification
+// @Tags         auth
+// @Accept       multipart/form-data
+// @Produce      json
+// @Param        file formData file true "Document file"
+// @Success      200 {object} response.Response
+// @Failure      400 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Router       /auth/upload [post]
+func (h *Handler) UploadDocument(c *gin.Context) {
+	file, err := c.FormFile("file")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "No file uploaded", err.Error())
+		return
+	}
+
+	// 10 MB limit check
+	if file.Size > 10*1024*1024 {
+		response.Error(c, http.StatusBadRequest, "File size exceeds 10MB limit", "File size too large")
+		return
+	}
+
+	// Check allowed extensions
+	ext := strings.ToLower(filepath.Ext(file.Filename))
+	allowed := map[string]bool{
+		".pdf": true, ".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".doc": true, ".docx": true,
+	}
+	if !allowed[ext] {
+		response.Error(c, http.StatusBadRequest, "Invalid file format", "Allowed formats: PDF, PNG, JPG, JPEG, WEBP, DOC, DOCX")
+		return
+	}
+
+	// Ensure upload directory exists
+	uploadDir := "./uploads/documents"
+	if err := os.MkdirAll(uploadDir, 0755); err != nil {
+		response.Error(c, http.StatusInternalServerError, "Failed to create upload directory", err.Error())
+		return
+	}
+
+	// Generate safe filename: <uuid>_<clean_filename>
+	cleanName := filepath.Base(file.Filename)
+	// replace spaces with underscores
+	cleanName = strings.ReplaceAll(cleanName, " ", "_")
+	uniqueFilename := fmt.Sprintf("%s_%s", uuid.New().String(), cleanName)
+	dst := filepath.Join(uploadDir, uniqueFilename)
+
+	if err := c.SaveUploadedFile(file, dst); err != nil {
+		response.Error(c, http.StatusInternalServerError, "Failed to save file", err.Error())
+		return
+	}
+
+	fileURL := fmt.Sprintf("/uploads/documents/%s", uniqueFilename)
+
+	response.Success(c, http.StatusOK, "File uploaded successfully", gin.H{
+		"file_url":  fileURL,
+		"file_name": file.Filename,
+		"file_size": file.Size,
+	})
+}

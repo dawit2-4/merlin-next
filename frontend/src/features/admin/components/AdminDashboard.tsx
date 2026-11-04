@@ -1,0 +1,2082 @@
+"use client";
+
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import {
+  Users,
+  GraduationCap,
+  BookOpen,
+  Heart,
+  Shield,
+  ShieldCheck,
+  Search,
+  RefreshCw,
+  Sun,
+  Moon,
+  Download,
+  MoreHorizontal,
+  ChevronLeft,
+  ChevronRight,
+  CheckCircle2,
+  AlertCircle,
+  Clock,
+  Layers,
+  LayoutGrid,
+  Bell,
+  Plus,
+  Lock,
+  Check,
+  LogOut,
+  Sliders,
+  Eye,
+  FileCheck,
+  X,
+} from "lucide-react";
+import {
+  adminService,
+  AdminStats,
+  AdminUserListItem,
+  RoleItem,
+  PermissionItem,
+  StudentVerificationItem,
+} from "@/services/adminService";
+import { UserDetailModal } from "./UserDetailModal";
+import { CreateRoleModal } from "./CreateRoleModal";
+import { DocumentViewerModal } from "./DocumentViewerModal";
+import { RoleDetailModal } from "./RoleDetailModal";
+
+interface AdminDashboardProps {
+  currentUser: AdminUserListItem;
+  onLogout?: () => void;
+}
+
+export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onLogout }) => {
+  // Theme state: dark / light
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+
+  // Navigation tab
+  const [activeTab, setActiveTab] = useState<
+    "directory" | "overview" | "approvals" | "alerts" | "verifications" | "roles" | "settings"
+  >("directory");
+
+  // Sub-filter for User Directory
+  const [userProfileFilter, setUserProfileFilter] = useState<string>("all");
+  const [userSearchTerm, setUserSearchTerm] = useState<string>("");
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const pageSize = 10;
+
+  // Data states
+  const [stats, setStats] = useState<AdminStats | null>(null);
+  const [users, setUsers] = useState<AdminUserListItem[]>([]);
+  const [totalUsers, setTotalUsers] = useState<number>(0);
+  const [roles, setRoles] = useState<RoleItem[]>([]);
+  const [permissions, setPermissions] = useState<PermissionItem[]>([]);
+  const [verifications, setVerifications] = useState<StudentVerificationItem[]>([]);
+
+  // Loading & status
+  const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [autoRefreshEnabled, setAutoRefreshEnabled] = useState<boolean>(true);
+  const [feedbackMessage, setFeedbackMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  // Modals state
+  const [selectedUser, setSelectedUser] = useState<AdminUserListItem | null>(null);
+  const [isRoleModalOpen, setIsRoleModalOpen] = useState<boolean>(false);
+  const [editingRole, setEditingRole] = useState<RoleItem | null>(null);
+  const [selectedRoleForDetail, setSelectedRoleForDetail] = useState<RoleItem | null>(null);
+  const [viewerDoc, setViewerDoc] = useState<{
+    url: string;
+    name: string;
+    type: string;
+    studentName: string;
+    studentEmail: string;
+    gradeLevel: string;
+    dateOfBirth?: string;
+    verificationStatus?: string;
+    learnerProfileId: string;
+  } | null>(null);
+
+  // Permission Matrix selection
+  const [selectedMatrixUserId, setSelectedMatrixUserId] = useState<string>("");
+
+  // Initialize theme from localStorage or system preference
+  useEffect(() => {
+    const savedTheme = localStorage.getItem("adadinext_admin_theme") as "light" | "dark" | null;
+    if (savedTheme) {
+      setTheme(savedTheme);
+    } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+      setTheme("dark");
+    }
+  }, []);
+
+  // Synchronize document root with active theme
+  useEffect(() => {
+    if (theme === "dark") {
+      document.documentElement.classList.add("dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+    }
+  }, [theme]);
+
+  const toggleTheme = () => {
+    const nextTheme = theme === "light" ? "dark" : "light";
+    setTheme(nextTheme);
+    localStorage.setItem("adadinext_admin_theme", nextTheme);
+  };
+
+  const showNotification = (text: string, type: "success" | "error" = "success") => {
+    setFeedbackMessage({ type, text });
+    setTimeout(() => setFeedbackMessage(null), 4000);
+  };
+
+  // Fetch initial data
+  const loadData = useCallback(async (isBackground = false) => {
+    if (!isBackground) setLoading(true);
+    else setRefreshing(true);
+
+    try {
+      const [statsData, rolesData, permsData, verifData] = await Promise.all([
+        adminService.getStats(),
+        adminService.getRoles(),
+        adminService.getPermissions(),
+        adminService.getStudentVerifications("pending"),
+      ]);
+
+      setStats(statsData);
+      setRoles(rolesData);
+      setPermissions(permsData);
+      setVerifications(verifData);
+    } catch (err: unknown) {
+      console.error("Failed to load admin stats/meta:", err);
+      const msg = err instanceof Error ? err.message : "Failed to load dashboard data";
+      if (msg.includes("insufficient permissions") || msg.includes("Access denied") || msg.includes("403")) {
+        showNotification("Admin session unauthorized or expired. Please sign in as administrator.", "error");
+      } else {
+        showNotification(msg, "error");
+      }
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  // Fetch users with current filters & pagination
+  const loadUsers = useCallback(async () => {
+    try {
+      const res = await adminService.getUsers({
+        page: currentPage,
+        limit: pageSize,
+        search: userSearchTerm.trim() || undefined,
+        profile_type: userProfileFilter !== "all" ? userProfileFilter : undefined,
+      });
+      setUsers(res.users || []);
+      setTotalUsers(res.total || 0);
+
+      // Default matrix user if not set
+      if (!selectedMatrixUserId && res.users?.length > 0) {
+        setSelectedMatrixUserId(res.users[0].id);
+      }
+    } catch (err: unknown) {
+      console.error("Failed to load users:", err);
+      const msg = err instanceof Error ? err.message : "Failed to load users";
+      if (msg.includes("insufficient permissions") || msg.includes("Access denied") || msg.includes("403")) {
+        showNotification("Admin session unauthorized. Please sign in as administrator.", "error");
+      }
+    }
+  }, [currentPage, pageSize, userProfileFilter, userSearchTerm, selectedMatrixUserId]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
+
+  // Auto-refresh interval (every 20s if enabled)
+  useEffect(() => {
+    if (!autoRefreshEnabled) return;
+    const interval = setInterval(() => {
+      loadData(true);
+      loadUsers();
+    }, 20000);
+    return () => clearInterval(interval);
+  }, [autoRefreshEnabled, loadData, loadUsers]);
+
+  // Actions
+  const handleApproveStudent = async (learnerProfileId: string) => {
+    try {
+      await adminService.approveStudentVerification(learnerProfileId);
+      showNotification("Student grade level successfully verified!", "success");
+      // Immediately remove from pending verifications list
+      setVerifications((prev) => prev.filter((v) => v.learner_profile_id !== learnerProfileId));
+      setStats((prev) =>
+        prev
+          ? {
+              ...prev,
+              pending_student_verifications: Math.max(0, prev.pending_student_verifications - 1),
+              verified_students: prev.verified_students + 1,
+            }
+          : null
+      );
+      loadData(true);
+      loadUsers();
+      if (selectedUser && selectedUser.learner_profile?.id === learnerProfileId) {
+        setSelectedUser({
+          ...selectedUser,
+          learner_profile: {
+            ...selectedUser.learner_profile,
+            grade_level_verified: true,
+            grade_level_verified_at: new Date().toISOString(),
+            verification_status: "approved",
+          },
+        });
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to approve verification";
+      showNotification(msg, "error");
+    }
+  };
+
+  const handleRejectStudent = async (learnerProfileId: string, reason?: string) => {
+    try {
+      await adminService.rejectStudentVerification(learnerProfileId, reason);
+      showNotification("Student verification rejected.", "success");
+      // Immediately remove from pending verifications list
+      setVerifications((prev) => prev.filter((v) => v.learner_profile_id !== learnerProfileId));
+      setStats((prev) =>
+        prev
+          ? {
+              ...prev,
+              pending_student_verifications: Math.max(0, prev.pending_student_verifications - 1),
+            }
+          : null
+      );
+      loadData(true);
+      loadUsers();
+      if (selectedUser && selectedUser.learner_profile?.id === learnerProfileId) {
+        setSelectedUser({
+          ...selectedUser,
+          learner_profile: {
+            ...selectedUser.learner_profile,
+            grade_level_verified: false,
+            verification_status: "rejected",
+            verification_notes: reason,
+          },
+        });
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to reject verification";
+      showNotification(msg, "error");
+    }
+  };
+
+  const handleToggleUserStatus = async (userId: string, newStatus: string) => {
+    try {
+      await adminService.updateUserStatus(userId, newStatus, newStatus === "active");
+      showNotification(`User status changed to ${newStatus}`, "success");
+      loadUsers();
+      loadData(true);
+      if (selectedUser && selectedUser.id === userId) {
+        setSelectedUser({ ...selectedUser, status: newStatus });
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to update user status";
+      showNotification(msg, "error");
+    }
+  };
+
+  const handleUnlockUser = async (userId: string) => {
+    try {
+      await adminService.updateUserStatus(userId, "active", true);
+      showNotification("Account unlocked and failed attempts reset.", "success");
+
+      // Instantly update local state so alerts list and directory update without delay
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === userId
+            ? { ...u, status: "active", locked_until: null, failed_login_attempts: 0 }
+            : u
+        )
+      );
+      setStats((prev) =>
+        prev
+          ? {
+              ...prev,
+              locked_accounts: Math.max(0, (prev.locked_accounts || 1) - 1),
+            }
+          : prev
+      );
+
+      if (selectedUser && selectedUser.id === userId) {
+        setSelectedUser({ ...selectedUser, status: "active", locked_until: null, failed_login_attempts: 0 });
+      }
+
+      // Signal across tabs / windows that this account is unlocked
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("adadinext_lockout_until");
+        localStorage.removeItem("adadinext_locked_email");
+        localStorage.setItem("adadinext_unlocked_at", String(Date.now()));
+      }
+
+      loadUsers();
+      loadData(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to unlock account";
+      showNotification(msg, "error");
+    }
+  };
+
+  const handleToggleUserRole = async (
+    userId: string,
+    roleId: number,
+    currentlyActive: boolean,
+    roleName: string
+  ) => {
+    try {
+      const updatedUser = await adminService.toggleUserRole(userId, roleId, !currentlyActive);
+      const actionVerb = !currentlyActive ? "activated" : "deactivated";
+      showNotification(
+        `Role "${roleName}" ${actionVerb} for user. Associated permissions updated!`,
+        "success"
+      );
+
+      // Update local users array with the returned updatedUser
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === userId
+            ? { ...u, roles: updatedUser.roles, permissions: updatedUser.permissions }
+            : u
+        )
+      );
+
+      // Refresh stats & data in background
+      loadData(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to update user role";
+      showNotification(msg, "error");
+    }
+  };
+
+  // Export users to CSV
+  const handleExportCSV = () => {
+    if (!users.length) {
+      showNotification("No users to export", "error");
+      return;
+    }
+    const headers = ["ID", "Email", "Status", "Profiles", "Verified Student", "Roles", "Created At"];
+    const rows = users.map((u) => [
+      u.id,
+      u.email,
+      u.status,
+      [
+        u.has_learner_profile ? "Student" : "",
+        u.has_educator_profile ? "Educator" : "",
+        u.has_parent_profile ? "Parent" : "",
+      ]
+        .filter(Boolean)
+        .join(";"),
+      u.learner_profile?.grade_level_verified ? "Yes" : "No",
+      u.roles?.join(";") || "",
+      u.created_at,
+    ]);
+
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      [headers.join(","), ...rows.map((e) => e.map((val) => `"${val}"`).join(","))].join("\n");
+
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `adadiko_users_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showNotification("CSV export initiated", "success");
+  };
+
+  // Selected matrix user
+  const selectedMatrixUser = useMemo(
+    () => users.find((u) => u.id === selectedMatrixUserId) || users[0] || null,
+    [users, selectedMatrixUserId]
+  );
+
+  const totalPages = Math.max(1, Math.ceil(totalUsers / pageSize));
+
+  return (
+    <div className={theme === "dark" ? "dark" : ""}>
+      {/* Full-viewport dashboard container taking 100% of the browser window */}
+      <div className="w-full h-screen min-h-screen bg-[#F8F9FD] dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col lg:flex-row overflow-hidden font-sans antialiased transition-colors duration-300 relative">
+        
+        {/* Notification Toast */}
+        {feedbackMessage && (
+          <div
+            className={`fixed top-6 right-6 z-50 flex items-center gap-3 px-5 py-3 rounded-2xl shadow-xl border text-sm font-semibold animate-in slide-in-from-top-4 duration-200 ${
+              feedbackMessage.type === "success"
+                ? "bg-emerald-500 text-white border-emerald-400"
+                : "bg-red-500 text-white border-red-400"
+            }`}
+          >
+            {feedbackMessage.type === "success" ? (
+              <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
+            ) : (
+              <AlertCircle className="w-5 h-5 flex-shrink-0" />
+            )}
+            <span>{feedbackMessage.text}</span>
+          </div>
+        )}
+
+        {/* ============================================================== */}
+        {/* LEFT SIDEBAR matching Confidency OS layout                     */}
+        {/* ============================================================== */}
+        <aside className="w-full lg:w-[260px] xl:w-[275px] h-auto lg:h-screen bg-[#FBFBFE] dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 flex flex-col justify-between flex-shrink-0 p-5 select-none overflow-y-auto">
+            
+            {/* Top Brand & Search */}
+            <div>
+              {/* App Brand */}
+              <div className="flex items-center gap-3 px-2 py-1.5 mb-6">
+                <div className="w-10 h-10 rounded-2xl bg-[#674FF5] text-white flex items-center justify-center font-black text-xl shadow-md shadow-purple-500/25">
+                  A
+                </div>
+                <div>
+                  <h1 className="font-extrabold text-sm tracking-tight text-slate-900 dark:text-white leading-tight">
+                    AdadikoNEXT OS
+                  </h1>
+                  <p className="text-[11px] font-medium text-slate-400">Education Operations</p>
+                </div>
+              </div>
+
+              {/* Sidebar Search */}
+              <div className="relative mb-6">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search..."
+                  value={userSearchTerm}
+                  onChange={(e) => setUserSearchTerm(e.target.value)}
+                  className="w-full pl-9 pr-8 py-2 rounded-xl text-xs bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#674FF5]/30 focus:border-[#674FF5] transition-all"
+                />
+                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400 bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-600">
+                  ⌘K
+                </span>
+              </div>
+
+              {/* Navigation Sections */}
+              <div className="space-y-5 text-xs">
+                {/* SECTION 1: COMMAND */}
+                <div>
+                  <span className="block px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                    Command
+                  </span>
+                  <div className="space-y-1">
+                    <button
+                      onClick={() => setActiveTab("overview")}
+                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium transition-all ${
+                        activeTab === "overview"
+                          ? "bg-white dark:bg-slate-800 text-[#674FF5] dark:text-purple-300 shadow-sm border border-slate-200/60 dark:border-slate-700"
+                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
+                      }`}
+                    >
+                      <LayoutGrid className="w-4 h-4" />
+                      <span>Overview</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setActiveTab("directory");
+                        setUserProfileFilter("all");
+                      }}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-medium transition-all ${
+                        activeTab === "directory" && userProfileFilter === "all"
+                          ? "bg-white dark:bg-slate-800 text-[#674FF5] dark:text-purple-300 shadow-sm border border-slate-200/60 dark:border-slate-700"
+                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Users className="w-4 h-4" />
+                        <span>Live Directory</span>
+                      </div>
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    </button>
+                    <button
+                      onClick={() => setActiveTab("approvals")}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-medium transition-all ${
+                        activeTab === "approvals" || activeTab === "verifications"
+                          ? "bg-white dark:bg-slate-800 text-[#674FF5] dark:text-purple-300 shadow-sm border border-slate-200/60 dark:border-slate-700"
+                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                        <span>Approvals</span>
+                      </div>
+                      {stats && stats.pending_student_verifications > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white shadow-2xs">
+                          {stats.pending_student_verifications}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      onClick={() => setActiveTab("alerts")}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-medium transition-all ${
+                        activeTab === "alerts"
+                          ? "bg-white dark:bg-slate-800 text-[#674FF5] dark:text-purple-300 shadow-sm border border-slate-200/60 dark:border-slate-700"
+                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Bell className="w-4 h-4 text-purple-500" />
+                        <span>Alerts</span>
+                      </div>
+                      {stats && stats.locked_accounts > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-500 text-white shadow-2xs">
+                          {stats.locked_accounts}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* SECTION 2: USERS & PROFILES */}
+                <div>
+                  <span className="block px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                    Profiles & Roles
+                  </span>
+                  <div className="space-y-1">
+                    <button
+                      onClick={() => {
+                        setActiveTab("directory");
+                        setUserProfileFilter("student");
+                      }}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-medium transition-all ${
+                        activeTab === "directory" && userProfileFilter === "student"
+                          ? "bg-white dark:bg-slate-800 text-[#674FF5] dark:text-purple-300 shadow-sm border border-slate-200/60 dark:border-slate-700"
+                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <GraduationCap className="w-4 h-4 text-blue-500" />
+                        <span>Learner Profiles</span>
+                      </div>
+                      <span className="text-[11px] text-slate-400 font-semibold">
+                        {stats?.active_students ?? "—"}
+                      </span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        setActiveTab("directory");
+                        setUserProfileFilter("educator");
+                      }}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-medium transition-all ${
+                        activeTab === "directory" && userProfileFilter === "educator"
+                          ? "bg-white dark:bg-slate-800 text-[#674FF5] dark:text-purple-300 shadow-sm border border-slate-200/60 dark:border-slate-700"
+                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <BookOpen className="w-4 h-4 text-purple-500" />
+                        <span>Educators</span>
+                      </div>
+                      <span className="text-[11px] text-slate-400 font-semibold">
+                        {stats?.educator_profiles ?? "—"}
+                      </span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        setActiveTab("directory");
+                        setUserProfileFilter("parent");
+                      }}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-medium transition-all ${
+                        activeTab === "directory" && userProfileFilter === "parent"
+                          ? "bg-white dark:bg-slate-800 text-[#674FF5] dark:text-purple-300 shadow-sm border border-slate-200/60 dark:border-slate-700"
+                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Heart className="w-4 h-4 text-rose-500" />
+                        <span>Parents</span>
+                      </div>
+                      <span className="text-[11px] text-slate-400 font-semibold">
+                        {stats?.parent_profiles ?? "—"}
+                      </span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        setActiveTab("directory");
+                        setUserProfileFilter("multi");
+                      }}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-medium transition-all ${
+                        activeTab === "directory" && userProfileFilter === "multi"
+                          ? "bg-white dark:bg-slate-800 text-[#674FF5] dark:text-purple-300 shadow-sm border border-slate-200/60 dark:border-slate-700"
+                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Layers className="w-4 h-4 text-indigo-500" />
+                        <span>Multi-Profile</span>
+                      </div>
+                      <span className="text-[11px] text-slate-400 font-semibold">
+                        {stats?.multi_profile_users ?? "—"}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* SECTION 3: ACCESS & SECURITY */}
+                <div>
+                  <span className="block px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                    Security & RBAC
+                  </span>
+                  <div className="space-y-1">
+                    <button
+                      onClick={() => setActiveTab("roles")}
+                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium transition-all ${
+                        activeTab === "roles"
+                          ? "bg-white dark:bg-slate-800 text-[#674FF5] dark:text-purple-300 shadow-sm border border-slate-200/60 dark:border-slate-700"
+                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
+                      }`}
+                    >
+                      <Shield className="w-4 h-4 text-[#674FF5]" />
+                      <span>Roles & Permissions</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Sidebar Footer: Current Admin User Info */}
+            <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 mt-6">
+              <div className="flex items-center justify-between gap-3 p-2 rounded-2xl bg-white dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-purple-100 dark:bg-purple-900/60 text-[#674FF5] dark:text-purple-300 font-bold text-xs flex items-center justify-center flex-shrink-0">
+                    {currentUser.email.slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="min-w-0 truncate">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      {currentUser.email.split("@")[0]}
+                    </p>
+                    <p className="text-[10px] text-slate-400 truncate">{currentUser.email}</p>
+                  </div>
+                </div>
+                {onLogout && (
+                  <button
+                    onClick={onLogout}
+                    title="Sign Out"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+                  >
+                    <LogOut className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </aside>
+
+          {/* ============================================================== */}
+          {/* MAIN CONTENT AREA matching the reference canvas layout          */}
+          {/* ============================================================== */}
+          <main className="h-auto lg:h-screen flex-1 flex flex-col min-w-0 bg-[#FAFAFE] dark:bg-slate-950 overflow-y-auto">
+            {loading && <div className="h-1 w-full bg-[#674FF5] animate-pulse sticky top-0 z-40" />}
+            
+            {/* TOP NAVIGATION / ACTION BAR */}
+            <header className="px-6 sm:px-8 py-5 border-b border-slate-200/70 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md sticky top-0 z-30">
+              {/* Breadcrumb / Title */}
+              <div>
+                <div className="flex items-center gap-2 text-xs text-slate-400 font-medium mb-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#674FF5]" />
+                  <span>Operations</span>
+                  <span>/</span>
+                  <span className="text-slate-600 dark:text-slate-300 font-semibold capitalize">
+                    {activeTab === "directory"
+                      ? "User Queue & Directory"
+                      : activeTab === "approvals" || activeTab === "verifications"
+                      ? "Student Approvals"
+                      : activeTab === "alerts"
+                      ? "Security Alerts"
+                      : activeTab}
+                  </span>
+                </div>
+                <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                  {activeTab === "directory" && "User Directory & Multi-Profiles"}
+                  {activeTab === "overview" && "Platform Operations Overview"}
+                  {(activeTab === "approvals" || activeTab === "verifications") && "Student Verification Approvals"}
+                  {activeTab === "alerts" && "Security & Operational Alerts"}
+                  {activeTab === "roles" && "Roles & Permission Access Control"}
+                </h2>
+              </div>
+
+              {/* Action Buttons Right matching reference */}
+              <div className="flex items-center flex-wrap gap-2.5 sm:gap-3">
+                {/* Auto Refresh pill */}
+                <button
+                  onClick={() => setAutoRefreshEnabled(!autoRefreshEnabled)}
+                  className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold border transition-all ${
+                    autoRefreshEnabled
+                      ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60"
+                      : "bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700"
+                  }`}
+                  title="Toggle 20s auto-refresh"
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      autoRefreshEnabled ? "bg-emerald-500 animate-ping" : "bg-slate-400"
+                    }`}
+                  />
+                  <span>{autoRefreshEnabled ? "Auto-refreshing 20s" : "Auto-refresh paused"}</span>
+                </button>
+
+                {/* Export Button */}
+                <button
+                  onClick={handleExportCSV}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm transition-all"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export</span>
+                </button>
+
+                {/* Sync Button */}
+                <button
+                  onClick={() => {
+                    loadData(true);
+                    loadUsers();
+                    showNotification("Data synchronized", "success");
+                  }}
+                  disabled={refreshing}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm transition-all disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-[#674FF5]" : ""}`} />
+                  <span>Sync</span>
+                </button>
+
+                {/* Dark / Light Mode Toggle */}
+                <button
+                  onClick={toggleTheme}
+                  aria-label="Toggle theme"
+                  className="p-2 rounded-xl text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm transition-all"
+                >
+                  {theme === "light" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4 text-amber-400" />}
+                </button>
+
+                {/* Primary CTA Button */}
+                <button
+                  onClick={() => {
+                    setEditingRole(null);
+                    setIsRoleModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#674FF5] hover:bg-[#583fdf] shadow-md shadow-purple-500/25 transition-all"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>New Role</span>
+                </button>
+              </div>
+            </header>
+
+            {/* ============================================================== */}
+            {/* 6 QUICK STATS CARDS matching screenshot row                     */}
+            {/* ============================================================== */}
+            <div className="p-6 sm:p-8 pb-4">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Quick Stats
+                </span>
+                <button
+                  onClick={() => loadData(true)}
+                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+                >
+                  <MoreHorizontal className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+                {/* CARD 1: Total Users */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                  <div className="flex items-center justify-between text-slate-400 mb-2">
+                    <span className="text-[11px] font-semibold">Total Users</span>
+                    <div className="w-6 h-6 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-[#674FF5] flex items-center justify-center">
+                      <Users className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+                  <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                    {stats?.total_users ?? "0"}
+                  </div>
+                  <div className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full">
+                    <span>↑ +8.4%</span>
+                    <span className="text-slate-400 font-normal">vs last week</span>
+                  </div>
+                </div>
+
+                {/* CARD 2: Student Profiles */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                  <div className="flex items-center justify-between text-slate-400 mb-2">
+                    <span className="text-[11px] font-semibold">Learners</span>
+                    <div className="w-6 h-6 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center">
+                      <GraduationCap className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+                  <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                    {stats?.active_students ?? "0"}
+                  </div>
+                  <div className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-full">
+                    <span>{stats?.verified_students ?? 0}</span>
+                    <span className="font-normal">verified</span>
+                  </div>
+                </div>
+
+                {/* CARD 3: Pending Verifications */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                  <div className="flex items-center justify-between text-slate-400 mb-2">
+                    <span className="text-[11px] font-semibold">Pending Approvals</span>
+                    <div className="w-6 h-6 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center">
+                      <Clock className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+                  <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                    {stats?.pending_student_verifications ?? "0"}
+                  </div>
+                  <div
+                    className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      (stats?.pending_student_verifications || 0) > 0
+                        ? "text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40"
+                        : "text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40"
+                    }`}
+                  >
+                    <span>
+                      {(stats?.pending_student_verifications || 0) > 0 ? "⚡ needs review" : "✓ all clear"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* CARD 4: Educators */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                  <div className="flex items-center justify-between text-slate-400 mb-2">
+                    <span className="text-[11px] font-semibold">Educators</span>
+                    <div className="w-6 h-6 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-600 flex items-center justify-center">
+                      <BookOpen className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+                  <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                    {stats?.educator_profiles ?? "0"}
+                  </div>
+                  <div className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/40 px-2 py-0.5 rounded-full">
+                    <span>{stats?.verified_educators ?? 0}</span>
+                    <span className="font-normal">verified</span>
+                  </div>
+                </div>
+
+                {/* CARD 5: Parents */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                  <div className="flex items-center justify-between text-slate-400 mb-2">
+                    <span className="text-[11px] font-semibold">Parents</span>
+                    <div className="w-6 h-6 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 flex items-center justify-center">
+                      <Heart className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+                  <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                    {stats?.parent_profiles ?? "0"}
+                  </div>
+                  <div className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded-full">
+                    <span>Active</span>
+                    <span className="font-normal">guardians</span>
+                  </div>
+                </div>
+
+                {/* CARD 6: Multi-Profile Users */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                  <div className="flex items-center justify-between text-slate-400 mb-2">
+                    <span className="text-[11px] font-semibold">Multi-Profile</span>
+                    <div className="w-6 h-6 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center">
+                      <Layers className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+                  <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                    {stats?.multi_profile_users ?? "0"}
+                  </div>
+                  <div className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-full">
+                    <span>Composite</span>
+                    <span className="font-normal">users</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* ============================================================== */}
+            {/* VIEW 1: USER DIRECTORY & MULTI-PROFILE TABLE                   */}
+            {/* ============================================================== */}
+            {activeTab === "directory" && (
+              <div className="px-6 sm:px-8 pb-8 flex-1 flex flex-col">
+                {/* Table Header controls matching the screenshot */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-sm mb-4">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    {/* Title */}
+                    <div className="flex items-center gap-3">
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                        All Platform Users
+                      </h3>
+                      <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        {totalUsers} accounts
+                      </span>
+                    </div>
+
+                    {/* Filters & Search */}
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                      {/* Search Input */}
+                      <div className="relative min-w-[220px]">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          placeholder="Search users, emails..."
+                          value={userSearchTerm}
+                          onChange={(e) => {
+                            setUserSearchTerm(e.target.value);
+                            setCurrentPage(1);
+                          }}
+                          className="w-full pl-8 pr-3 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#674FF5]/30 focus:border-[#674FF5] transition-all"
+                        />
+                      </div>
+
+                      {/* Filter Pills matching screenshot */}
+                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
+                        {[
+                          { id: "all", label: "All" },
+                          { id: "student", label: "Learners" },
+                          { id: "educator", label: "Educators" },
+                          { id: "parent", label: "Parents" },
+                          { id: "multi", label: "Multi-Profile" },
+                          { id: "pending_verification", label: "Pending Verification" },
+                          { id: "locked", label: "Locked" },
+                        ].map((filter) => (
+                          <button
+                            key={filter.id}
+                            onClick={() => {
+                              setUserProfileFilter(filter.id);
+                              setCurrentPage(1);
+                            }}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${
+                              userProfileFilter === filter.id
+                                ? "bg-[#674FF5] text-white shadow-sm shadow-purple-500/25"
+                                : "bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70"
+                            }`}
+                          >
+                            {filter.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* The Data Table matching screenshot */}
+                  <div className="mt-5 overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                          <th className="pb-3 px-3">User</th>
+                          <th className="pb-3 px-3">Associated Profiles</th>
+                          <th className="pb-3 px-3">Status</th>
+                          <th className="pb-3 px-3">Student Verification</th>
+                          <th className="pb-3 px-3">Platform Role</th>
+                          <th className="pb-3 px-3">Joined Date</th>
+                          <th className="pb-3 px-3 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-xs">
+                        {users.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="py-12 text-center text-slate-400">
+                              No platform users found matching current filters.
+                            </td>
+                          </tr>
+                        ) : (
+                          users.map((user) => {
+                            const displayName = user.learner_profile
+                              ? `${user.learner_profile.first_name} ${user.learner_profile.last_name}`
+                              : user.educator_profile
+                              ? user.educator_profile.display_name
+                              : user.email.split("@")[0];
+
+                            const initials = user.email.slice(0, 2).toUpperCase();
+
+                            return (
+                              <tr
+                                key={user.id}
+                                className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors group"
+                              >
+                                {/* User column */}
+                                <td className="py-3 px-3">
+                                  <div className="flex items-center gap-3">
+                                    <div className="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-900/40 text-[#674FF5] dark:text-purple-300 font-bold text-[11px] flex items-center justify-center flex-shrink-0">
+                                      {initials}
+                                    </div>
+                                    <div className="min-w-0">
+                                      <span className="block font-bold text-slate-900 dark:text-white truncate max-w-[160px]">
+                                        {displayName}
+                                      </span>
+                                      <span className="block text-[11px] text-slate-400 truncate max-w-[160px]">
+                                        {user.email}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </td>
+
+                                {/* Associated Profiles badges */}
+                                <td className="py-3 px-3">
+                                  <div className="flex items-center flex-wrap gap-1.5">
+                                    {user.has_learner_profile && (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200/60 dark:border-blue-800">
+                                        <GraduationCap className="w-3 h-3" />
+                                        <span>Learner</span>
+                                        {user.learner_profile?.grade_level && (
+                                          <span className="opacity-70 font-normal">
+                                            ({user.learner_profile.grade_level})
+                                          </span>
+                                        )}
+                                      </span>
+                                    )}
+
+                                    {user.has_educator_profile && (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-purple-800">
+                                        <BookOpen className="w-3 h-3" />
+                                        <span>Educator</span>
+                                      </span>
+                                    )}
+
+                                    {user.has_parent_profile && (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800">
+                                        <Heart className="w-3 h-3" />
+                                        <span>Parent</span>
+                                      </span>
+                                    )}
+
+                                    {!user.has_learner_profile &&
+                                      !user.has_educator_profile &&
+                                      !user.has_parent_profile && (
+                                        <span className="text-slate-400 text-[11px]">Unset</span>
+                                      )}
+                                  </div>
+                                </td>
+
+                                {/* Status */}
+                                <td className="py-3 px-3">
+                                  {user.status === "active" ? (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300">
+                                      Active
+                                    </span>
+                                  ) : user.status === "locked" || (user.failed_login_attempts && user.failed_login_attempts >= 5) ? (
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300">
+                                        <Lock className="w-3 h-3" />
+                                        <span>Locked</span>
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleUnlockUser(user.id);
+                                        }}
+                                        className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-red-600 hover:bg-red-700 text-white transition-colors cursor-pointer shadow-xs"
+                                        title="Reset failed login attempts and unlock user"
+                                      >
+                                        Reset
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                                      {user.status}
+                                    </span>
+                                  )}
+                                </td>
+
+                                {/* Student Verification */}
+                                <td className="py-3 px-3">
+                                  {user.has_learner_profile ? (
+                                    user.learner_profile?.grade_level_verified || user.learner_profile?.verification_status === "approved" ? (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300">
+                                        <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                                        <span>Verified</span>
+                                      </span>
+                                    ) : user.learner_profile?.verification_status === "rejected" ? (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300">
+                                        <X className="w-3 h-3 text-red-500" />
+                                        <span>Rejected</span>
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (user.learner_profile?.verification_document_url) {
+                                            setViewerDoc({
+                                              url: user.learner_profile.verification_document_url,
+                                              name: user.learner_profile.verification_document_name || "certificate",
+                                              type: user.learner_profile.verification_document_type || "Verification Document",
+                                              studentName: `${user.learner_profile.first_name} ${user.learner_profile.last_name}`,
+                                              studentEmail: user.email,
+                                              gradeLevel: user.learner_profile.grade_level,
+                                              dateOfBirth: user.learner_profile.date_of_birth,
+                                              verificationStatus: user.learner_profile.verification_status || "pending",
+                                              learnerProfileId: user.learner_profile.id,
+                                            });
+                                          } else {
+                                            handleApproveStudent(user.learner_profile!.id);
+                                          }
+                                        }}
+                                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors cursor-pointer"
+                                        title="Click to review student verification"
+                                      >
+                                        <Clock className="w-3 h-3 text-amber-500" />
+                                        <span>Pending</span>
+                                      </button>
+                                    )
+                                  ) : (
+                                    <span className="text-slate-300 dark:text-slate-600">—</span>
+                                  )}
+                                </td>
+
+                                {/* Roles */}
+                                <td className="py-3 px-3">
+                                  <div className="flex items-center flex-wrap gap-1">
+                                    {(user.roles || ["user"]).map((roleName) => (
+                                      <button
+                                        key={roleName}
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          const matched = roles.find(
+                                            (r) => r.name.toLowerCase() === roleName.toLowerCase()
+                                          );
+                                          if (matched) setSelectedRoleForDetail(matched);
+                                        }}
+                                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold capitalize transition-all hover:scale-105 cursor-pointer ${
+                                          roleName === "admin"
+                                            ? "bg-[#674FF5]/10 text-[#674FF5] dark:text-purple-300 hover:bg-[#674FF5]/20"
+                                            : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+                                        }`}
+                                        title={`View details for ${roleName} role`}
+                                      >
+                                        {roleName}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </td>
+
+                                {/* Joined Date */}
+                                <td className="py-3 px-3 text-slate-500 dark:text-slate-400 text-[11px] whitespace-nowrap">
+                                  {new Date(user.created_at).toLocaleDateString("en-US", {
+                                    month: "short",
+                                    day: "numeric",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}
+                                </td>
+
+                                {/* Action */}
+                                <td className="py-3 px-3 text-right">
+                                  <button
+                                    onClick={() => setSelectedUser(user)}
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                                    title="View full profile details"
+                                  >
+                                    <MoreHorizontal className="w-4 h-4" />
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Pagination Footer matching screenshot */}
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-slate-800 mt-4 text-xs text-slate-500 dark:text-slate-400">
+                    <div>
+                      Showing {users.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}-
+                      {Math.min(currentPage * pageSize, totalUsers)} of {totalUsers} users
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                        disabled={currentPage <= 1}
+                        className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+
+                      {Array.from({ length: totalPages }).map((_, idx) => {
+                        const pageNum = idx + 1;
+                        if (
+                          pageNum === 1 ||
+                          pageNum === totalPages ||
+                          (pageNum >= currentPage - 1 && pageNum <= currentPage + 1)
+                        ) {
+                          return (
+                            <button
+                              key={pageNum}
+                              onClick={() => setCurrentPage(pageNum)}
+                              className={`w-7 h-7 rounded-lg text-xs font-bold transition-all ${
+                                currentPage === pageNum
+                                  ? "bg-[#674FF5] text-white shadow-sm"
+                                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                              }`}
+                            >
+                              {pageNum}
+                            </button>
+                          );
+                        } else if (pageNum === currentPage - 2 || pageNum === currentPage + 2) {
+                          return (
+                            <span key={pageNum} className="px-1 text-slate-400">
+                              ...
+                            </span>
+                          );
+                        }
+                        return null;
+                      })}
+
+                      <button
+                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                        disabled={currentPage >= totalPages}
+                        className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================================== */}
+            {/* VIEW 2: PLATFORM OPERATIONS OVERVIEW                           */}
+            {/* ============================================================== */}
+            {activeTab === "overview" && (
+              <div className="px-6 sm:px-8 pb-8 space-y-6">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  {/* Left 2 cols: Profile Distribution & System Health */}
+                  <div className="lg:col-span-2 space-y-6">
+                    {/* Distribution Card */}
+                    <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-sm">
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white mb-4">
+                        User Profile Distribution
+                      </h3>
+                      <div className="space-y-4">
+                        {/* Student Bar */}
+                        <div>
+                          <div className="flex justify-between text-xs font-semibold mb-1">
+                            <span className="flex items-center gap-1.5 text-blue-600">
+                              <GraduationCap className="w-3.5 h-3.5" /> Learner Profiles
+                            </span>
+                            <span>{stats?.active_students || 0}</span>
+                          </div>
+                          <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full bg-blue-500 rounded-full"
+                              style={{
+                                width: `${
+                                  stats?.total_users
+                                    ? ((stats.active_students || 0) / stats.total_users) * 100
+                                    : 0
+                                }%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Educator Bar */}
+                        <div>
+                          <div className="flex justify-between text-xs font-semibold mb-1">
+                            <span className="flex items-center gap-1.5 text-purple-600">
+                              <BookOpen className="w-3.5 h-3.5" /> Educators & Instructors
+                            </span>
+                            <span>{stats?.educator_profiles || 0}</span>
+                          </div>
+                          <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full bg-purple-500 rounded-full"
+                              style={{
+                                width: `${
+                                  stats?.total_users
+                                    ? ((stats.educator_profiles || 0) / stats.total_users) * 100
+                                    : 0
+                                }%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Parent Bar */}
+                        <div>
+                          <div className="flex justify-between text-xs font-semibold mb-1">
+                            <span className="flex items-center gap-1.5 text-rose-600">
+                              <Heart className="w-3.5 h-3.5" /> Parent / Guardian Accounts
+                            </span>
+                            <span>{stats?.parent_profiles || 0}</span>
+                          </div>
+                          <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full bg-rose-500 rounded-full"
+                              style={{
+                                width: `${
+                                  stats?.total_users
+                                    ? ((stats.parent_profiles || 0) / stats.total_users) * 100
+                                    : 0
+                                }%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Multi-profile */}
+                        <div>
+                          <div className="flex justify-between text-xs font-semibold mb-1">
+                            <span className="flex items-center gap-1.5 text-indigo-600">
+                              <Layers className="w-3.5 h-3.5" /> Multi-Profile Hybrid Users
+                            </span>
+                            <span>{stats?.multi_profile_users || 0}</span>
+                          </div>
+                          <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full bg-indigo-500 rounded-full"
+                              style={{
+                                width: `${
+                                  stats?.total_users
+                                    ? ((stats.multi_profile_users || 0) / stats.total_users) * 100
+                                    : 0
+                                }%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Operational Alerts & Rate Limits */}
+                    <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-sm">
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white mb-3">
+                        Security & Rate-Limit Status
+                      </h3>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+                          <span className="text-xs font-bold text-slate-500 block mb-1">
+                            Locked Accounts
+                          </span>
+                          <span className="text-2xl font-black text-red-600 dark:text-red-400">
+                            {stats?.locked_accounts || 0}
+                          </span>
+                          <p className="text-[11px] text-slate-400 mt-1">
+                            Exceeded 5 login attempts; 5-min lockout active.
+                          </p>
+                        </div>
+                        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+                          <span className="text-xs font-bold text-slate-500 block mb-1">
+                            Pending Student Reviews
+                          </span>
+                          <span className="text-2xl font-black text-amber-600 dark:text-amber-400">
+                            {stats?.pending_student_verifications || 0}
+                          </span>
+                          <p className="text-[11px] text-slate-400 mt-1">
+                            Waiting for grade-level review and authorization.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right Col: Quick Actions & System Info */}
+                  <div className="space-y-6">
+                    <div className="bg-gradient-to-br from-[#674FF5] to-[#5035E0] rounded-3xl p-6 text-white shadow-xl">
+                      <div className="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center mb-4">
+                        <Shield className="w-5 h-5 text-white" />
+                      </div>
+                      <h4 className="text-lg font-bold mb-1">Admin Authorization</h4>
+                      <p className="text-xs text-purple-100 leading-relaxed mb-4">
+                        All endpoints under <code>/admin</code> and <code>/api/v1/admin/*</code> are protected by
+                        role-based access control. Only users with the <code>admin</code> role are permitted.
+                      </p>
+                      <button
+                        onClick={() => setActiveTab("approvals")}
+                        className="w-full py-2.5 rounded-xl bg-white text-[#674FF5] font-bold text-xs shadow-md hover:bg-purple-50 transition-colors cursor-pointer"
+                      >
+                        Review Student Approvals ({verifications.length})
+                      </button>
+                    </div>
+
+                    <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-sm">
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-white mb-3">
+                        Active Platform Roles
+                      </h4>
+                      <div className="space-y-2">
+                        {roles.map((r) => (
+                          <div
+                            key={r.id}
+                            onClick={() => setSelectedRoleForDetail(r)}
+                            className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 hover:border-purple-300 dark:hover:border-purple-800 hover:bg-purple-50/50 dark:hover:bg-purple-950/20 text-xs transition-all cursor-pointer group"
+                            title={`Click to view ${r.name} role details`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold capitalize text-slate-800 dark:text-slate-200 group-hover:text-[#674FF5] transition-colors">
+                                {r.name}
+                              </span>
+                              <span className="text-[10px] text-slate-400 font-normal">
+                                ({r.permissions?.length || 0} perms)
+                              </span>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-md bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 font-bold text-[10px]">
+                              {r.user_count} users
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================================== */}
+            {/* VIEW 3: STUDENT APPROVALS QUEUE (PENDING ONLY)                 */}
+            {/* ============================================================== */}
+            {(activeTab === "approvals" || activeTab === "verifications") && (
+              <div className="px-6 sm:px-8 pb-8">
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-sm">
+                  <div className="flex items-center justify-between mb-5">
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <span>Student Verification Approvals</span>
+                        {verifications.length > 0 && (
+                          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                            {verifications.length} pending
+                          </span>
+                        )}
+                      </h3>
+                      <p className="text-xs text-slate-400">
+                        Review pending grade-level prerequisite certificates and approve or reject student onboarding
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => loadData(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 transition-all cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Refresh Queue</span>
+                    </button>
+                  </div>
+
+                  {verifications.length === 0 ? (
+                    <div className="p-12 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
+                      <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
+                      <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                        All student verification requests are up to date!
+                      </h4>
+                      <p className="text-xs text-slate-400 mt-1">
+                        There are currently no pending student verification requests. Verified and rejected items have been processed.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {verifications.map((item) => (
+                        <div
+                          key={item.learner_profile_id}
+                          className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 hover:border-purple-200 dark:hover:border-purple-900/40 transition-colors"
+                        >
+                          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                            <div className="w-11 h-11 rounded-2xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-sm flex-shrink-0 shadow-sm">
+                              <GraduationCap className="w-5 h-5" />
+                            </div>
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                                  {item.first_name} {item.last_name}
+                                </span>
+                                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/60 dark:border-amber-900/40">
+                                  {item.grade_level || "Grade Level"}
+                                </span>
+                                <span className="px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800">
+                                  Pending Review
+                                </span>
+                              </div>
+
+                              <p className="text-xs text-slate-400 truncate">{item.user_email}</p>
+
+                              <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+                                <span>DOB: {new Date(item.date_of_birth).toLocaleDateString()}</span>
+                                <span>•</span>
+                                <span>
+                                  Registered: {new Date(item.created_at).toLocaleDateString()}
+                                </span>
+                              </div>
+
+                              {/* Uploaded Certificate Document Info */}
+                              {item.verification_document_url ? (
+                                <div className="mt-2 inline-flex items-center gap-2 p-1.5 pr-3 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200/60 dark:border-purple-900/40">
+                                  <div className="w-6 h-6 rounded-lg bg-[#674FF5] text-white flex items-center justify-center flex-shrink-0">
+                                    <FileCheck className="w-3.5 h-3.5" />
+                                  </div>
+                                  <div className="text-left min-w-0">
+                                    <span className="text-[10px] font-bold text-purple-900 dark:text-purple-200 block truncate">
+                                      {item.verification_document_type || "Verification Document"}
+                                    </span>
+                                    <span className="text-[9px] text-slate-400 font-mono block truncate">
+                                      {item.verification_document_name || "certificate"}
+                                    </span>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="mt-1 text-[11px] text-amber-600 dark:text-amber-400 italic">
+                                  No verification document attached.
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center flex-wrap gap-2 self-end lg:self-center">
+                            {item.verification_document_url && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setViewerDoc({
+                                    url: item.verification_document_url!,
+                                    name: item.verification_document_name || "certificate",
+                                    type: item.verification_document_type || "Verification Document",
+                                    studentName: `${item.first_name} ${item.last_name}`,
+                                    studentEmail: item.user_email,
+                                    gradeLevel: item.grade_level,
+                                    dateOfBirth: String(item.date_of_birth),
+                                    verificationStatus: item.verification_status || "pending",
+                                    learnerProfileId: item.learner_profile_id,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-[#674FF5] dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/40 border border-purple-200 dark:border-purple-800/60 transition-all cursor-pointer shadow-sm"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>View Document</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const reason = window.prompt("Reason for rejecting student verification (optional):");
+                                if (reason !== null) {
+                                  handleRejectStudent(item.learner_profile_id, reason.trim() || undefined);
+                                }
+                              }}
+                              className="px-3.5 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 border border-red-200 dark:border-red-800/60 transition-colors cursor-pointer"
+                            >
+                              Reject
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleApproveStudent(item.learner_profile_id)}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/20 transition-all cursor-pointer"
+                            >
+                              <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                              <span>Approve Verification</span>
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* ============================================================== */}
+            {/* VIEW 4: SECURITY & PLATFORM ALERTS                             */}
+            {/* ============================================================== */}
+            {activeTab === "alerts" && (
+              <div className="px-6 sm:px-8 pb-8 space-y-6">
+                {/* Header */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <Bell className="w-4 h-4 text-[#674FF5]" />
+                      <span>Security & Operational Alerts</span>
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Real-time monitoring of failed logins, locked accounts, and security events
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      loadData(true);
+                      loadUsers();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 transition-all self-start sm:self-auto cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Refresh Alerts</span>
+                  </button>
+                </div>
+
+                {/* Section 1: Account Lockout Alerts */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-sm">
+                  <div className="flex items-center justify-between mb-4">
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <Lock className="w-4 h-4 text-red-500" />
+                        <span>
+                          Account Lockouts (
+                          {users.filter((u) => u.status === "locked" || (u.failed_login_attempts && u.failed_login_attempts >= 5)).length}
+                          )
+                        </span>
+                      </h4>
+                      <p className="text-xs text-slate-400">
+                        Accounts locked after 5 consecutive failed authentication attempts
+                      </p>
+                    </div>
+                  </div>
+
+                  {users.filter((u) => u.status === "locked" || (u.failed_login_attempts && u.failed_login_attempts >= 5)).length === 0 ? (
+                    <div className="p-8 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
+                      <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
+                      <h5 className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                        Zero Account Lockouts
+                      </h5>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        No user accounts are currently locked or under rate-limit restrictions.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {users
+                        .filter((u) => u.status === "locked" || (u.failed_login_attempts && u.failed_login_attempts >= 5))
+                        .map((u) => (
+                          <div
+                            key={u.id}
+                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-red-50/60 dark:bg-red-950/20 border border-red-200/80 dark:border-red-900/40"
+                          >
+                            <div className="flex items-center gap-3">
+                              <div className="w-9 h-9 rounded-xl bg-red-100 dark:bg-red-950 text-red-600 dark:text-red-400 flex items-center justify-center font-bold text-xs flex-shrink-0">
+                                <Lock className="w-4 h-4" />
+                              </div>
+                              <div>
+                                <span className="text-xs font-bold text-slate-900 dark:text-white block">
+                                  {u.email}
+                                </span>
+                                <span className="text-[11px] text-red-600 dark:text-red-400">
+                                  {u.failed_login_attempts || 5} failed login attempts &bull; Status: {u.status}
+                                </span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleUnlockUser(u.id)}
+                              className="px-3.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-all shadow-sm self-start sm:self-center cursor-pointer"
+                            >
+                              Reset & Unlock
+                            </button>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Section 2: Operational Security Status Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                      RBAC Security
+                    </span>
+                    <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4" /> Active & Enforced
+                    </span>
+                    <p className="text-[11px] text-slate-400 mt-2">
+                      Administrator routes require verified admin bearer credentials.
+                    </p>
+                  </div>
+
+                  <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                      Pending Approvals
+                    </span>
+                    <span className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Clock className="w-4 h-4 text-amber-500" />
+                      {verifications.length} Request(s)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("approvals")}
+                      className="text-[11px] font-bold text-[#674FF5] dark:text-purple-400 hover:underline mt-2 inline-block cursor-pointer"
+                    >
+                      View in Approvals Queue &rarr;
+                    </button>
+                  </div>
+
+                  <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                      Session Integrity
+                    </span>
+                    <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4" /> Isolated Token Storage
+                    </span>
+                    <p className="text-[11px] text-slate-400 mt-2">
+                      Admin bearer tokens operate independently of student accounts.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================================== */}
+            {/* VIEW 4: ROLES & PERMISSIONS MANAGEMENT                          */}
+            {/* ============================================================== */}
+            {activeTab === "roles" && (
+              <div className="px-6 sm:px-8 pb-8 space-y-6">
+                {/* Roles Cards */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-sm">
+                  <div className="flex items-center justify-between mb-5">
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                        Platform Roles & RBAC Definitions
+                      </h3>
+                      <p className="text-xs text-slate-400">
+                        Create custom roles with scoped permissions and manage access rights
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setEditingRole(null);
+                        setIsRoleModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#674FF5] hover:bg-[#583fdf] shadow-md shadow-purple-500/20 transition-all"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Create New Role</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {roles.map((role) => (
+                      <div
+                        key={role.id}
+                        onClick={() => setSelectedRoleForDetail(role)}
+                        className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 hover:border-purple-300 dark:hover:border-purple-800 hover:shadow-md transition-all flex flex-col justify-between cursor-pointer group"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between mb-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="font-extrabold text-sm capitalize text-slate-900 dark:text-white group-hover:text-[#674FF5] transition-colors truncate">
+                                {role.name}
+                              </span>
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider bg-slate-200/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                                {role.is_system ? "System" : "Custom"}
+                              </span>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 dark:bg-purple-950/60 text-[#674FF5] dark:text-purple-300 flex-shrink-0">
+                              {role.user_count} users
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 min-h-[36px] line-clamp-2">
+                            {role.description || "System standard platform role."}
+                          </p>
+                        </div>
+
+                        <div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
+                            Permissions ({role.permissions?.length || 0})
+                          </span>
+                          <div className="flex flex-wrap gap-1 mb-4">
+                            {role.permissions?.slice(0, 4).map((p) => (
+                              <span
+                                key={p.id}
+                                className="px-2 py-0.5 rounded text-[10px] font-mono bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+                              >
+                                {p.code}
+                              </span>
+                            ))}
+                            {(role.permissions?.length || 0) > 4 && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                                +{(role.permissions?.length || 0) - 4} more
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="pt-3 border-t border-slate-200/60 dark:border-slate-800 flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedRoleForDetail(role);
+                              }}
+                              className="text-xs font-bold text-[#674FF5] dark:text-purple-400 hover:underline flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>View Details &rarr;</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingRole(role);
+                                setIsRoleModalOpen(true);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-[#674FF5] dark:hover:text-purple-300 hover:border-[#674FF5]/50 shadow-sm transition-all cursor-pointer"
+                            >
+                              <Sliders className="w-3.5 h-3.5 text-[#674FF5]" />
+                              <span>Edit Permissions</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Direct User Permission Toggle Matrix */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-sm">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                        User Role Activation & Management
+                      </h3>
+                      <p className="text-xs text-slate-400">
+                        Activate or deactivate platform roles for a user. All associated permissions apply automatically.
+                      </p>
+                    </div>
+
+                    {/* User Selector Dropdown */}
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-slate-400">Select User:</span>
+                      <select
+                        value={selectedMatrixUserId}
+                        onChange={(e) => setSelectedMatrixUserId(e.target.value)}
+                        className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#674FF5]/30"
+                      >
+                        {users.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.email} ({u.roles?.join(", ") || "user"})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {selectedMatrixUser && (
+                    <div className="space-y-6">
+                      {/* Active Status & Effective Permissions Bar */}
+                      <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-slate-500 dark:text-slate-400">Managing user:</span>
+                            <span className="text-xs font-mono font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/60 px-2 py-0.5 rounded-lg border border-purple-200 dark:border-purple-800">
+                              {selectedMatrixUser.email}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-xs">
+                            <span className="text-slate-400">Active Roles:</span>
+                            <span className="font-bold text-slate-900 dark:text-white">
+                              {selectedMatrixUser.roles?.length || 0}
+                            </span>
+                            <span className="text-slate-300 dark:text-slate-700">•</span>
+                            <span className="text-slate-400">Effective Permissions:</span>
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                              {selectedMatrixUser.permissions?.length || 0}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* List of active permissions the user currently holds from their active roles */}
+                        <div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
+                            Inherited Operational Permissions ({selectedMatrixUser.permissions?.length || 0})
+                          </span>
+                          <div className="flex flex-wrap gap-1">
+                            {(selectedMatrixUser.permissions || []).length === 0 ? (
+                              <span className="text-xs text-slate-400 italic">
+                                No permissions granted. Activate a role below to grant permissions.
+                              </span>
+                            ) : (
+                              selectedMatrixUser.permissions.map((code) => (
+                                <span
+                                  key={code}
+                                  className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60"
+                                >
+                                  {code}
+                                </span>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Role Activation Cards Grid */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {roles.map((role) => {
+                          const isActive = (selectedMatrixUser.roles || []).includes(role.name);
+                          return (
+                            <div
+                              key={role.id}
+                              className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
+                                isActive
+                                  ? "bg-purple-50/60 dark:bg-purple-950/30 border-purple-300 dark:border-purple-800/80 shadow-sm"
+                                  : "bg-white dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 opacity-80 hover:opacity-100"
+                              }`}
+                            >
+                              <div>
+                                <div className="flex items-center justify-between mb-2">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-extrabold text-sm capitalize text-slate-900 dark:text-white">
+                                      {role.name}
+                                    </span>
+                                    {role.is_system && (
+                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500">
+                                        System
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                      isActive
+                                        ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60"
+                                        : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                                    }`}
+                                  >
+                                    {isActive ? "Active" : "Inactive"}
+                                  </span>
+                                </div>
+
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mb-3 min-h-[32px]">
+                                  {role.description || "Platform access role."}
+                                </p>
+
+                                <div className="mb-4">
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                                    Grants {role.permissions?.length || 0} Permissions:
+                                  </span>
+                                  <div className="flex flex-wrap gap-1">
+                                    {role.permissions?.slice(0, 3).map((p) => (
+                                      <span
+                                        key={p.id}
+                                        className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+                                      >
+                                        {p.code}
+                                      </span>
+                                    ))}
+                                    {(role.permissions?.length || 0) > 3 && (
+                                      <span className="px-1.5 py-0.5 rounded text-[9px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                                        +{(role.permissions?.length || 0) - 3} more
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800/80 flex items-center justify-between">
+                                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                                  {isActive ? "Role Active" : "Role Inactive"}
+                                </span>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleToggleUserRole(
+                                      selectedMatrixUser.id,
+                                      role.id,
+                                      isActive,
+                                      role.name
+                                    )
+                                  }
+                                  className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 cursor-pointer ${
+                                    isActive ? "bg-[#674FF5]" : "bg-slate-300 dark:bg-slate-700"
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-4 h-4 rounded-full bg-white block absolute top-1 transition-transform ${
+                                      isActive ? "right-1" : "left-1"
+                                    }`}
+                                  />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </main>
+        </div>
+
+      {/* User Detail & Multi-Profile Modal */}
+      <UserDetailModal
+        user={selectedUser}
+        onClose={() => setSelectedUser(null)}
+        onApproveStudent={handleApproveStudent}
+        onRejectStudent={handleRejectStudent}
+        onToggleStatus={handleToggleUserStatus}
+        onUnlockUser={handleUnlockUser}
+        onViewDocument={setViewerDoc}
+        onSelectRole={(roleName) => {
+          const match = roles.find(
+            (r) => r.name.toLowerCase() === roleName.toLowerCase()
+          );
+          if (match) {
+            setSelectedRoleForDetail(match);
+          }
+        }}
+      />
+
+      {/* Role Detail Modal */}
+      {selectedRoleForDetail && (
+        <RoleDetailModal
+          role={selectedRoleForDetail}
+          assignedUsers={users.filter((u) =>
+            (u.roles || [])
+              .map((r) => r.toLowerCase())
+              .includes(selectedRoleForDetail.name.toLowerCase())
+          )}
+          isOpen={Boolean(selectedRoleForDetail)}
+          onClose={() => setSelectedRoleForDetail(null)}
+          onEditRole={(role) => {
+            setSelectedRoleForDetail(null);
+            setEditingRole(role);
+            setIsRoleModalOpen(true);
+          }}
+          onSelectUser={(user) => {
+            setSelectedRoleForDetail(null);
+            setSelectedUser(user);
+          }}
+        />
+      )}
+
+      {/* Create / Edit Role Modal */}
+      <CreateRoleModal
+        permissions={permissions}
+        isOpen={isRoleModalOpen}
+        roleToEdit={editingRole}
+        onClose={() => {
+          setIsRoleModalOpen(false);
+          setEditingRole(null);
+        }}
+        onRoleCreated={() => {
+          showNotification(
+            editingRole ? "Role and permissions updated successfully!" : "New role created successfully!",
+            "success"
+          );
+          loadData(true);
+        }}
+      />
+
+      {/* Student Document Viewer & Review Decision Modal */}
+      {viewerDoc && (
+        <DocumentViewerModal
+          isOpen={Boolean(viewerDoc)}
+          onClose={() => setViewerDoc(null)}
+          documentUrl={viewerDoc.url}
+          documentName={viewerDoc.name}
+          documentType={viewerDoc.type}
+          studentName={viewerDoc.studentName}
+          studentEmail={viewerDoc.studentEmail}
+          gradeLevel={viewerDoc.gradeLevel}
+          dateOfBirth={viewerDoc.dateOfBirth}
+          verificationStatus={viewerDoc.verificationStatus}
+          onApprove={() => handleApproveStudent(viewerDoc.learnerProfileId)}
+          onReject={(reason) => handleRejectStudent(viewerDoc.learnerProfileId, reason)}
+        />
+      )}
+    </div>
+  );
+};
