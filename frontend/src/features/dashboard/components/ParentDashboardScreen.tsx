@@ -15,6 +15,8 @@ import {
   Settings,
   LogOut,
   Award,
+  Menu,
+  X,
 } from "lucide-react";
 import { authService } from "@/features/auth/services/authService";
 import { Logo } from "@/components/shared/Logo";
@@ -31,6 +33,7 @@ export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
   const [activeTab, setActiveTab] = useState("overview");
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [dailyLimitMinutes, setDailyLimitMinutes] = useState(60);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -59,11 +62,75 @@ export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
     { key: "settings", label: "Settings", icon: Settings },
   ];
 
+  const sidebarContent = (
+    <div className="flex flex-col justify-between h-full py-6 px-4">
+      <div>
+        <div className="flex items-center justify-between px-3.5 mb-3">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Navigation
+          </span>
+          {isMobileMenuOpen && (
+            <button
+              type="button"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="lg:hidden p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        <nav className="space-y-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => {
+                  setActiveTab(item.key);
+                  setIsMobileMenuOpen(false);
+                }}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs sm:text-[13px] font-semibold transition-all cursor-pointer ${
+                  isActive
+                    ? "bg-[#FF6000] text-white shadow-md shadow-orange-500/20 font-bold"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                <Icon className="w-4 h-4 flex-shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-100 text-rose-950">
+        <div className="flex items-center gap-2 mb-1">
+          <Heart className="w-4 h-4 fill-rose-500 text-rose-500 flex-shrink-0" />
+          <span className="text-xs font-bold">Family Connected</span>
+        </div>
+        <p className="text-[11px] text-rose-700/90 leading-relaxed">
+          Linked with {studentName} ({studentGrade})
+        </p>
+      </div>
+    </div>
+  );
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
       {/* 1. Top Navigation Bar */}
-      <header className="bg-white border-b border-slate-200/80 sticky top-0 z-30 px-4 sm:px-8 py-3.5 flex items-center justify-between">
-        <div className="flex items-center gap-4">
+      <header className="bg-white border-b border-slate-200/80 sticky top-0 z-30 px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setIsMobileMenuOpen(true)}
+            className="p-2 -ml-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 lg:hidden transition-colors"
+            aria-label="Open sidebar"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
           <Logo size="md" />
           <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-rose-700 bg-rose-50 border border-rose-200/70 px-2.5 py-1 rounded-full">
             <Heart className="w-3 h-3 fill-rose-500 text-rose-500" />
@@ -138,34 +205,27 @@ export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
       </header>
 
       {/* Main Layout Container */}
-      <div className="flex-1 flex max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 gap-8">
-        {/* Sidebar Nav */}
-        <aside className="w-56 shrink-0 hidden md:block">
-          <nav className="space-y-1 sticky top-24">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setActiveTab(item.key)}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                    isActive
-                      ? "bg-[#FF6000] text-white shadow-md shadow-orange-500/20"
-                      : "text-slate-600 hover:bg-slate-200/60 hover:text-slate-900"
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
+      <div className="flex-1 flex w-full">
+        {/* Desktop Sidebar Nav */}
+        <aside className="w-60 xl:w-64 bg-white border-r border-slate-200/80 hidden lg:block shrink-0 h-[calc(100vh-61px)] sticky top-[61px] overflow-y-auto">
+          {sidebarContent}
         </aside>
 
+        {/* Mobile Sidebar Drawer */}
+        {isMobileMenuOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden">
+            <div
+              className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity"
+              onClick={() => setIsMobileMenuOpen(false)}
+            />
+            <aside className="fixed inset-y-0 left-0 w-64 sm:w-72 bg-white shadow-2xl flex flex-col z-50 animate-in slide-in-from-left duration-200">
+              {sidebarContent}
+            </aside>
+          </div>
+        )}
+
         {/* Main Content Area */}
-        <main className="flex-1 min-w-0 space-y-6">
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6 sm:space-y-7 w-full overflow-y-auto">
           {/* Active Learner Banner */}
           <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white rounded-3xl p-6 sm:p-8 relative overflow-hidden shadow-xl">
             <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
