@@ -23,23 +23,89 @@ const (
 	MembershipTypeEmployee   = "employee"
 	MembershipTypeContractor = "contractor"
 	MembershipTypeGuest      = "guest"
+
+	// Supported institution types
+	InstitutionTypeUniversity       = "university"
+	InstitutionTypeCollege          = "college"
+	InstitutionTypeHighSchool       = "high_school"
+	InstitutionTypeK12School        = "k12_school"
+	InstitutionTypeElementarySchool = "elementary_school"
+	InstitutionTypeVocational       = "vocational"
+
+	// Verification request statuses
+	VerificationRequestStatusPending             = "pending"
+	VerificationRequestStatusUnderReview         = "under_review"
+	VerificationRequestStatusApproved            = "approved"
+	VerificationRequestStatusRejected            = "rejected"
+	VerificationRequestStatusRequiresInformation = "requires_information"
+
+	// Verification document review statuses
+	DocumentReviewStatusPending  = "pending"
+	DocumentReviewStatusApproved = "approved"
+	DocumentReviewStatusAccepted = "accepted"
+	DocumentReviewStatusRejected = "rejected"
+
+	// Verification document types
+	DocumentTypeRegistrationCertificate = "registration_certificate"
+	DocumentTypeOperationLicense        = "operation_license"
+	DocumentTypeAccreditation           = "accreditation_certificate"
+	DocumentTypeBusinessLicense         = "business_license"
+	DocumentTypeTaxCertificate          = "tax_certificate"
+	DocumentTypeEstablishmentCharter    = "establishment_charter"
+	DocumentTypeUtilityBill             = "utility_bill"
+	DocumentTypeOther                   = "other"
+
+	// Institution role constants
+	InstitutionRoleRepresentativeSlug = "institution_representative"
+	InstitutionRoleRepresentativeName = "Institution Representative"
+
+	// Centralized Institution permission codes
+	PermissionInstitutionProfileRead    = "institution:profile:read"
+	PermissionInstitutionProfileWrite   = "institution:profile:write"
+	PermissionInstitutionMembersRead    = "institution:members:read"
+	PermissionInstitutionMembersManage  = "institution:members:manage"
+	PermissionInstitutionMembersInvite  = "institution:members:invite"
+	PermissionInstitutionRolesManage    = "institution:roles:manage"
+	PermissionInstitutionLearnersManage = "institution:learners:manage"
+	PermissionInstitutionProgramsManage = "institution:programs:manage"
+	PermissionInstitutionContentManage  = "institution:content:manage"
+	PermissionInstitutionAnalyticsView  = "institution:analytics:view"
+	PermissionInstitutionSettingsManage = "institution:settings:manage"
 )
+
+// SupportedInstitutionTypes is the set of all valid institution_type values.
+var SupportedInstitutionTypes = map[string]bool{
+	InstitutionTypeUniversity:       true,
+	InstitutionTypeCollege:          true,
+	InstitutionTypeHighSchool:       true,
+	InstitutionTypeK12School:        true,
+	InstitutionTypeElementarySchool: true,
+	InstitutionTypeVocational:       true,
+}
+
+// IsValidInstitutionType checks whether the given type is supported.
+func IsValidInstitutionType(t string) bool {
+	return SupportedInstitutionTypes[t]
+}
 
 // Institution represents an academic or organizational entity.
 type Institution struct {
-	ID              uuid.UUID      `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
-	Name            string         `gorm:"type:varchar(255);not null" json:"name"`
-	Slug            string         `gorm:"type:varchar(255);uniqueIndex;not null" json:"slug"`
-	InstitutionType string         `gorm:"type:varchar(50);not null" json:"institution_type"`
-	Status          string         `gorm:"type:varchar(20);not null;default:'pending'" json:"status"`
-	CreatedAt       time.Time      `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
-	UpdatedAt       time.Time      `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
-	DeletedAt       gorm.DeletedAt `gorm:"index" json:"-"`
+	ID               uuid.UUID                         `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	Name             string                            `gorm:"type:varchar(255);not null" json:"name"`
+	Slug             string                            `gorm:"type:varchar(255);uniqueIndex;not null" json:"slug"`
+	InstitutionType  string                            `gorm:"type:varchar(50);not null" json:"institution_type"`
+	Status           string                            `gorm:"type:varchar(20);not null;default:'pending'" json:"status"`
+	RepresentativeID *uuid.UUID                        `gorm:"type:uuid;index" json:"representative_id,omitempty"`
+	CreatedAt        time.Time                         `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+	UpdatedAt        time.Time                         `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
+	DeletedAt        gorm.DeletedAt                    `gorm:"index" json:"-"`
 
 	// Relationships
-	Profile     *InstitutionProfile             `gorm:"foreignKey:InstitutionID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"profile,omitempty"`
-	Memberships []EducatorInstitutionMembership `gorm:"foreignKey:InstitutionID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"memberships,omitempty"`
-	Roles       []InstitutionRole               `gorm:"foreignKey:InstitutionID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"roles,omitempty"`
+	Profile              *InstitutionProfile                `gorm:"foreignKey:InstitutionID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"profile,omitempty"`
+	Representative       *InstitutionRepresentativeProfile `gorm:"foreignKey:RepresentativeID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL" json:"representative,omitempty"`
+	Memberships          []EducatorInstitutionMembership   `gorm:"foreignKey:InstitutionID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"memberships,omitempty"`
+	Roles                []InstitutionRole                 `gorm:"foreignKey:InstitutionID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"roles,omitempty"`
+	VerificationRequests []InstitutionVerificationRequest  `gorm:"foreignKey:InstitutionID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"verification_requests,omitempty"`
 }
 
 // TableName returns the table name for Institution.
@@ -62,11 +128,15 @@ type InstitutionProfile struct {
 	City               *string    `gorm:"type:varchar(150)" json:"city,omitempty"`
 	Address            *string    `gorm:"type:text" json:"address,omitempty"`
 	VerifiedAt         *time.Time `gorm:"type:timestamptz" json:"verified_at,omitempty"`
+	VerifiedBy         *uuid.UUID `gorm:"type:uuid;index" json:"verified_by,omitempty"`
+	VerificationStatus string     `gorm:"type:varchar(30);not null;default:'unverified';index" json:"verification_status"`
+	RegistrationDate   *time.Time `gorm:"type:date" json:"registration_date,omitempty"`
 	CreatedAt          time.Time  `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
 	UpdatedAt          time.Time  `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
 
 	// Relationships
-	Institution *Institution `gorm:"foreignKey:InstitutionID;references:ID" json:"-"`
+	Institution *Institution     `gorm:"foreignKey:InstitutionID;references:ID" json:"-"`
+	Verifier    *authDomain.User `gorm:"foreignKey:VerifiedBy;references:ID" json:"verifier,omitempty"`
 }
 
 // TableName returns the table name for InstitutionProfile.
@@ -74,11 +144,12 @@ func (InstitutionProfile) TableName() string {
 	return "institution_profiles"
 }
 
-// EducatorInstitutionMembership represents an educator's association with an institution.
+// EducatorInstitutionMembership represents an educator or staff member's association with an institution.
 type EducatorInstitutionMembership struct {
 	ID             uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
 	InstitutionID  uuid.UUID  `gorm:"type:uuid;not null;uniqueIndex:idx_inst_educator,priority:1;uniqueIndex:idx_inst_mem_id,priority:1;index" json:"institution_id"`
-	EducatorID     uuid.UUID  `gorm:"type:uuid;not null;uniqueIndex:idx_inst_educator,priority:2;index" json:"educator_id"`
+	UserID         *uuid.UUID `gorm:"type:uuid;index" json:"user_id,omitempty"`
+	EducatorID     *uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_inst_educator,priority:2;index" json:"educator_id,omitempty"`
 	Status         string     `gorm:"type:varchar(20);not null;default:'pending';index" json:"status"`
 	MembershipType string     `gorm:"type:varchar(20);not null;default:'employee'" json:"membership_type"`
 	JoinedAt       *time.Time `gorm:"type:timestamptz" json:"joined_at,omitempty"`
@@ -88,6 +159,7 @@ type EducatorInstitutionMembership struct {
 
 	// Relationships
 	Institution     *Institution                `gorm:"foreignKey:InstitutionID;references:ID" json:"institution,omitempty"`
+	User            *authDomain.User            `gorm:"foreignKey:UserID;references:ID" json:"user,omitempty"`
 	EducatorProfile *authDomain.EducatorProfile `gorm:"foreignKey:EducatorID;references:ID" json:"educator_profile,omitempty"`
 	MembershipRoles []EducatorMembershipRole    `gorm:"foreignKey:MembershipID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"membership_roles,omitempty"`
 	Roles           []InstitutionRole           `gorm:"many2many:educator_membership_roles;foreignKey:ID;joinForeignKey:MembershipID;References:ID;joinReferences:InstitutionRoleID" json:"roles,omitempty"`
@@ -169,3 +241,143 @@ type InstitutionRolePermission struct {
 func (InstitutionRolePermission) TableName() string {
 	return "institution_role_permissions"
 }
+
+// InstitutionRepresentativeProfile is re-exported from authDomain for convenient cross-domain reference.
+type InstitutionRepresentativeProfile = authDomain.InstitutionRepresentativeProfile
+
+// InstitutionVerificationRequest represents an official verification application for an institution.
+type InstitutionVerificationRequest struct {
+	ID               uuid.UUID                         `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	InstitutionID    uuid.UUID                         `gorm:"type:uuid;not null;index" json:"institution_id"`
+	SubmittedBy      *uuid.UUID                        `gorm:"type:uuid;index" json:"submitted_by,omitempty"`
+	SubmittedByEmail string                            `gorm:"type:varchar(255);not null" json:"submitted_by_email"`
+	Status           string                            `gorm:"type:varchar(30);not null;default:'pending';index" json:"status"`
+	SubmittedAt      time.Time                         `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"submitted_at"`
+	ReviewedBy       *uuid.UUID                        `gorm:"type:uuid;index" json:"reviewed_by,omitempty"`
+	ReviewedAt       *time.Time                        `gorm:"type:timestamptz" json:"reviewed_at,omitempty"`
+	ReviewNotes      *string                           `gorm:"type:text" json:"review_notes,omitempty"`
+	RejectionReason  *string                           `gorm:"type:text" json:"rejection_reason,omitempty"`
+	CreatedAt        time.Time                         `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+	UpdatedAt        time.Time                         `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
+	DeletedAt        gorm.DeletedAt                    `gorm:"index" json:"-"`
+
+	// Relationships
+	Institution *Institution                      `gorm:"foreignKey:InstitutionID;references:ID" json:"institution,omitempty"`
+	Submitter   *InstitutionRepresentativeProfile `gorm:"foreignKey:SubmittedBy;references:ID" json:"submitter,omitempty"`
+	Reviewer    *authDomain.User                  `gorm:"foreignKey:ReviewedBy;references:ID" json:"reviewer,omitempty"`
+	Documents   []InstitutionVerificationDocument `gorm:"foreignKey:VerificationRequestID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"documents,omitempty"`
+}
+
+// TableName returns the table name for InstitutionVerificationRequest.
+func (InstitutionVerificationRequest) TableName() string {
+	return "institution_verification_requests"
+}
+
+// InstitutionVerificationDocument represents a verification file/evidence attached to a request.
+type InstitutionVerificationDocument struct {
+	ID                    uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	VerificationRequestID uuid.UUID  `gorm:"type:uuid;not null;index" json:"verification_request_id"`
+	DocumentType          string     `gorm:"type:varchar(50);not null;index" json:"document_type"`
+	DocumentName          string     `gorm:"type:varchar(255);not null" json:"document_name"`
+	DocumentURL           string     `gorm:"type:varchar(500);not null" json:"document_url"`
+	MimeType              string     `gorm:"type:varchar(100);not null" json:"mime_type"`
+	FileSize              int64      `gorm:"type:bigint;not null" json:"file_size"`
+	DocumentNumber        *string    `gorm:"type:varchar(100)" json:"document_number,omitempty"`
+	IssuingAuthority      *string    `gorm:"type:varchar(255)" json:"issuing_authority,omitempty"`
+	IssueDate             *time.Time `gorm:"type:date" json:"issue_date,omitempty"`
+	ExpiryDate            *time.Time `gorm:"type:date" json:"expiry_date,omitempty"`
+	ReviewStatus          string     `gorm:"type:varchar(30);not null;default:'pending';index" json:"review_status"`
+	ReviewNotes           *string    `gorm:"type:text" json:"review_notes,omitempty"`
+	ReviewedBy            *uuid.UUID `gorm:"type:uuid;index" json:"reviewed_by,omitempty"`
+	ReviewedAt            *time.Time `gorm:"type:timestamptz" json:"reviewed_at,omitempty"`
+	CreatedAt             time.Time  `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+	UpdatedAt             time.Time  `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
+
+	// Relationships
+	VerificationRequest *InstitutionVerificationRequest `gorm:"foreignKey:VerificationRequestID;references:ID" json:"-"`
+	Reviewer            *authDomain.User                `gorm:"foreignKey:ReviewedBy;references:ID" json:"reviewer,omitempty"`
+}
+
+// TableName returns the table name for InstitutionVerificationDocument.
+func (InstitutionVerificationDocument) TableName() string {
+	return "institution_verification_documents"
+}
+
+// AdminVerificationFilter holds query filter and pagination parameters for admin verification lists.
+type AdminVerificationFilter struct {
+	Page            int
+	Limit           int
+	Status          string
+	Search          string
+	SortBy          string
+	SortOrder       string
+	ExcludeApproved bool
+}
+
+// AdminVerificationRequestItem represents an institution verification request summary in admin list.
+type AdminVerificationRequestItem struct {
+	ID                 uuid.UUID `gorm:"column:id" json:"id"`
+	InstitutionID      uuid.UUID `gorm:"column:institution_id" json:"institution_id"`
+	InstitutionName    string    `gorm:"column:institution_name" json:"institution_name"`
+	LegalName          string    `gorm:"column:legal_name" json:"legal_name"`
+	RegistrationNumber string    `gorm:"column:registration_number" json:"registration_number"`
+	InstitutionType    string    `gorm:"column:institution_type" json:"institution_type"`
+	SubmittedBy        string    `gorm:"column:submitted_by" json:"submitted_by"`
+	SubmittedAt        time.Time `gorm:"column:submitted_at" json:"submitted_at"`
+	Status             string    `gorm:"column:status" json:"status"`
+	TotalDocuments     int       `gorm:"column:total_documents" json:"total_documents"`
+	ApprovedDocuments  int       `gorm:"column:approved_documents" json:"approved_documents"`
+	RejectedDocuments  int       `gorm:"column:rejected_documents" json:"rejected_documents"`
+	PendingDocuments   int       `gorm:"column:pending_documents" json:"pending_documents"`
+}
+
+// AdminInstitutionListFilter holds query filter and pagination parameters for all institutions.
+type AdminInstitutionListFilter struct {
+	Page               int
+	Limit              int
+	Search             string
+	OperationalStatus  string // all, active, pending, suspended
+	VerificationStatus string // all, pending, under_review, requires_information, rejected, approved/verified
+	InstitutionType    string // all, university, college, ...
+	SortBy             string // name, created_at, updated_at, status
+	SortOrder          string // asc, desc
+}
+
+// AdminInstitutionListItem represents a summary item for the all-institutions management list.
+type AdminInstitutionListItem struct {
+	ID                          uuid.UUID  `gorm:"column:id" json:"id"`
+	Name                        string     `gorm:"column:name" json:"name"`
+	Slug                        string     `gorm:"column:slug" json:"slug"`
+	InstitutionType             string     `gorm:"column:institution_type" json:"institution_type"`
+	OperationalStatus           string     `gorm:"column:operational_status" json:"operational_status"`
+	VerificationStatus          string     `gorm:"column:verification_status" json:"verification_status"`
+	LegalName                   string     `gorm:"column:legal_name" json:"legal_name"`
+	RegistrationNumber          string     `gorm:"column:registration_number" json:"registration_number"`
+	ContactEmail                string     `gorm:"column:contact_email" json:"contact_email"`
+	ContactPhone                string     `gorm:"column:contact_phone" json:"contact_phone"`
+	City                        string     `gorm:"column:city" json:"city"`
+	Region                      string     `gorm:"column:region" json:"region"`
+	CreatedAt                   time.Time  `gorm:"column:created_at" json:"created_at"`
+	UpdatedAt                   time.Time  `gorm:"column:updated_at" json:"updated_at"`
+	ActiveVerificationRequestID *uuid.UUID `gorm:"column:active_verification_request_id" json:"active_verification_request_id,omitempty"`
+}
+
+// AdminInstitutionDetail provides comprehensive institution data for administrator inspection.
+type AdminInstitutionDetail struct {
+	Institution          *Institution                      `json:"institution"`
+	Profile              *InstitutionProfile               `json:"profile,omitempty"`
+	Representative       *InstitutionRepresentativeProfile `json:"representative,omitempty"`
+	VerificationRequests []InstitutionVerificationRequest  `json:"verification_requests,omitempty"`
+}
+
+// VerificationSummary provides counts of verification requests by review state.
+type VerificationSummary struct {
+	Total               int64 `json:"total"`
+	PendingReview       int64 `json:"pending_review"`
+	Pending             int64 `json:"pending"`
+	UnderReview         int64 `json:"under_review"`
+	Approved            int64 `json:"approved"`
+	Rejected            int64 `json:"rejected"`
+	RequiresInformation int64 `json:"requires_information"`
+}
+

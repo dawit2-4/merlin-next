@@ -8,15 +8,16 @@ import (
 
 // AdminStats holds platform aggregate numbers.
 type AdminStats struct {
-	TotalUsers                  int64 `json:"total_users"`
-	ActiveStudents              int64 `json:"active_students"`
-	VerifiedStudents            int64 `json:"verified_students"`
-	PendingStudentVerifications int64 `json:"pending_student_verifications"`
-	EducatorProfiles            int64 `json:"educator_profiles"`
-	VerifiedEducators           int64 `json:"verified_educators"`
-	ParentProfiles              int64 `json:"parent_profiles"`
-	MultiProfileUsers           int64 `json:"multi_profile_users"`
-	LockedAccounts              int64 `json:"locked_accounts"`
+	TotalUsers                      int64 `json:"total_users"`
+	ActiveStudents                  int64 `json:"active_students"`
+	VerifiedStudents                int64 `json:"verified_students"`
+	PendingStudentVerifications     int64 `json:"pending_student_verifications"`
+	PendingInstitutionVerifications int64 `json:"pending_institution_verifications"`
+	EducatorProfiles                int64 `json:"educator_profiles"`
+	VerifiedEducators               int64 `json:"verified_educators"`
+	ParentProfiles                  int64 `json:"parent_profiles"`
+	MultiProfileUsers               int64 `json:"multi_profile_users"`
+	LockedAccounts                  int64 `json:"locked_accounts"`
 }
 
 // LearnerSummary is an embedded summary for user list.
@@ -66,11 +67,12 @@ type AdminUserListItem struct {
 	LockedUntil         *time.Time       `json:"locked_until,omitempty"`
 	CreatedAt           time.Time        `json:"created_at"`
 	UpdatedAt           time.Time        `json:"updated_at"`
-	Roles               []string         `json:"roles"`
-	HasLearnerProfile   bool             `json:"has_learner_profile"`
-	HasEducatorProfile  bool             `json:"has_educator_profile"`
-	HasParentProfile    bool             `json:"has_parent_profile"`
-	LearnerProfile      *LearnerSummary  `json:"learner_profile,omitempty"`
+	Roles                               []string         `json:"roles"`
+	HasLearnerProfile                   bool             `json:"has_learner_profile"`
+	HasEducatorProfile                  bool             `json:"has_educator_profile"`
+	HasParentProfile                    bool             `json:"has_parent_profile"`
+	HasInstitutionRepresentativeProfile bool             `json:"has_institution_representative_profile"`
+	LearnerProfile                      *LearnerSummary  `json:"learner_profile,omitempty"`
 	EducatorProfile     *EducatorSummary `json:"educator_profile,omitempty"`
 	ParentProfile       *ParentSummary   `json:"parent_profile,omitempty"`
 	Permissions         []string         `json:"permissions"`

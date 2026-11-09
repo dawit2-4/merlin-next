@@ -1,15 +1,27 @@
-import { apiRequest } from "@/lib/api";
+import { apiRequest, apiBlobRequest, BlobResponse } from "@/lib/api";
+import { ENV } from "@/config/env";
 
 export interface AdminStats {
   total_users: number;
   active_students: number;
   verified_students: number;
   pending_student_verifications: number;
+  pending_institution_verifications?: number;
   educator_profiles: number;
   verified_educators: number;
   parent_profiles: number;
   multi_profile_users: number;
   locked_accounts: number;
+}
+
+export interface InstitutionVerificationSummary {
+  total: number;
+  pending_review: number;
+  pending: number;
+  under_review: number;
+  approved: number;
+  rejected: number;
+  requires_information: number;
 }
 
 export interface LearnerSummary {
@@ -59,6 +71,7 @@ export interface AdminUserListItem {
   has_learner_profile: boolean;
   has_educator_profile: boolean;
   has_parent_profile: boolean;
+  has_institution_representative_profile?: boolean;
   learner_profile?: LearnerSummary;
   educator_profile?: EducatorSummary;
   parent_profile?: ParentSummary;
@@ -115,6 +128,191 @@ export interface CreateRolePayload {
   name: string;
   description: string;
   permission_ids: number[];
+}
+
+export interface InstitutionVerificationListItem {
+  id: string;
+  institution_id: string;
+  institution_name: string;
+  legal_name: string;
+  registration_number: string;
+  institution_type: string;
+  submitted_by: string;
+  submitted_at: string;
+  status: "pending" | "under_review" | "approved" | "rejected" | "requires_information";
+  total_documents: number;
+  approved_documents: number;
+  rejected_documents: number;
+  pending_documents: number;
+}
+
+export interface InstitutionVerificationFilter {
+  page?: number;
+  limit?: number;
+  status?: string;
+  search?: string;
+  sort_by?: string;
+  sort_order?: "asc" | "desc";
+  exclude_approved?: boolean;
+}
+
+export interface AdminInstitutionListItem {
+  id: string;
+  name: string;
+  slug: string;
+  institution_type: string;
+  operational_status: "active" | "pending" | "suspended" | string;
+  verification_status: "unverified" | "pending" | "under_review" | "verified" | "rejected" | "requires_information" | string;
+  legal_name: string;
+  registration_number: string;
+  contact_email: string;
+  contact_phone: string;
+  city: string;
+  region: string;
+  created_at: string;
+  updated_at: string;
+  active_verification_request_id?: string;
+}
+
+export interface AdminInstitutionListFilter {
+  page?: number;
+  limit?: number;
+  search?: string;
+  operational_status?: string;
+  verification_status?: string;
+  institution_type?: string;
+  sort_by?: string;
+  sort_order?: "asc" | "desc";
+}
+
+export interface AdminInstitutionListResponse {
+  institutions: AdminInstitutionListItem[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}
+
+export interface AdminInstitutionDetail {
+  institution: {
+    id: string;
+    name: string;
+    slug: string;
+    institution_type: string;
+    status: string;
+    representative_id?: string;
+    created_at: string;
+    updated_at: string;
+  };
+  profile?: {
+    institution_id: string;
+    legal_name?: string;
+    registration_number?: string;
+    registration_date?: string;
+    contact_email?: string;
+    contact_phone?: string;
+    region?: string;
+    city?: string;
+    address?: string;
+    verification_status: string;
+    verified_at?: string;
+    verified_by?: string;
+    verifier?: {
+      id: string;
+      email: string;
+    };
+  };
+  representative?: {
+    id: string;
+    user_id: string;
+    position?: string;
+    department?: string;
+    phone_number?: string;
+    user?: {
+      id: string;
+      email: string;
+      first_name?: string;
+      last_name?: string;
+    };
+  };
+  verification_requests?: InstitutionVerificationDetail[];
+}
+
+export interface InstitutionVerificationRequestListResponse {
+  requests: InstitutionVerificationListItem[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}
+
+export interface InstitutionVerificationDetailDoc {
+  id: string;
+  verification_request_id: string;
+  document_type: string;
+  document_name: string;
+  document_url: string;
+  mime_type: string;
+  file_size: number;
+  document_number?: string;
+  issuing_authority?: string;
+  issue_date?: string;
+  expiry_date?: string;
+  review_status: "pending" | "approved" | "accepted" | "rejected";
+  review_notes?: string;
+  reviewed_by?: string;
+  reviewed_at?: string;
+  reviewer?: {
+    id: string;
+    email: string;
+  };
+}
+
+export interface InstitutionVerificationDetail {
+  id: string;
+  institution_id: string;
+  submitted_by?: string;
+  submitted_by_email: string;
+  status: "pending" | "under_review" | "approved" | "rejected" | "requires_information";
+  submitted_at: string;
+  reviewed_by?: string;
+  reviewed_at?: string;
+  review_notes?: string;
+  rejection_reason?: string;
+  created_at: string;
+  updated_at: string;
+  institution?: {
+    id: string;
+    name: string;
+    slug: string;
+    institution_type: string;
+    status: string;
+    profile?: {
+      institution_id: string;
+      legal_name?: string;
+      registration_number?: string;
+      registration_date?: string;
+      contact_email?: string;
+      contact_phone?: string;
+      region?: string;
+      city?: string;
+      address?: string;
+      verification_status: string;
+    };
+  };
+  submitter?: {
+    id: string;
+    user_id: string;
+    user?: {
+      id: string;
+      email: string;
+    };
+  };
+  reviewer?: {
+    id: string;
+    email: string;
+  };
+  documents?: InstitutionVerificationDetailDoc[];
 }
 
 export const adminService = {
@@ -224,5 +422,108 @@ export const adminService = {
   async getPermissions(): Promise<PermissionItem[]> {
     const res = await apiRequest<PermissionItem[]>("/admin/permissions");
     return res.data!;
+  },
+
+  async getInstitutionVerificationRequests(
+    filter: InstitutionVerificationFilter = {}
+  ): Promise<InstitutionVerificationRequestListResponse> {
+    const params = new URLSearchParams();
+    if (filter.search) params.set("search", filter.search);
+    if (filter.status && filter.status !== "all") params.set("status", filter.status);
+    if (filter.page) params.set("page", String(filter.page));
+    if (filter.limit) params.set("limit", String(filter.limit));
+    if (filter.sort_by) params.set("sort_by", filter.sort_by);
+    if (filter.sort_order) params.set("sort_order", filter.sort_order);
+    if (filter.exclude_approved !== undefined) {
+      params.set("exclude_approved", String(filter.exclude_approved));
+    } else {
+      params.set("exclude_approved", "true");
+    }
+
+    const endpoint = `/admin/institution-verification-requests${params.toString() ? `?${params.toString()}` : ""}`;
+    const res = await apiRequest<InstitutionVerificationRequestListResponse>(endpoint);
+    return res.data!;
+  },
+
+  async getAdminInstitutions(
+    filter: AdminInstitutionListFilter = {}
+  ): Promise<AdminInstitutionListResponse> {
+    const params = new URLSearchParams();
+    if (filter.search) params.set("search", filter.search);
+    if (filter.operational_status && filter.operational_status !== "all") {
+      params.set("operational_status", filter.operational_status);
+    }
+    if (filter.verification_status && filter.verification_status !== "all") {
+      params.set("verification_status", filter.verification_status);
+    }
+    if (filter.institution_type && filter.institution_type !== "all") {
+      params.set("institution_type", filter.institution_type);
+    }
+    if (filter.page) params.set("page", String(filter.page));
+    if (filter.limit) params.set("limit", String(filter.limit));
+    if (filter.sort_by) params.set("sort_by", filter.sort_by);
+    if (filter.sort_order) params.set("sort_order", filter.sort_order);
+
+    const endpoint = `/admin/institutions${params.toString() ? `?${params.toString()}` : ""}`;
+    const res = await apiRequest<AdminInstitutionListResponse>(endpoint);
+    return res.data!;
+  },
+
+  async getAdminInstitutionDetail(id: string): Promise<AdminInstitutionDetail> {
+    const res = await apiRequest<AdminInstitutionDetail>(`/admin/institutions/${id}`);
+    return res.data!;
+  },
+
+  async getInstitutionVerificationDetail(id: string): Promise<InstitutionVerificationDetail> {
+    const res = await apiRequest<InstitutionVerificationDetail>(
+      `/admin/institution-verification-requests/${id}`
+    );
+    return res.data!;
+  },
+
+  async reviewInstitutionDocument(
+    documentId: string,
+    status: "approved" | "rejected",
+    notes?: string
+  ): Promise<InstitutionVerificationDetailDoc> {
+    const res = await apiRequest<InstitutionVerificationDetailDoc>(
+      `/admin/institution-verification-documents/${documentId}/review`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status, notes: notes || "" }),
+      }
+    );
+    return res.data!;
+  },
+
+  async applyInstitutionVerificationDecision(
+    requestId: string,
+    decision: "approved" | "rejected" | "requires_information",
+    notes?: string,
+    reason?: string
+  ): Promise<InstitutionVerificationDetail> {
+    const res = await apiRequest<InstitutionVerificationDetail>(
+      `/admin/institution-verification-requests/${requestId}/decision`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ decision, notes: notes || "", reason: reason || "" }),
+      }
+    );
+    return res.data!;
+  },
+
+  async getInstitutionVerificationSummary(): Promise<InstitutionVerificationSummary> {
+    const res = await apiRequest<InstitutionVerificationSummary>(
+      "/admin/institution-verification-requests/summary"
+    );
+    return res.data!;
+  },
+
+  getInstitutionDocumentDownloadUrl(documentId: string): string {
+    return `${ENV.API_URL}/admin/institution-verification-documents/${documentId}/download`;
+  },
+
+  async downloadInstitutionDocument(documentId: string): Promise<BlobResponse> {
+    return apiBlobRequest(`/admin/institution-verification-documents/${documentId}/download`);
   },
 };

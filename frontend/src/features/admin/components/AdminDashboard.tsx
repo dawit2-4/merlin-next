@@ -30,6 +30,7 @@ import {
   Eye,
   FileCheck,
   X,
+  Building2,
 } from "lucide-react";
 import {
   adminService,
@@ -43,6 +44,8 @@ import { UserDetailModal } from "./UserDetailModal";
 import { CreateRoleModal } from "./CreateRoleModal";
 import { DocumentViewerModal } from "./DocumentViewerModal";
 import { RoleDetailModal } from "./RoleDetailModal";
+import { InstitutionVerificationTable } from "./InstitutionVerificationTable";
+import { InstitutionListTable } from "./InstitutionListTable";
 
 interface AdminDashboardProps {
   currentUser: AdminUserListItem;
@@ -55,7 +58,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
 
   // Navigation tab
   const [activeTab, setActiveTab] = useState<
-    "directory" | "overview" | "approvals" | "alerts" | "verifications" | "roles" | "settings"
+    "directory" | "overview" | "approvals" | "alerts" | "verifications" | "roles" | "settings" | "institution_verifications" | "institutions"
   >("directory");
 
   // Sub-filter for User Directory
@@ -623,6 +626,48 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
                   </div>
                 </div>
 
+                {/* SECTION 3: INSTITUTION MANAGEMENT */}
+                <div>
+                  <span className="block px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                    Institution Management
+                  </span>
+                  <div className="space-y-1">
+                    <button
+                      onClick={() => setActiveTab("institutions")}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-medium transition-all ${
+                        activeTab === "institutions"
+                          ? "bg-white dark:bg-slate-800 text-[#FF6000] dark:text-orange-400 shadow-sm border border-slate-200/60 dark:border-slate-700"
+                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Building2 className="w-4 h-4 text-[#FF6000]" />
+                        <span>Institutions</span>
+                      </div>
+                    </button>
+
+                    <button
+                      onClick={() => setActiveTab("institution_verifications")}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-medium transition-all ${
+                        activeTab === "institution_verifications"
+                          ? "bg-white dark:bg-slate-800 text-[#FF6000] dark:text-orange-400 shadow-sm border border-slate-200/60 dark:border-slate-700"
+                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <FileCheck className="w-4 h-4 text-[#FF6000]" />
+                        <span>Pending Verification</span>
+                      </div>
+                      {typeof stats?.pending_institution_verifications === "number" &&
+                        stats.pending_institution_verifications > 0 && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#FF6000] text-white shadow-2xs">
+                            {stats.pending_institution_verifications}
+                          </span>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
                 {/* SECTION 3: ACCESS & SECURITY */}
                 <div>
                   <span className="block px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
@@ -691,6 +736,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
                       ? "User Queue & Directory"
                       : activeTab === "approvals" || activeTab === "verifications"
                       ? "Student Approvals"
+                      : activeTab === "institutions"
+                      ? "Institutions"
+                      : activeTab === "institution_verifications"
+                      ? "Pending Verification"
                       : activeTab === "alerts"
                       ? "Security Alerts"
                       : activeTab}
@@ -700,6 +749,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
                   {activeTab === "directory" && "User Directory & Multi-Profiles"}
                   {activeTab === "overview" && "Platform Operations Overview"}
                   {(activeTab === "approvals" || activeTab === "verifications") && "Student Verification Approvals"}
+                  {activeTab === "institutions" && "Institutions Management"}
+                  {activeTab === "institution_verifications" && "Pending Verification Requests"}
                   {activeTab === "alerts" && "Security & Operational Alerts"}
                   {activeTab === "roles" && "Roles & Permission Access Control"}
                 </h2>
@@ -1046,9 +1097,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
                                       </span>
                                     )}
 
+                                    {user.has_institution_representative_profile && (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800">
+                                        <Building2 className="w-3 h-3" />
+                                        <span>Institution Rep</span>
+                                      </span>
+                                    )}
+
                                     {!user.has_learner_profile &&
                                       !user.has_educator_profile &&
-                                      !user.has_parent_profile && (
+                                      !user.has_parent_profile &&
+                                      !user.has_institution_representative_profile && (
                                         <span className="text-slate-400 text-[11px]">Unset</span>
                                       )}
                                   </div>
@@ -1132,29 +1191,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
 
                                 {/* Roles */}
                                 <td className="py-3 px-3">
-                                  <div className="flex items-center flex-wrap gap-1">
-                                    {(user.roles || ["user"]).map((roleName) => (
-                                      <button
-                                        key={roleName}
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          const matched = roles.find(
-                                            (r) => r.name.toLowerCase() === roleName.toLowerCase()
-                                          );
-                                          if (matched) setSelectedRoleForDetail(matched);
-                                        }}
-                                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold capitalize transition-all hover:scale-105 cursor-pointer ${
-                                          roleName === "admin"
-                                            ? "bg-[#674FF5]/10 text-[#674FF5] dark:text-purple-300 hover:bg-[#674FF5]/20"
-                                            : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
-                                        }`}
-                                        title={`View details for ${roleName} role`}
-                                      >
-                                        {roleName}
-                                      </button>
-                                    ))}
-                                  </div>
+                                  {user.roles && user.roles.length > 0 ? (
+                                    <div className="flex items-center flex-wrap gap-1 max-w-[220px]">
+                                      {Array.from(new Set(user.roles)).map((roleName) => (
+                                        <button
+                                          key={roleName}
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            const matched = roles.find(
+                                              (r) => r.name.toLowerCase() === roleName.toLowerCase()
+                                            );
+                                            if (matched) setSelectedRoleForDetail(matched);
+                                          }}
+                                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold capitalize transition-all hover:scale-105 cursor-pointer whitespace-nowrap ${
+                                            roleName.toLowerCase() === "admin"
+                                              ? "bg-[#674FF5]/10 text-[#674FF5] dark:text-purple-300 hover:bg-[#674FF5]/20 border border-[#674FF5]/20"
+                                              : roleName.toLowerCase() === "student"
+                                              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/40 border border-blue-200/50 dark:border-blue-800/50"
+                                              : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200/60 dark:border-slate-700/60"
+                                          }`}
+                                          title={`View details for ${roleName} role`}
+                                        >
+                                          {roleName}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <span className="text-[11px] text-slate-400 italic">No platform role</span>
+                                  )}
                                 </td>
 
                                 {/* Joined Date */}
@@ -1578,6 +1643,46 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
                     </div>
                   )}
                 </div>
+              </div>
+            )}
+
+            {/* ============================================================== */}
+            {/* VIEW: ALL INSTITUTIONS DIRECTORY & MANAGEMENT                 */}
+            {/* ============================================================== */}
+            {activeTab === "institutions" && (
+              <div className="px-6 sm:px-8 pb-8 space-y-4">
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <Building2 className="w-5 h-5 text-[#FF6000]" />
+                      <span>Institutions Directory</span>
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Comprehensive list of all registered educational institutions, operational statuses, verification states, and profiles.
+                    </p>
+                  </div>
+                </div>
+                <InstitutionListTable />
+              </div>
+            )}
+
+            {/* ============================================================== */}
+            {/* VIEW: PENDING VERIFICATION REVIEW QUEUE                       */}
+            {/* ============================================================== */}
+            {activeTab === "institution_verifications" && (
+              <div className="px-6 sm:px-8 pb-8 space-y-4">
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <FileCheck className="w-5 h-5 text-[#FF6000]" />
+                      <span>Pending Verification</span>
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Inspect official registration certificates and operating licenses, review individual documents, and decide on institutions awaiting platform verification.
+                    </p>
+                  </div>
+                </div>
+                <InstitutionVerificationTable onRequestUpdated={() => loadData(true)} />
               </div>
             )}
 

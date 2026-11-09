@@ -23,6 +23,8 @@ func TestTableNames(t *testing.T) {
 		{"EducatorMembershipRole", domain.EducatorMembershipRole{}, "educator_membership_roles"},
 		{"Permission", domain.Permission{}, "permissions"},
 		{"InstitutionRolePermission", domain.InstitutionRolePermission{}, "institution_role_permissions"},
+		{"InstitutionVerificationRequest", domain.InstitutionVerificationRequest{}, "institution_verification_requests"},
+		{"InstitutionVerificationDocument", domain.InstitutionVerificationDocument{}, "institution_verification_documents"},
 	}
 
 	for _, tc := range tests {
@@ -43,6 +45,8 @@ func TestGormSchemaParsing(t *testing.T) {
 		&domain.EducatorMembershipRole{},
 		&domain.Permission{},
 		&domain.InstitutionRolePermission{},
+		&domain.InstitutionVerificationRequest{},
+		&domain.InstitutionVerificationDocument{},
 	}
 
 	cache := &sync.Map{}
@@ -122,10 +126,11 @@ func TestEducatorInstitutionMembershipDates(t *testing.T) {
 	joined := time.Now().UTC()
 	ended := joined.Add(24 * time.Hour * 365)
 
+	educatorID := uuid.New()
 	membership := domain.EducatorInstitutionMembership{
 		ID:             uuid.New(),
 		InstitutionID:  uuid.New(),
-		EducatorID:     uuid.New(),
+		EducatorID:     &educatorID,
 		Status:         domain.MembershipStatusActive,
 		MembershipType: domain.MembershipTypeEmployee,
 		JoinedAt:       &joined,
@@ -134,5 +139,42 @@ func TestEducatorInstitutionMembershipDates(t *testing.T) {
 
 	if membership.EndedAt.Before(*membership.JoinedAt) {
 		t.Errorf("EndedAt must not be before JoinedAt")
+	}
+}
+
+func TestVerificationRequestAndDocumentConstants(t *testing.T) {
+	// Request statuses
+	reqStatuses := map[string]bool{
+		domain.VerificationRequestStatusPending:             true,
+		domain.VerificationRequestStatusUnderReview:         true,
+		domain.VerificationRequestStatusApproved:            true,
+		domain.VerificationRequestStatusRejected:            true,
+		domain.VerificationRequestStatusRequiresInformation: true,
+	}
+	if len(reqStatuses) != 5 {
+		t.Errorf("expected 5 request statuses, got %d", len(reqStatuses))
+	}
+
+	// Document review statuses
+	docReviewStatuses := map[string]bool{
+		domain.DocumentReviewStatusPending:  true,
+		domain.DocumentReviewStatusAccepted: true,
+		domain.DocumentReviewStatusRejected: true,
+	}
+	if len(docReviewStatuses) != 3 {
+		t.Errorf("expected 3 document review statuses, got %d", len(docReviewStatuses))
+	}
+
+	// Document types
+	docTypes := map[string]bool{
+		domain.DocumentTypeAccreditation:        true,
+		domain.DocumentTypeBusinessLicense:      true,
+		domain.DocumentTypeTaxCertificate:       true,
+		domain.DocumentTypeEstablishmentCharter: true,
+		domain.DocumentTypeUtilityBill:          true,
+		domain.DocumentTypeOther:                true,
+	}
+	if len(docTypes) != 6 {
+		t.Errorf("expected 6 document types, got %d", len(docTypes))
 	}
 }

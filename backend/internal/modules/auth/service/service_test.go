@@ -28,6 +28,7 @@ type mockAuthRepo struct {
 	learnerByUser  map[uuid.UUID]*domain.LearnerProfile
 	educatorByUser map[uuid.UUID]*domain.EducatorProfile
 	parentByUser   map[uuid.UUID]*domain.ParentProfile
+	repByUser      map[uuid.UUID]*domain.InstitutionRepresentativeProfile
 	links          map[uuid.UUID][]uuid.UUID // learnerID -> []parentID
 }
 
@@ -41,6 +42,7 @@ func newMockAuthRepo() *mockAuthRepo {
 		learnerByUser:  make(map[uuid.UUID]*domain.LearnerProfile),
 		educatorByUser: make(map[uuid.UUID]*domain.EducatorProfile),
 		parentByUser:   make(map[uuid.UUID]*domain.ParentProfile),
+		repByUser:      make(map[uuid.UUID]*domain.InstitutionRepresentativeProfile),
 		links:          make(map[uuid.UUID][]uuid.UUID),
 	}
 }
@@ -161,6 +163,18 @@ func (m *mockAuthRepo) GetParentProfileByID(ctx context.Context, id uuid.UUID) (
 		return p, nil
 	}
 	return nil, domain.ErrParentNotFound
+}
+
+func (m *mockAuthRepo) CreateInstitutionRepresentativeProfile(ctx context.Context, p *domain.InstitutionRepresentativeProfile) error {
+	m.repByUser[p.UserID] = p
+	return nil
+}
+
+func (m *mockAuthRepo) GetInstitutionRepresentativeProfileByUserID(ctx context.Context, userID uuid.UUID) (*domain.InstitutionRepresentativeProfile, error) {
+	if p, ok := m.repByUser[userID]; ok {
+		return p, nil
+	}
+	return nil, domain.ErrInstitutionRepNotFound
 }
 
 func (m *mockAuthRepo) CountParentsByLearnerID(ctx context.Context, learnerID uuid.UUID) (int64, error) {
@@ -443,5 +457,39 @@ func TestLoginResetOnSuccessBeforeFifthAttempt(t *testing.T) {
 	user, _ = repo.GetByEmail(ctx, email)
 	if user.FailedLoginAttempts != 0 {
 		t.Errorf("expected reset to 0 failed attempts, got %d", user.FailedLoginAttempts)
+	}
+}
+
+func TestCreateInstitutionRepresentativeProfile(t *testing.T) {
+	repo := newMockAuthRepo()
+	svc := service.NewService(repo, repo, &mockTokenGen{}, nil)
+	ctx := context.Background()
+
+	// 1. Nonexistent user should fail with ErrUserNotFound
+	nonExistentID := uuid.New()
+	_, err := svc.CreateInstitutionRepresentativeProfile(ctx, nonExistentID)
+	if !errors.Is(err, domain.ErrUserNotFound) {
+		t.Errorf("expected ErrUserNotFound, got %v", err)
+	}
+
+	// 2. Register valid user
+	user, err := svc.Register(ctx, "rep@adadiko.test", "P@ssword123!", nil)
+	if err != nil {
+		t.Fatalf("failed to register user: %v", err)
+	}
+
+	// 3. Successful profile creation
+	profile, err := svc.CreateInstitutionRepresentativeProfile(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("expected successful creation, got %v", err)
+	}
+	if profile.UserID != user.ID {
+		t.Errorf("expected UserID %s, got %s", user.ID, profile.UserID)
+	}
+
+	// 4. Duplicate profile creation should fail with ErrProfileAlreadyExists
+	_, err = svc.CreateInstitutionRepresentativeProfile(ctx, user.ID)
+	if !errors.Is(err, domain.ErrProfileAlreadyExists) {
+		t.Errorf("expected ErrProfileAlreadyExists, got %v", err)
 	}
 }

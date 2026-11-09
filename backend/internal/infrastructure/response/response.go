@@ -8,8 +8,8 @@ import (
 type Response struct {
 	Success bool   `json:"success"`
 	Message string `json:"message,omitempty"`
-	Data    any    `json:"data,omitempty"`
-	Error   any    `json:"error,omitempty"`
+	Data    any    `json:"data"`
+	Error   any    `json:"error"`
 }
 
 // Success writes a standard success JSON response.

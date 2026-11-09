@@ -12,6 +12,7 @@ import {
   Clock,
   Eye,
   FileCheck,
+  Building2,
 } from "lucide-react";
 import { AdminUserListItem } from "@/features/admin/services/adminService";
 
@@ -127,19 +128,23 @@ export const UserDetailModal: React.FC<UserDetailModalProps> = ({
           <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
             <span className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Role</span>
             <div className="flex flex-wrap gap-1 mt-1">
-              {(user.roles && user.roles.length > 0 ? user.roles : ["student"]).map((role) => (
-                <button
-                  key={role}
-                  type="button"
-                  onClick={() => onSelectRole?.(role)}
-                  className={`text-xs font-semibold text-indigo-600 dark:text-indigo-400 capitalize transition-all ${
-                    onSelectRole ? "hover:underline cursor-pointer hover:text-indigo-700 dark:hover:text-indigo-300" : ""
-                  }`}
-                  title={onSelectRole ? `Click to view details of the ${role} role` : undefined}
-                >
-                  {role}
-                </button>
-              ))}
+              {user.roles && user.roles.length > 0 ? (
+                Array.from(new Set(user.roles)).map((role) => (
+                  <button
+                    key={role}
+                    type="button"
+                    onClick={() => onSelectRole?.(role)}
+                    className={`text-xs font-semibold text-indigo-600 dark:text-indigo-400 capitalize transition-all ${
+                      onSelectRole ? "hover:underline cursor-pointer hover:text-indigo-700 dark:hover:text-indigo-300" : ""
+                    }`}
+                    title={onSelectRole ? `Click to view details of the ${role} role` : undefined}
+                  >
+                    {role}
+                  </button>
+                ))
+              ) : (
+                <span className="text-xs text-slate-400 italic">No platform role</span>
+              )}
             </div>
           </div>
 
@@ -341,6 +346,23 @@ export const UserDetailModal: React.FC<UserDetailModalProps> = ({
           ) : (
             <div className="p-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-400 flex items-center gap-2">
               <Heart className="w-4 h-4" /> No Parent Profile attached
+            </div>
+          )}
+
+          {/* Institution Representative Profile */}
+          {user.has_institution_representative_profile && (
+            <div className="p-4 rounded-2xl border border-amber-100 dark:border-amber-950/60 bg-amber-50/40 dark:bg-amber-950/20">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-900/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                  <Building2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="font-bold text-sm text-slate-900 dark:text-white">Institution Representative</span>
+                  <span className="block text-xs text-slate-500 dark:text-slate-400">
+                    Authorized organizational representative profile
+                  </span>
+                </div>
+              </div>
             </div>
           )}
         </div>

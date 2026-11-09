@@ -5,6 +5,7 @@ export const USER_ROLES = {
   STUDENT: "student",
   EDUCATOR: "educator",
   PARENT: "parent",
+  INSTITUTION: "institution",
   ADMIN: "admin",
 } as const;
 

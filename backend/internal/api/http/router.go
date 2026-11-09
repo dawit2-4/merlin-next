@@ -4,6 +4,8 @@ import (
 	adminDelivery "github.com/adadiko-org/NEXT/backend/internal/api/http/admin"
 	authDelivery "github.com/adadiko-org/NEXT/backend/internal/api/http/auth"
 	healthDelivery "github.com/adadiko-org/NEXT/backend/internal/api/http/health"
+	instDelivery "github.com/adadiko-org/NEXT/backend/internal/api/http/institution"
+	notifDelivery "github.com/adadiko-org/NEXT/backend/internal/api/http/notification"
 	"github.com/adadiko-org/NEXT/backend/internal/config"
 	"github.com/adadiko-org/NEXT/backend/internal/infrastructure/database"
 	emailInfra "github.com/adadiko-org/NEXT/backend/internal/infrastructure/email"
@@ -14,6 +16,10 @@ import (
 	authRepo "github.com/adadiko-org/NEXT/backend/internal/modules/auth/repository"
 	authService "github.com/adadiko-org/NEXT/backend/internal/modules/auth/service"
 	healthService "github.com/adadiko-org/NEXT/backend/internal/modules/health/service"
+	instRepo "github.com/adadiko-org/NEXT/backend/internal/modules/institution/repository"
+	instService "github.com/adadiko-org/NEXT/backend/internal/modules/institution/service"
+	notifRepo "github.com/adadiko-org/NEXT/backend/internal/modules/notification/repository"
+	notifService "github.com/adadiko-org/NEXT/backend/internal/modules/notification/service"
 	"github.com/gin-gonic/gin"
 
 	_ "github.com/adadiko-org/NEXT/backend/docs"
@@ -56,7 +62,7 @@ func NewRouter(cfg *config.Config, db *database.Database) *gin.Engine {
 			mailer := emailInfra.NewMailer(cfg.SMTP)
 			aRepo := authRepo.NewGormAuthRepository(db.DB)
 			aSvc := authService.NewService(aRepo, aRepo, jwtManager, mailer)
-			aHandler := authDelivery.NewHandler(aSvc)
+			aHandler := authDelivery.NewHandler(aSvc, jwtManager)
 			aHandler.RegisterRoutes(apiV1)
 
 			// Admin module delivery strictly protected by Authenticate and RequireAdmin
@@ -68,6 +74,25 @@ func NewRouter(cfg *config.Config, db *database.Database) *gin.Engine {
 			adminGroup.Use(middleware.Authenticate(jwtManager))
 			adminGroup.Use(middleware.RequireAdmin(db.DB))
 			admHandler.RegisterRoutes(adminGroup)
+
+			// Notification module delivery protected by Authenticate
+			notifR := notifRepo.NewGormNotificationRepository(db.DB)
+			notifSvc := notifService.NewService(notifR)
+			notifHandler := notifDelivery.NewHandler(notifSvc)
+
+			notifGroup := apiV1.Group("")
+			notifGroup.Use(middleware.Authenticate(jwtManager))
+			notifHandler.RegisterRoutes(notifGroup)
+
+			// Institution module delivery protected by Authenticate
+			iRepo := instRepo.NewGormInstitutionRepository(db.DB)
+			iSvc := instService.NewService(iRepo, notifR)
+			iHandler := instDelivery.NewHandler(iSvc)
+
+			instGroup := apiV1.Group("")
+			instGroup.Use(middleware.Authenticate(jwtManager))
+			iHandler.RegisterRoutes(instGroup)
+			iHandler.RegisterAdminRoutes(adminGroup)
 		}
 	}
 

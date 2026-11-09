@@ -9,6 +9,9 @@ CREATE TABLE IF NOT EXISTS email_verification_tokens (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Ensure obsolete token columns are dropped if upgrading an existing database
+ALTER TABLE email_verification_tokens DROP COLUMN IF EXISTS token CASCADE;
+ALTER TABLE email_verification_tokens DROP COLUMN IF EXISTS token_hash CASCADE;
 
 CREATE INDEX IF NOT EXISTS idx_email_verification_tokens_user_id ON email_verification_tokens (user_id);
 CREATE INDEX IF NOT EXISTS idx_email_verification_tokens_email ON email_verification_tokens (email);

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { StudentDashboardScreen } from "@/features/dashboard/components/StudentDashboardScreen";
 import { ParentDashboardScreen } from "@/features/dashboard/components/ParentDashboardScreen";
 import { EducatorDashboardScreen } from "@/features/dashboard/components/EducatorDashboardScreen";
+import { InstitutionDashboardScreen } from "@/features/dashboard/components/institution";
 
 export default function DashboardPage() {
   const [role, setRole] = useState<string>("student");
@@ -15,12 +16,12 @@ export default function DashboardPage() {
       const params = new URLSearchParams(window.location.search);
       const urlRole = params.get("role");
 
-      if (urlRole && ["student", "parent", "educator"].includes(urlRole)) {
+      if (urlRole && ["student", "parent", "educator", "institution"].includes(urlRole)) {
         setRole(urlRole);
         localStorage.setItem("adadinext_active_role", urlRole);
       } else {
         const savedRole = localStorage.getItem("adadinext_active_role");
-        if (savedRole && ["student", "parent", "educator"].includes(savedRole)) {
+        if (savedRole && ["student", "parent", "educator", "institution"].includes(savedRole)) {
           setRole(savedRole);
         }
       }
@@ -29,6 +30,10 @@ export default function DashboardPage() {
 
   if (!mounted) {
     return <div className="min-h-screen bg-slate-50" />;
+  }
+
+  if (role === "institution") {
+    return <InstitutionDashboardScreen />;
   }
 
   if (role === "parent") {

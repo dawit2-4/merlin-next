@@ -70,3 +70,67 @@ export async function apiRequest<T = unknown>(
     throw new ApiError(message, 0);
   }
 }
+
+export interface BlobResponse {
+  blob: Blob;
+  filename: string;
+  contentType: string;
+}
+
+export async function apiBlobRequest(
+  endpoint: string,
+  options: RequestInit = {}
+): Promise<BlobResponse> {
+  const url = `${ENV.API_URL}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
+
+  const headers: Record<string, string> = {
+    ...((options.headers as Record<string, string>) || {}),
+  };
+
+  // Attach token if present in localStorage (client-side only)
+  if (typeof window !== "undefined") {
+    const isAdminEndpoint = endpoint.startsWith("/admin") || endpoint.startsWith("admin");
+    const adminToken = localStorage.getItem("adadinext_admin_token");
+    const userToken = localStorage.getItem("adadinext_token");
+
+    const token = isAdminEndpoint ? (adminToken || userToken) : (userToken || adminToken);
+    if (token && !headers["Authorization"]) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+  }
+
+  try {
+    const response = await fetch(url, {
+      ...options,
+      headers,
+    });
+
+    if (!response.ok) {
+      let errorMessage = `Request failed with status ${response.status}`;
+      try {
+        const errorJson = await response.json();
+        errorMessage = errorJson.error || errorJson.message || errorMessage;
+      } catch {
+        // Fallback to generic message
+      }
+      throw new ApiError(errorMessage, response.status);
+    }
+
+    const contentType = response.headers.get("content-type") || "application/octet-stream";
+    const disposition = response.headers.get("content-disposition") || "";
+    let filename = "document";
+    const filenameMatch = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+    if (filenameMatch && filenameMatch[1]) {
+      filename = filenameMatch[1].replace(/['"]/g, "").trim();
+    }
+
+    const blob = await response.blob();
+    return { blob, filename, contentType };
+  } catch (error: unknown) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+    const message = error instanceof Error ? error.message : "Unable to download file.";
+    throw new ApiError(message, 0);
+  }
+}
