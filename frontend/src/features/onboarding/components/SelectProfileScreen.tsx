@@ -2,11 +2,21 @@
 
 import React, { useState } from "react";
 import { FlowStepper } from "@/components/ui/FlowStepper";
-import { GraduationCap, Heart, UserCheck, ChevronRight } from "lucide-react";
+import { GraduationCap, Heart, UserCheck, ChevronRight, Building2 } from "lucide-react";
 import { FlowModalWrapper } from "@/components/ui/FlowModalWrapper";
 import { Logo } from "@/components/shared/Logo";
+import { User } from "@/features/auth/services/authService";
+import { institutionService } from "@/features/institution/services/institutionService";
+import { InstitutionOnboardingModal } from "@/features/institution/components/InstitutionOnboardingModal";
 
-export type ProfileRole = "student" | "parent" | "educator";
+export type ProfileRole = "student" | "parent" | "educator" | "institution_representative";
+
+interface ScopedProfiles {
+  student?: { name?: string; grade?: string };
+  parent?: { name?: string; relation?: string };
+  educator?: { name?: string; specialty?: string };
+  institution_representative?: { name?: string; title?: string };
+}
 
 interface SelectProfileScreenProps {
   onSelectRole?: (role: ProfileRole) => void;
@@ -20,6 +30,9 @@ export const SelectProfileScreen: React.FC<SelectProfileScreenProps> = ({
   onClose,
 }) => {
   const [selectedRole, setSelectedRole] = useState<ProfileRole | null>("student");
+  const [showInstModal, setShowInstModal] = useState(false);
+  const [modalInitialStep, setModalInitialStep] = useState<1 | 2>(1);
+  const [modalInstId, setModalInstId] = useState<string>("");
 
   // Step progression guard: ensure account was created and email verified
   React.useEffect(() => {
@@ -31,12 +44,85 @@ export const SelectProfileScreen: React.FC<SelectProfileScreenProps> = ({
     }
   }, []);
 
-  const handleRoleClick = (role: ProfileRole) => {
+  const handleRoleClick = async (role: ProfileRole) => {
     setSelectedRole(role);
     if (typeof window !== "undefined") {
       localStorage.setItem("adadinext_selected_role", role);
       localStorage.setItem("adadinext_step_3_completed", "true");
     }
+
+    if (role === "institution_representative") {
+      // Check personal profile completion
+      let u: User | null = null;
+      let scoped: ScopedProfiles = {};
+      if (typeof window !== "undefined") {
+        const userStr = localStorage.getItem("adadinext_user");
+        if (userStr) {
+          try {
+            u = JSON.parse(userStr);
+          } catch {
+            u = null;
+          }
+        }
+        const userKey = u?.id || u?.email || "user";
+        const profilesStr = localStorage.getItem(`adadinext_profiles_${userKey}`);
+        if (profilesStr) {
+          try {
+            scoped = JSON.parse(profilesStr);
+          } catch {
+            scoped = {};
+          }
+        }
+      }
+
+      const hasPersonalProfile = Boolean(
+        (typeof window !== "undefined" && localStorage.getItem("adadinext_profile_completed") === "true") ||
+        u?.learner_profile ||
+        u?.educator_profile ||
+        u?.parent_profile ||
+        scoped.institution_representative?.name ||
+        (scoped.student?.name && scoped.student.name !== "Learner") ||
+        scoped.educator?.name ||
+        scoped.parent?.name
+      );
+
+      if (!hasPersonalProfile) {
+        window.location.href = "/account-setup?role=institution_representative";
+        return;
+      }
+
+      // Personal profile is complete! Ensure representative profile exists on backend
+      try {
+        await institutionService.createRepresentativeProfile();
+      } catch {
+        // Ignored if exists
+      }
+
+      // Check institution status for returning user
+      try {
+        const inst = await institutionService.getMyInstitution();
+        if (inst?.id) {
+          const verRequests = inst.verification_requests || [];
+          const status = inst.profile?.verification_status;
+          if (verRequests.length > 0 || (status && status !== "unverified")) {
+            window.location.href = "/dashboard/institution";
+            return;
+          }
+          setModalInstId(inst.id);
+          setModalInitialStep(2);
+          setShowInstModal(true);
+          return;
+        }
+      } catch {
+        // not registered yet
+      }
+
+      setModalInstId("");
+      setModalInitialStep(1);
+      setShowInstModal(true);
+      return;
+    }
+
     if (onSelectRole) {
       onSelectRole(role);
     } else {
@@ -159,6 +245,32 @@ export const SelectProfileScreen: React.FC<SelectProfileScreenProps> = ({
             </div>
             <ChevronRight className="w-5 h-5 text-[#FF6000] flex-shrink-0 group-hover:translate-x-1 transition-transform" />
           </button>
+
+          {/* 4. As an Institution Representative */}
+          <button
+            type="button"
+            onClick={() => handleRoleClick("institution_representative")}
+            className={`w-full text-left p-4 rounded-2xl border transition-all duration-200 flex items-center justify-between gap-3 group cursor-pointer ${
+              selectedRole === "institution_representative"
+                ? "border-purple-300 bg-purple-50/40 shadow-sm ring-1 ring-purple-500/20"
+                : "border-slate-200/90 bg-white hover:border-purple-200 hover:bg-slate-50/60"
+            }`}
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-purple-100 flex items-center justify-center text-purple-600 flex-shrink-0 group-hover:scale-105 transition-transform">
+                <Building2 className="w-6 h-6" />
+              </div>
+              <div className="space-y-0.5">
+                <h3 className="text-sm font-bold text-slate-900 group-hover:text-purple-600 transition-colors">
+                  Institution Representative
+                </h3>
+                <p className="text-[11px] text-slate-500 leading-snug">
+                  Register and verify your institution, manage staff and learners.
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-[#FF6000] flex-shrink-0 group-hover:translate-x-1 transition-transform" />
+          </button>
         </div>
 
         {/* Skip For Now */}
@@ -172,6 +284,18 @@ export const SelectProfileScreen: React.FC<SelectProfileScreenProps> = ({
           </button>
         </div>
       </div>
+
+      {showInstModal && (
+        <InstitutionOnboardingModal
+          initialStep={modalInitialStep}
+          institutionId={modalInstId}
+          onClose={() => setShowInstModal(false)}
+          onSuccess={() => {
+            setShowInstModal(false);
+            window.location.href = "/dashboard/institution";
+          }}
+        />
+      )}
     </FlowModalWrapper>
   );
 };

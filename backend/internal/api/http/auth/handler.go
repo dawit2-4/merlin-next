@@ -9,7 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/adadiko-org/NEXT/backend/internal/infrastructure/middleware"
 	"github.com/adadiko-org/NEXT/backend/internal/infrastructure/response"
+	"github.com/adadiko-org/NEXT/backend/internal/infrastructure/security"
 	"github.com/adadiko-org/NEXT/backend/internal/modules/auth/domain"
 	"github.com/adadiko-org/NEXT/backend/internal/modules/auth/service"
 	"github.com/gin-gonic/gin"
@@ -17,11 +19,16 @@ import (
 )
 
 type Handler struct {
-	service service.Service
+	service    service.Service
+	jwtManager *security.JWTManager
 }
 
-func NewHandler(service service.Service) *Handler {
-	return &Handler{service: service}
+func NewHandler(service service.Service, jwtManager ...*security.JWTManager) *Handler {
+	var jm *security.JWTManager
+	if len(jwtManager) > 0 {
+		jm = jwtManager[0]
+	}
+	return &Handler{service: service, jwtManager: jm}
 }
 
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
@@ -43,6 +50,35 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 			profiles.POST("/educator/:userId", h.CreateEducatorProfile)
 			profiles.POST("/parent/:userId", h.CreateParentProfile)
 			profiles.POST("/link-parent", h.LinkParent)
+
+			// Authenticated Institution Representative Profile
+			if h.jwtManager != nil {
+				authProfiles := profiles.Group("", middleware.Authenticate(h.jwtManager))
+				authProfiles.POST("/institution-representative/:user_id", h.CreateInstitutionRepresentativeProfile)
+				authProfiles.POST("/institution-representative", h.CreateInstitutionRepresentativeProfile)
+				authProfiles.GET("/institution-representative/me", h.GetMyInstitutionRepresentativeProfile)
+				authProfiles.GET("/institution-representative", h.GetMyInstitutionRepresentativeProfile)
+			} else {
+				profiles.POST("/institution-representative/:user_id", h.CreateInstitutionRepresentativeProfile)
+				profiles.POST("/institution-representative", h.CreateInstitutionRepresentativeProfile)
+				profiles.GET("/institution-representative/me", h.GetMyInstitutionRepresentativeProfile)
+				profiles.GET("/institution-representative", h.GetMyInstitutionRepresentativeProfile)
+			}
+		}
+
+		// Dedicated Institution Representative Profiles endpoints:
+		// POST /api/v1/institution-representative-profiles
+		// GET  /api/v1/institution-representative-profiles/me
+		if h.jwtManager != nil {
+			repGroup := rg.Group("/institution-representative-profiles", middleware.Authenticate(h.jwtManager))
+			repGroup.POST("", h.CreateInstitutionRepresentativeProfile)
+			repGroup.GET("/me", h.GetMyInstitutionRepresentativeProfile)
+			repGroup.GET("", h.GetMyInstitutionRepresentativeProfile)
+		} else {
+			repGroup := rg.Group("/institution-representative-profiles")
+			repGroup.POST("", h.CreateInstitutionRepresentativeProfile)
+			repGroup.GET("/me", h.GetMyInstitutionRepresentativeProfile)
+			repGroup.GET("", h.GetMyInstitutionRepresentativeProfile)
 		}
 	}
 }
@@ -403,6 +439,105 @@ func (h *Handler) CreateParentProfile(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusCreated, "Parent profile created successfully", profile)
+}
+
+// CreateInstitutionRepresentativeProfile godoc
+// @Summary      Create institution representative profile
+// @Description  Create an institution representative profile for the authenticated user. User ID is extracted from authentication token.
+// @Tags         auth
+// @Produce      json
+// @Security     BearerAuth
+// @Param        user_id path string false "User UUID (must match authenticated user if provided)"
+// @Success      201 {object} response.Response{data=internal_modules_auth_domain.InstitutionRepresentativeProfile}
+// @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Failure      403 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      409 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Router       /auth/profiles/institution-representative/{user_id} [post]
+func (h *Handler) CreateInstitutionRepresentativeProfile(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID format is invalid")
+		return
+	}
+
+	// If user_id is provided in the URL path, verify that it matches the authenticated user ID
+	paramUserID := c.Param("user_id")
+	if paramUserID == "" {
+		paramUserID = c.Param("userId")
+	}
+	if paramUserID != "" {
+		parsedParamID, err := uuid.Parse(paramUserID)
+		if err != nil {
+			response.Error(c, http.StatusBadRequest, "Invalid user ID format in path", err.Error())
+			return
+		}
+		if parsedParamID != authUserID {
+			response.Error(c, http.StatusForbidden, "Forbidden", "Cannot create institution representative profile for another user")
+			return
+		}
+	}
+
+	profile, err := h.service.CreateInstitutionRepresentativeProfile(c.Request.Context(), authUserID)
+	if err != nil {
+		if errors.Is(err, domain.ErrUserNotFound) {
+			response.Error(c, http.StatusNotFound, "User not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrProfileAlreadyExists) {
+			response.Error(c, http.StatusConflict, "Profile already exists", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to create institution representative profile", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusCreated, "Institution representative profile created successfully", profile)
+}
+
+// GetMyInstitutionRepresentativeProfile godoc
+// @Summary      Get my institution representative profile
+// @Description  Get the authenticated user's institution representative profile
+// @Tags         auth
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200 {object} response.Response{data=internal_modules_auth_domain.InstitutionRepresentativeProfile}
+// @Failure      401 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Router       /institution-representative-profiles/me [get]
+func (h *Handler) GetMyInstitutionRepresentativeProfile(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID format is invalid")
+		return
+	}
+
+	profile, err := h.service.GetInstitutionRepresentativeProfile(c.Request.Context(), authUserID)
+	if err != nil {
+		if errors.Is(err, domain.ErrInstitutionRepNotFound) || errors.Is(err, domain.ErrUserNotFound) {
+			response.Error(c, http.StatusNotFound, "Institution representative profile not found", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to retrieve institution representative profile", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Institution representative profile retrieved successfully", profile)
 }
 
 // LinkParent godoc

@@ -58,6 +58,8 @@ type Service interface {
 	CreateLearnerProfile(ctx context.Context, userID uuid.UUID, input CreateLearnerInput) (*domain.LearnerProfile, error)
 	CreateEducatorProfile(ctx context.Context, userID uuid.UUID, input CreateEducatorInput) (*domain.EducatorProfile, error)
 	CreateParentProfile(ctx context.Context, userID uuid.UUID) (*domain.ParentProfile, error)
+	CreateInstitutionRepresentativeProfile(ctx context.Context, userID uuid.UUID) (*domain.InstitutionRepresentativeProfile, error)
+	GetInstitutionRepresentativeProfile(ctx context.Context, userID uuid.UUID) (*domain.InstitutionRepresentativeProfile, error)
 
 	LinkParentToLearner(ctx context.Context, learnerProfileID, parentProfileID uuid.UUID, relationshipType string) error
 	GetLearnerParents(ctx context.Context, learnerProfileID uuid.UUID) ([]domain.ParentProfile, error)
@@ -399,6 +401,39 @@ func (s *authService) CreateParentProfile(ctx context.Context, userID uuid.UUID)
 	}
 
 	return profile, nil
+}
+
+func (s *authService) CreateInstitutionRepresentativeProfile(ctx context.Context, userID uuid.UUID) (*domain.InstitutionRepresentativeProfile, error) {
+	if _, err := s.userRepo.GetByID(ctx, userID); err != nil {
+		return nil, err
+	}
+
+	if _, err := s.profileRepo.GetInstitutionRepresentativeProfileByUserID(ctx, userID); err == nil {
+		return nil, domain.ErrProfileAlreadyExists
+	}
+
+	profile := &domain.InstitutionRepresentativeProfile{
+		ID:        uuid.New(),
+		UserID:    userID,
+		CreatedAt: time.Now().UTC(),
+		UpdatedAt: time.Now().UTC(),
+	}
+
+	if err := s.profileRepo.CreateInstitutionRepresentativeProfile(ctx, profile); err != nil {
+		if strings.Contains(err.Error(), "duplicate key") || strings.Contains(err.Error(), "unique") {
+			return nil, domain.ErrProfileAlreadyExists
+		}
+		return nil, err
+	}
+
+	return profile, nil
+}
+
+func (s *authService) GetInstitutionRepresentativeProfile(ctx context.Context, userID uuid.UUID) (*domain.InstitutionRepresentativeProfile, error) {
+	if _, err := s.userRepo.GetByID(ctx, userID); err != nil {
+		return nil, err
+	}
+	return s.profileRepo.GetInstitutionRepresentativeProfileByUserID(ctx, userID)
 }
 
 func (s *authService) LinkParentToLearner(ctx context.Context, learnerProfileID, parentProfileID uuid.UUID, relationshipType string) error {

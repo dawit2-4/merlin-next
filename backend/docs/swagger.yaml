@@ -508,6 +508,8 @@ definitions:
         type: integer
       id:
         type: string
+      institution_representative_profile:
+        $ref: '#/definitions/internal_modules_auth_domain.InstitutionRepresentativeProfile'
       learner_profile:
         allOf:
         - $ref: '#/definitions/domain.LearnerProfile'
@@ -524,6 +526,109 @@ definitions:
       phone_verified_at:
         type: string
       updated_at:
+        type: string
+    type: object
+  institution.InstitutionProfileData:
+    properties:
+      address:
+        type: string
+      city:
+        type: string
+      contact_email:
+        type: string
+      contact_phone:
+        type: string
+      institution_id:
+        type: string
+      region:
+        type: string
+    type: object
+  institution.InstitutionRegistrationData:
+    properties:
+      id:
+        type: string
+      institution_type:
+        type: string
+      name:
+        type: string
+      profile:
+        $ref: '#/definitions/institution.InstitutionProfileData'
+      slug:
+        type: string
+      status:
+        type: string
+    type: object
+  institution.RegisterInstitutionRequest:
+    properties:
+      address:
+        type: string
+      city:
+        maxLength: 150
+        type: string
+      contact_email:
+        maxLength: 255
+        type: string
+      contact_phone:
+        maxLength: 30
+        type: string
+      institution_type:
+        type: string
+      name:
+        maxLength: 255
+        type: string
+      region:
+        maxLength: 150
+        type: string
+    required:
+    - address
+    - city
+    - contact_email
+    - contact_phone
+    - institution_type
+    - name
+    - region
+    type: object
+  institution.VerificationDocumentResponseItem:
+    properties:
+      document_name:
+        type: string
+      document_type:
+        type: string
+      id:
+        type: string
+      review_status:
+        type: string
+    type: object
+  institution.VerificationSubmissionResponseData:
+    properties:
+      documents:
+        items:
+          $ref: '#/definitions/institution.VerificationDocumentResponseItem'
+        type: array
+      id:
+        type: string
+      institution_id:
+        type: string
+      status:
+        type: string
+      submitted_at:
+        type: string
+      submitted_by:
+        type: string
+    type: object
+  internal_modules_auth_domain.InstitutionRepresentativeProfile:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      updated_at:
+        type: string
+      user:
+        allOf:
+        - $ref: '#/definitions/domain.User'
+        description: Relationship
+      user_id:
         type: string
     type: object
   response.Response:
@@ -1285,6 +1390,56 @@ paths:
       summary: Create educator profile
       tags:
       - auth
+  /auth/profiles/institution-representative/{user_id}:
+    post:
+      description: Create an institution representative profile for the authenticated
+        user. User ID is extracted from authentication token.
+      parameters:
+      - description: User UUID (must match authenticated user if provided)
+        in: path
+        name: user_id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_modules_auth_domain.InstitutionRepresentativeProfile'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Create institution representative profile
+      tags:
+      - auth
   /auth/profiles/learner/{userId}:
     post:
       consumes:
@@ -1599,6 +1754,176 @@ paths:
       summary: Health check
       tags:
       - health
+  /institutions:
+    post:
+      consumes:
+      - application/json
+      description: Register an institution with an associated profile. Requires authenticated
+        user with an institution representative profile.
+      parameters:
+      - description: Institution registration payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/institution.RegisterInstitutionRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/institution.InstitutionRegistrationData'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Register a new institution
+      tags:
+      - institutions
+  /institutions/{institution_id}/verification-requests:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Submit legal information and required verification documents (registration
+        certificate and operating license) for platform administrator review.
+      parameters:
+      - description: Institution UUID
+        in: path
+        name: institution_id
+        required: true
+        type: string
+      - description: Institution legal registered name
+        in: formData
+        name: legal_name
+        required: true
+        type: string
+      - description: Official commercial registration number
+        in: formData
+        name: registration_number
+        required: true
+        type: string
+      - description: Date of legal registration (YYYY-MM-DD)
+        in: formData
+        name: registration_date
+        required: true
+        type: string
+      - description: Registration certificate document (PDF, JPEG, PNG, max 10MB)
+        in: formData
+        name: registration_certificate
+        required: true
+        type: file
+      - description: Registration certificate issuing authority
+        in: formData
+        name: registration_certificate_issuing_authority
+        required: true
+        type: string
+      - description: Registration certificate document number
+        in: formData
+        name: registration_certificate_document_number
+        type: string
+      - description: Certificate issue date (YYYY-MM-DD)
+        in: formData
+        name: registration_certificate_issue_date
+        type: string
+      - description: Certificate expiry date (YYYY-MM-DD)
+        in: formData
+        name: registration_certificate_expiry_date
+        type: string
+      - description: Operating license document (PDF, JPEG, PNG, max 10MB)
+        in: formData
+        name: operation_license
+        required: true
+        type: file
+      - description: Operating license issuing authority
+        in: formData
+        name: operation_license_issuing_authority
+        required: true
+        type: string
+      - description: Operating license document number
+        in: formData
+        name: operation_license_document_number
+        type: string
+      - description: License issue date (YYYY-MM-DD)
+        in: formData
+        name: operation_license_issue_date
+        type: string
+      - description: License expiry date (YYYY-MM-DD)
+        in: formData
+        name: operation_license_expiry_date
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/institution.VerificationSubmissionResponseData'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Response'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/response.Response'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Submit institution verification request
+      tags:
+      - institutions
   /uploads:
     post:
       consumes:

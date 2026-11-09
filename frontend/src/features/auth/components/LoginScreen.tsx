@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Mail, Lock, Eye, EyeOff, CheckCircle2, AlertCircle, ArrowLeft, Phone } from "lucide-react";
 import { authService, LoginPayload, RegisterPayload, LoginResult } from "@/features/auth/services/authService";
+import { institutionService } from "@/features/institution/services/institutionService";
 import { apiRequest } from "@/lib/api";
 import { Logo } from "@/components/shared/Logo";
 
@@ -352,7 +353,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       const hasLearner = Boolean(user.learner_profile);
       const hasEducator = Boolean(user.educator_profile);
       const hasParent = Boolean(user.parent_profile);
-      const profileCount = (hasLearner ? 1 : 0) + (hasEducator ? 1 : 0) + (hasParent ? 1 : 0);
+      const hasInstRep = Boolean(
+        user.institution_representative_profile ||
+        (typeof window !== "undefined" && localStorage.getItem("adadinext_has_institution_profile") === "true")
+      );
+      const profileCount = (hasLearner ? 1 : 0) + (hasEducator ? 1 : 0) + (hasParent ? 1 : 0) + (hasInstRep ? 1 : 0);
 
       let targetUrl = "/select-profile";
 
@@ -384,28 +389,48 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             localStorage.setItem("adadinext_active_role", "parent");
           }
           targetUrl = "/dashboard/parent";
+        } else if (hasInstRep) {
+          if (typeof window !== "undefined") {
+            localStorage.setItem("adadinext_active_role", "institution");
+          }
+          targetUrl = "/dashboard/institution";
         }
       } else if (profileCount > 1) {
         // Multi-profile user: route to profile selection screen so they can choose
         targetUrl = "/select-profile";
       } else {
-        // User has no profiles created yet. Check if they are an administrator
+        // User has no profiles created yet. Check if they have an institution or are an administrator
         try {
-          const adminCheck = await apiRequest<{ is_admin: boolean }>("/admin/me", {
-            headers: {
-              Authorization: `Bearer ${loginRes.access_token}`,
-            },
-          });
-          if (adminCheck.data?.is_admin) {
+          const inst = await institutionService.getMyInstitution();
+          if (inst?.id) {
             if (typeof window !== "undefined") {
-              localStorage.setItem("adadinext_admin_token", loginRes.access_token);
+              localStorage.setItem("adadinext_active_role", "institution");
+              localStorage.setItem("adadinext_has_institution_profile", "true");
             }
-            targetUrl = "/admin";
-          } else {
-            targetUrl = "/select-profile";
+            targetUrl = "/dashboard/institution";
           }
         } catch {
-          targetUrl = "/select-profile";
+          // No institution
+        }
+
+        if (targetUrl === "/select-profile") {
+          try {
+            const adminCheck = await apiRequest<{ is_admin: boolean }>("/admin/me", {
+              headers: {
+                Authorization: `Bearer ${loginRes.access_token}`,
+              },
+            });
+            if (adminCheck.data?.is_admin) {
+              if (typeof window !== "undefined") {
+                localStorage.setItem("adadinext_admin_token", loginRes.access_token);
+              }
+              targetUrl = "/admin";
+            } else {
+              targetUrl = "/select-profile";
+            }
+          } catch {
+            targetUrl = "/select-profile";
+          }
         }
       }
 

@@ -45,6 +45,12 @@ export interface User {
   learner_profile?: LearnerProfile | null;
   educator_profile?: EducatorProfile | null;
   parent_profile?: ParentProfile | null;
+  institution_representative_profile?: {
+    id: string;
+    user_id: string;
+    created_at?: string;
+    updated_at?: string;
+  } | null;
 }
 
 export interface LoginResult {
@@ -279,6 +285,10 @@ export const authService = {
       localStorage.removeItem("adadinext_parent_name");
       localStorage.removeItem("adadinext_educator_name");
       localStorage.removeItem("adadinext_created_profiles");
+      localStorage.removeItem("adadinext_institution_id");
+      localStorage.removeItem("adadinext_inst_onboarding_draft");
+      localStorage.removeItem("adadinext_has_institution_profile");
+      localStorage.removeItem("adadinext_representative_name");
       localStorage.removeItem("adadinext_admin_token");
       localStorage.removeItem("adadinext_admin_user");
     }

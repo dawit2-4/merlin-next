@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/adadiko-org/NEXT/backend/internal/modules/auth/domain"
@@ -65,6 +66,7 @@ func (r *GormAuthRepository) GetWithProfiles(ctx context.Context, id uuid.UUID) 
 		Preload("LearnerProfile.Parents").
 		Preload("EducatorProfile").
 		Preload("ParentProfile.Learners").
+		Preload("InstitutionRepresentativeProfile").
 		First(&user, "id = ?", id).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -154,6 +156,28 @@ func (r *GormAuthRepository) GetParentProfileByID(ctx context.Context, id uuid.U
 	if err := r.db.WithContext(ctx).Preload("Learners").First(&profile, "id = ?", id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, domain.ErrParentNotFound
+		}
+		return nil, err
+	}
+	return &profile, nil
+}
+
+func (r *GormAuthRepository) CreateInstitutionRepresentativeProfile(ctx context.Context, profile *domain.InstitutionRepresentativeProfile) error {
+	err := r.db.WithContext(ctx).Create(profile).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrDuplicatedKey) || strings.Contains(strings.ToLower(err.Error()), "duplicate key") || strings.Contains(strings.ToLower(err.Error()), "unique constraint") {
+			return domain.ErrProfileAlreadyExists
+		}
+		return err
+	}
+	return nil
+}
+
+func (r *GormAuthRepository) GetInstitutionRepresentativeProfileByUserID(ctx context.Context, userID uuid.UUID) (*domain.InstitutionRepresentativeProfile, error) {
+	var profile domain.InstitutionRepresentativeProfile
+	if err := r.db.WithContext(ctx).First(&profile, "user_id = ?", userID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domain.ErrInstitutionRepNotFound
 		}
 		return nil, err
 	}

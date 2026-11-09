@@ -15,8 +15,8 @@ export interface AuthContextType {
   token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  activeRole: "student" | "parent" | "educator";
-  setActiveRole: (role: "student" | "parent" | "educator") => void;
+  activeRole: "student" | "parent" | "educator" | "institution";
+  setActiveRole: (role: "student" | "parent" | "educator" | "institution") => void;
   login: (payload: LoginPayload) => Promise<User>;
   register: (payload: RegisterPayload) => Promise<User>;
   createLearnerProfile: (payload: CreateLearnerProfilePayload) => Promise<void>;
@@ -30,7 +30,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [activeRole, setActiveRoleState] = useState<"student" | "parent" | "educator">("student");
+  const [activeRole, setActiveRoleState] = useState<"student" | "parent" | "educator" | "institution">("student");
 
   useEffect(() => {
     const session = authService.getStoredSession();
@@ -41,14 +41,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const savedRole = localStorage.getItem(STORAGE_KEYS.ACTIVE_ROLE) as
       | "student"
       | "parent"
-      | "educator";
+      | "educator"
+      | "institution";
     if (savedRole) {
       setActiveRoleState(savedRole);
     }
     setIsLoading(false);
   }, []);
 
-  const setActiveRole = (role: "student" | "parent" | "educator") => {
+  const setActiveRole = (role: "student" | "parent" | "educator" | "institution") => {
     setActiveRoleState(role);
     if (typeof window !== "undefined") {
       localStorage.setItem(STORAGE_KEYS.ACTIVE_ROLE, role);

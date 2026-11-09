@@ -80,7 +80,7 @@ func TestInstitutionDatabasePersistenceAndIsolation(t *testing.T) {
 	membership1 := domain.EducatorInstitutionMembership{
 		ID:             uuid.New(),
 		InstitutionID:  inst1.ID,
-		EducatorID:     dummyEducator.ID,
+		EducatorID:     &dummyEducator.ID,
 		Status:         domain.MembershipStatusActive,
 		MembershipType: domain.MembershipTypeEmployee,
 		JoinedAt:       &now,
@@ -164,7 +164,7 @@ func TestInstitutionDatabasePersistenceAndIsolation(t *testing.T) {
 	membership2 := domain.EducatorInstitutionMembership{
 		ID:             uuid.New(),
 		InstitutionID:  inst2.ID,
-		EducatorID:     dummyEducator.ID,
+		EducatorID:     &dummyEducator.ID,
 		Status:         domain.MembershipStatusActive,
 		MembershipType: domain.MembershipTypeEmployee,
 		JoinedAt:       &now,
@@ -187,5 +187,193 @@ func TestInstitutionDatabasePersistenceAndIsolation(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "fk_emr_role_composite") {
 		t.Errorf("Expected violation of fk_emr_role_composite, got: %v", err)
+	}
+}
+
+func TestInstitutionVerificationRequestAndDocument_DatabaseConstraints(t *testing.T) {
+	db := setupTestDB(t)
+	ctx := context.Background()
+
+	// 1. Create a representative user and profile
+	repUser := authDomain.User{
+		ID:           uuid.New(),
+		Email:        "rep-verif-" + uuid.New().String()[:8] + "@adadiko.test",
+		PasswordHash: "hashed_pwd",
+	}
+	if err := db.WithContext(ctx).Create(&repUser).Error; err != nil {
+		t.Fatalf("failed to create rep user: %v", err)
+	}
+	defer db.WithContext(ctx).Delete(&repUser)
+
+	repProfile := authDomain.InstitutionRepresentativeProfile{
+		ID:     uuid.New(),
+		UserID: repUser.ID,
+	}
+	if err := db.WithContext(ctx).Create(&repProfile).Error; err != nil {
+		t.Fatalf("failed to create rep profile: %v", err)
+	}
+	defer db.WithContext(ctx).Delete(&repProfile)
+
+	// 2. Create an admin user
+	adminUser := authDomain.User{
+		ID:           uuid.New(),
+		Email:        "admin-verif-" + uuid.New().String()[:8] + "@adadiko.test",
+		PasswordHash: "hashed_pwd",
+	}
+	if err := db.WithContext(ctx).Create(&adminUser).Error; err != nil {
+		t.Fatalf("failed to create admin user: %v", err)
+	}
+	defer db.WithContext(ctx).Delete(&adminUser)
+
+	// 3. Create an Institution
+	inst := domain.Institution{
+		ID:               uuid.New(),
+		Name:             "Verification Test Academy",
+		Slug:             "verif-academy-" + uuid.New().String()[:8],
+		InstitutionType:  "university",
+		Status:           domain.InstitutionStatusPending,
+		RepresentativeID: &repProfile.ID,
+	}
+	if err := db.WithContext(ctx).Create(&inst).Error; err != nil {
+		t.Fatalf("failed to create test institution: %v", err)
+	}
+	defer db.WithContext(ctx).Delete(&inst)
+
+	// 4. Create an InstitutionVerificationRequest (status: pending)
+	now := time.Now().UTC()
+	req := domain.InstitutionVerificationRequest{
+		ID:               uuid.New(),
+		InstitutionID:    inst.ID,
+		SubmittedBy:      &repProfile.ID,
+		SubmittedByEmail: repUser.Email,
+		Status:           domain.VerificationRequestStatusPending,
+		SubmittedAt:      now,
+	}
+	if err := db.WithContext(ctx).Create(&req).Error; err != nil {
+		t.Fatalf("failed to create verification request: %v", err)
+	}
+	defer db.WithContext(ctx).Delete(&req)
+
+	// 5. Create an attached InstitutionVerificationDocument
+	issueDate := now.Add(-30 * 24 * time.Hour)
+	expiryDate := now.Add(365 * 24 * time.Hour)
+	docNumber := "ACC-2026-001"
+	authority := "Ministry of Education"
+	doc := domain.InstitutionVerificationDocument{
+		ID:                    uuid.New(),
+		VerificationRequestID: req.ID,
+		DocumentType:          domain.DocumentTypeAccreditation,
+		DocumentName:          "accreditation_certificate.pdf",
+		DocumentURL:           "/uploads/documents/test_cert.pdf",
+		MimeType:              "application/pdf",
+		FileSize:              1048576, // 1MB
+		DocumentNumber:        &docNumber,
+		IssuingAuthority:      &authority,
+		IssueDate:             &issueDate,
+		ExpiryDate:            &expiryDate,
+		ReviewStatus:          domain.DocumentReviewStatusPending,
+	}
+	if err := db.WithContext(ctx).Create(&doc).Error; err != nil {
+		t.Fatalf("failed to create verification document: %v", err)
+	}
+
+	// 6. Test Query and Preloading
+	var fetchedReq domain.InstitutionVerificationRequest
+	if err := db.WithContext(ctx).Preload("Documents").Preload("Institution").Where("id = ?", req.ID).First(&fetchedReq).Error; err != nil {
+		t.Fatalf("failed to fetch request with preloads: %v", err)
+	}
+	if len(fetchedReq.Documents) != 1 {
+		t.Fatalf("expected 1 preloaded document, got %d", len(fetchedReq.Documents))
+	}
+	if fetchedReq.Documents[0].DocumentURL != "/uploads/documents/test_cert.pdf" {
+		t.Errorf("expected document url /uploads/documents/test_cert.pdf, got %s", fetchedReq.Documents[0].DocumentURL)
+	}
+
+	// 7. Test Partial Unique Index: Only 1 active verification request per institution
+	duplicateActiveReq := domain.InstitutionVerificationRequest{
+		ID:               uuid.New(),
+		InstitutionID:    inst.ID,
+		SubmittedBy:      &repProfile.ID,
+		SubmittedByEmail: repUser.Email,
+		Status:           domain.VerificationRequestStatusPending,
+		SubmittedAt:      now,
+	}
+	errDuplicate := db.WithContext(ctx).Create(&duplicateActiveReq).Error
+	if errDuplicate == nil {
+		t.Fatalf("expected duplicate active verification request to be blocked by unique index, but it succeeded")
+	}
+	if !strings.Contains(errDuplicate.Error(), "idx_one_active_inst_verification_request") && !strings.Contains(errDuplicate.Error(), "duplicate key") {
+		t.Errorf("expected idx_one_active_inst_verification_request violation, got: %v", errDuplicate)
+	}
+
+	// 8. Test Check Constraints:
+	// 8a. Rejection without rejection_reason fails
+	invalidRejectReq := domain.InstitutionVerificationRequest{
+		ID:               uuid.New(),
+		InstitutionID:    inst.ID,
+		SubmittedByEmail: repUser.Email,
+		Status:           domain.VerificationRequestStatusRejected,
+		SubmittedAt:      now,
+		RejectionReason:  nil, // Must fail!
+	}
+	if err := db.WithContext(ctx).Create(&invalidRejectReq).Error; err == nil {
+		t.Fatalf("expected rejection without reason to fail check constraint")
+	}
+
+	// 8b. Approved without reviewer fails
+	invalidApproveReq := domain.InstitutionVerificationRequest{
+		ID:               uuid.New(),
+		InstitutionID:    inst.ID,
+		SubmittedByEmail: repUser.Email,
+		Status:           domain.VerificationRequestStatusApproved,
+		SubmittedAt:      now,
+		ReviewedBy:       nil, // Must fail!
+	}
+	if err := db.WithContext(ctx).Create(&invalidApproveReq).Error; err == nil {
+		t.Fatalf("expected approved without reviewer to fail check constraint")
+	}
+
+	// 8c. Document file size <= 0 fails
+	invalidDoc := domain.InstitutionVerificationDocument{
+		ID:                    uuid.New(),
+		VerificationRequestID: req.ID,
+		DocumentType:          domain.DocumentTypeBusinessLicense,
+		DocumentName:          "license.pdf",
+		DocumentURL:           "/uploads/documents/license.pdf",
+		MimeType:              "application/pdf",
+		FileSize:              0, // Must fail (>0 check)!
+		ReviewStatus:          domain.DocumentReviewStatusPending,
+	}
+	if err := db.WithContext(ctx).Create(&invalidDoc).Error; err == nil {
+		t.Fatalf("expected document with 0 file size to fail check constraint")
+	}
+
+	// 8d. Document expiry_date < issue_date fails
+	badIssue := now
+	badExpiry := now.Add(-24 * time.Hour)
+	badDateDoc := domain.InstitutionVerificationDocument{
+		ID:                    uuid.New(),
+		VerificationRequestID: req.ID,
+		DocumentType:          domain.DocumentTypeTaxCertificate,
+		DocumentName:          "tax.pdf",
+		DocumentURL:           "/uploads/documents/tax.pdf",
+		MimeType:              "application/pdf",
+		FileSize:              1024,
+		IssueDate:             &badIssue,
+		ExpiryDate:            &badExpiry, // expired before issue!
+		ReviewStatus:          domain.DocumentReviewStatusPending,
+	}
+	if err := db.WithContext(ctx).Create(&badDateDoc).Error; err == nil {
+		t.Fatalf("expected document with expiry before issue to fail check constraint")
+	}
+
+	// 9. Test Cascading Delete of Documents on Hard Delete
+	if err := db.WithContext(ctx).Unscoped().Delete(&req).Error; err != nil {
+		t.Fatalf("failed to delete request: %v", err)
+	}
+	var docCount int64
+	db.WithContext(ctx).Model(&domain.InstitutionVerificationDocument{}).Where("id = ?", doc.ID).Count(&docCount)
+	if docCount != 0 {
+		t.Errorf("expected document to be cascade deleted when parent request is deleted, but found %d", docCount)
 	}
 }

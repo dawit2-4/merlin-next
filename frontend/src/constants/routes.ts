@@ -17,6 +17,7 @@ export const ROUTES = {
   DASHBOARD_STUDENT: "/dashboard/student",
   DASHBOARD_EDUCATOR: "/dashboard/educator",
   DASHBOARD_PARENT: "/dashboard/parent",
+  DASHBOARD_INSTITUTION: "/dashboard/institution",
   ADMIN: "/admin",
   ADMIN_LOGIN: "/admin/login",
 } as const;

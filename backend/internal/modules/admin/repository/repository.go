@@ -65,6 +65,9 @@ func (r *GormAdminRepository) GetStats(ctx context.Context) (*domain.AdminStats,
 	// Pending Student Verifications (strictly pending only; approved and rejected are excluded)
 	r.db.WithContext(ctx).Table("learner_profiles").Where("deleted_at IS NULL AND grade_level_verified = false AND verification_status = 'pending'").Count(&stats.PendingStudentVerifications)
 
+	// Pending & Actionable Institution Verifications (strictly pending or under_review)
+	r.db.WithContext(ctx).Table("institution_verification_requests").Where("deleted_at IS NULL AND status IN ('pending', 'under_review')").Count(&stats.PendingInstitutionVerifications)
+
 	// Educator Profiles
 	r.db.WithContext(ctx).Table("educator_profiles").Where("deleted_at IS NULL").Count(&stats.EducatorProfiles)
 
@@ -122,6 +125,7 @@ func (r *GormAdminRepository) ListUsers(ctx context.Context, filter domain.UserF
 		Preload("LearnerProfile").
 		Preload("EducatorProfile").
 		Preload("ParentProfile.Learners").
+		Preload("InstitutionRepresentativeProfile").
 		Where("deleted_at IS NULL")
 
 	if filter.Search != "" {
@@ -133,22 +137,30 @@ func (r *GormAdminRepository) ListUsers(ctx context.Context, filter domain.UserF
 		query = query.Where("locked_until IS NOT NULL AND locked_until > ?", time.Now().UTC())
 	}
 
+	if filter.Role != "" && filter.Role != "all" {
+		query = query.Where("id IN (SELECT ur.user_id FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE LOWER(r.name) = ?)", strings.ToLower(filter.Role))
+	}
+
 	if filter.ProfileType == "student" {
 		query = query.Where("id IN (SELECT user_id FROM learner_profiles WHERE deleted_at IS NULL)")
 	} else if filter.ProfileType == "educator" {
 		query = query.Where("id IN (SELECT user_id FROM educator_profiles WHERE deleted_at IS NULL)")
 	} else if filter.ProfileType == "parent" {
 		query = query.Where("id IN (SELECT user_id FROM parent_profiles WHERE deleted_at IS NULL)")
+	} else if filter.ProfileType == "institution_representative" {
+		query = query.Where("id IN (SELECT user_id FROM institution_representative_profiles)")
 	} else if filter.ProfileType == "multi" {
 		query = query.Where(`id IN (
 			SELECT u.id FROM users u
 			LEFT JOIN learner_profiles lp ON lp.user_id = u.id AND lp.deleted_at IS NULL
 			LEFT JOIN educator_profiles ep ON ep.user_id = u.id AND ep.deleted_at IS NULL
 			LEFT JOIN parent_profiles pp ON pp.user_id = u.id AND pp.deleted_at IS NULL
-			GROUP BY u.id, lp.id, ep.id, pp.id
+			LEFT JOIN institution_representative_profiles irp ON irp.user_id = u.id
+			GROUP BY u.id, lp.id, ep.id, pp.id, irp.id
 			HAVING (CASE WHEN lp.id IS NOT NULL THEN 1 ELSE 0 END +
 				    CASE WHEN ep.id IS NOT NULL THEN 1 ELSE 0 END +
-				    CASE WHEN pp.id IS NOT NULL THEN 1 ELSE 0 END) >= 2
+				    CASE WHEN pp.id IS NOT NULL THEN 1 ELSE 0 END +
+				    CASE WHEN irp.id IS NOT NULL THEN 1 ELSE 0 END) >= 2
 		)`)
 	}
 
@@ -160,10 +172,73 @@ func (r *GormAdminRepository) ListUsers(ctx context.Context, filter domain.UserF
 		return nil, 0, err
 	}
 
+	if len(users) == 0 {
+		return []domain.AdminUserListItem{}, total, nil
+	}
+
+	userIDs := make([]uuid.UUID, len(users))
+	for i, u := range users {
+		userIDs[i] = u.ID
+	}
+
+	// Batch fetch roles in one single query (avoids N+1)
+	type roleRow struct {
+		UserID   uuid.UUID `gorm:"column:user_id"`
+		RoleName string    `gorm:"column:name"`
+	}
+	var roleRows []roleRow
+	_ = r.db.WithContext(ctx).Table("user_roles").
+		Select("user_roles.user_id, roles.name").
+		Joins("JOIN roles ON roles.id = user_roles.role_id").
+		Where("user_roles.user_id IN ?", userIDs).
+		Order("roles.name ASC").
+		Find(&roleRows).Error
+
+	userRolesMap := make(map[uuid.UUID][]string)
+	for _, row := range roleRows {
+		rolesList := userRolesMap[row.UserID]
+		exists := false
+		for _, r := range rolesList {
+			if strings.EqualFold(r, row.RoleName) {
+				exists = true
+				break
+			}
+		}
+		if !exists {
+			userRolesMap[row.UserID] = append(userRolesMap[row.UserID], row.RoleName)
+		}
+	}
+
+	// Batch fetch permissions in one single query (avoids N+1)
+	type permRow struct {
+		UserID uuid.UUID `gorm:"column:user_id"`
+		Code   string    `gorm:"column:code"`
+	}
+	var permRows []permRow
+	_ = r.db.WithContext(ctx).Table("user_roles").
+		Select("DISTINCT user_roles.user_id, permissions.code").
+		Joins("JOIN role_permissions ON role_permissions.role_id = user_roles.role_id").
+		Joins("JOIN permissions ON permissions.id = role_permissions.permission_id").
+		Where("user_roles.user_id IN ?", userIDs).
+		Order("permissions.code ASC").
+		Find(&permRows).Error
+
+	userPermsMap := make(map[uuid.UUID][]string)
+	for _, row := range permRows {
+		userPermsMap[row.UserID] = append(userPermsMap[row.UserID], row.Code)
+	}
+
 	items := make([]domain.AdminUserListItem, len(users))
 	for i, u := range users {
-		item := r.mapUserToListItem(ctx, &u)
-		items[i] = item
+		roles := userRolesMap[u.ID]
+		if roles == nil {
+			roles = []string{}
+		}
+		perms := userPermsMap[u.ID]
+		if perms == nil {
+			perms = []string{}
+		}
+		items[i] = r.mapUserWithRolesAndPerms(&u, roles, perms)
 	}
 
 	return items, total, nil
@@ -175,31 +250,64 @@ func (r *GormAdminRepository) GetUser(ctx context.Context, id uuid.UUID) (*domai
 		Preload("LearnerProfile").
 		Preload("EducatorProfile").
 		Preload("ParentProfile.Learners").
+		Preload("InstitutionRepresentativeProfile").
 		First(&user, "id = ?", id).Error
 	if err != nil {
 		return nil, err
 	}
 
-	item := r.mapUserToListItem(ctx, &user)
+	var roleNames []string
+	_ = r.db.WithContext(ctx).Table("user_roles").
+		Joins("JOIN roles ON roles.id = user_roles.role_id").
+		Where("user_roles.user_id = ?", user.ID).
+		Order("roles.name ASC").
+		Pluck("roles.name", &roleNames).Error
+
+	var dedupedRoles []string
+	seen := make(map[string]bool)
+	for _, rn := range roleNames {
+		if !seen[rn] {
+			seen[rn] = true
+			dedupedRoles = append(dedupedRoles, rn)
+		}
+	}
+	if dedupedRoles == nil {
+		dedupedRoles = []string{}
+	}
+
+	perms, _ := r.GetUserPermissions(ctx, user.ID)
+	if perms == nil {
+		perms = []string{}
+	}
+
+	item := r.mapUserWithRolesAndPerms(&user, dedupedRoles, perms)
 	return &item, nil
 }
 
-func (r *GormAdminRepository) mapUserToListItem(ctx context.Context, u *authDomain.User) domain.AdminUserListItem {
+func (r *GormAdminRepository) mapUserWithRolesAndPerms(u *authDomain.User, roles []string, perms []string) domain.AdminUserListItem {
 	item := domain.AdminUserListItem{
-		ID:                  u.ID,
-		Email:               u.Email,
-		PhoneNumber:         u.PhoneNumber,
-		EmailVerified:       u.EmailVerified,
-		PhoneVerified:       u.PhoneVerified,
-		FailedLoginAttempts: u.FailedLoginAttempts,
-		LockedUntil:         u.LockedUntil,
-		CreatedAt:           u.CreatedAt,
-		UpdatedAt:           u.UpdatedAt,
-		HasLearnerProfile:   u.LearnerProfile != nil,
-		HasEducatorProfile:  u.EducatorProfile != nil,
-		HasParentProfile:    u.ParentProfile != nil,
-		Roles:               []string{},
-		Permissions:         []string{},
+		ID:                                  u.ID,
+		Email:                               u.Email,
+		PhoneNumber:                         u.PhoneNumber,
+		EmailVerified:                       u.EmailVerified,
+		PhoneVerified:                       u.PhoneVerified,
+		FailedLoginAttempts:                 u.FailedLoginAttempts,
+		LockedUntil:                         u.LockedUntil,
+		CreatedAt:                           u.CreatedAt,
+		UpdatedAt:                           u.UpdatedAt,
+		HasLearnerProfile:                   u.LearnerProfile != nil,
+		HasEducatorProfile:                  u.EducatorProfile != nil,
+		HasParentProfile:                    u.ParentProfile != nil,
+		HasInstitutionRepresentativeProfile: u.InstitutionRepresentativeProfile != nil,
+		Roles:                               roles,
+		Permissions:                         perms,
+	}
+
+	if item.Roles == nil {
+		item.Roles = []string{}
+	}
+	if item.Permissions == nil {
+		item.Permissions = []string{}
 	}
 
 	// Status calculation
@@ -248,21 +356,6 @@ func (r *GormAdminRepository) mapUserToListItem(ctx context.Context, u *authDoma
 			LearnerCount: len(u.ParentProfile.Learners),
 		}
 	}
-
-	// Fetch roles
-	var roleNames []string
-	_ = r.db.WithContext(ctx).Table("user_roles").
-		Joins("JOIN roles ON roles.id = user_roles.role_id").
-		Where("user_roles.user_id = ?", u.ID).
-		Pluck("roles.name", &roleNames).Error
-	if len(roleNames) == 0 {
-		roleNames = []string{"student"}
-	}
-	item.Roles = roleNames
-
-	// Fetch effective permissions
-	perms, _ := r.GetUserPermissions(ctx, u.ID)
-	item.Permissions = perms
 
 	return item
 }

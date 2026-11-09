@@ -24,9 +24,10 @@ type User struct {
 	DeletedAt       gorm.DeletedAt `gorm:"index" json:"-"`
 
 	// 1-to-1 relationships to each profile type (a user may hold any combination of profiles)
-	LearnerProfile  *LearnerProfile  `gorm:"foreignKey:UserID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"learner_profile,omitempty"`
-	EducatorProfile *EducatorProfile `gorm:"foreignKey:UserID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"educator_profile,omitempty"`
-	ParentProfile   *ParentProfile   `gorm:"foreignKey:UserID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"parent_profile,omitempty"`
+	LearnerProfile                   *LearnerProfile                   `gorm:"foreignKey:UserID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"learner_profile,omitempty"`
+	EducatorProfile                  *EducatorProfile                  `gorm:"foreignKey:UserID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"educator_profile,omitempty"`
+	ParentProfile                    *ParentProfile                    `gorm:"foreignKey:UserID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"parent_profile,omitempty"`
+	InstitutionRepresentativeProfile *InstitutionRepresentativeProfile `gorm:"foreignKey:UserID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"institution_representative_profile,omitempty"`
 }
 
 // LearnerProfile represents the profile for student/learner users.
@@ -80,6 +81,22 @@ type ParentProfile struct {
 
 	// 2-to-many relationship: A Parent can have many Student/Learner profiles
 	Learners []LearnerProfile `gorm:"many2many:learner_parents;foreignKey:ID;joinForeignKey:ParentProfileID;References:ID;joinReferences:LearnerProfileID" json:"learners,omitempty"`
+}
+
+// InstitutionRepresentativeProfile represents the profile for institution representatives/administrators.
+type InstitutionRepresentativeProfile struct {
+	ID        uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	UserID    uuid.UUID `gorm:"type:uuid;uniqueIndex;not null" json:"user_id"`
+	CreatedAt time.Time `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+	UpdatedAt time.Time `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
+
+	// Relationship
+	User *User `gorm:"foreignKey:UserID;references:ID" json:"user,omitempty"`
+}
+
+// TableName explicitly specifies the table name for InstitutionRepresentativeProfile.
+func (InstitutionRepresentativeProfile) TableName() string {
+	return "institution_representative_profiles"
 }
 
 // LearnerParent represents the junction entity connecting LearnerProfiles to ParentProfiles.

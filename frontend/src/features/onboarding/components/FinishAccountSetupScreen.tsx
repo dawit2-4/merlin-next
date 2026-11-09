@@ -16,12 +16,15 @@ import {
   Sparkles,
   Upload,
   X,
+  Building2,
 } from "lucide-react";
 import { Logo } from "@/components/shared/Logo";
 import { authService, CreateLearnerProfilePayload } from "@/features/auth/services/authService";
+import { institutionService } from "@/features/institution/services/institutionService";
 import { getRequiredCertificate } from "@/utils/verification";
+import { InstitutionOnboardingModal } from "@/features/institution/components/InstitutionOnboardingModal";
 
-export type ProfileRole = "student" | "parent" | "educator";
+export type ProfileRole = "student" | "parent" | "educator" | "institution_representative";
 
 interface FinishAccountSetupScreenProps {
   initialRole?: ProfileRole;
@@ -71,6 +74,15 @@ const EDUCATOR_SUBJECTS = [
   "Art & Design",
 ];
 
+const REPRESENTATIVE_TITLES = [
+  "Principal / Head of Institution",
+  "School Director / President",
+  "Academic Dean / Administrator",
+  "Registrar / Official Representative",
+  "Executive Board Member",
+  "Managing Director / Officer",
+];
+
 export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> = ({
   initialRole = "student",
   onSuccess,
@@ -78,6 +90,9 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
 }) => {
   const [step, setStep] = useState<1 | 2>(1);
   const [selectedRole, setSelectedRole] = useState<ProfileRole>(initialRole);
+  const [showInstModal, setShowInstModal] = useState(false);
+  const [modalInitialStep, setModalInitialStep] = useState<1 | 2>(1);
+  const [modalInstId, setModalInstId] = useState<string>("");
 
   // Form Fields (inspired by finish_profile.webp)
   const [firstName, setFirstName] = useState("Sarah");
@@ -85,6 +100,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
   const [gradeLevel, setGradeLevel] = useState("Grade 6");
   const [parentRelation, setParentRelation] = useState("Mother");
   const [educatorSubject, setEducatorSubject] = useState("Mathematics");
+  const [repTitle, setRepTitle] = useState("Principal / Head of Institution");
   const [cityAddress, setCityAddress] = useState("Addis Ababa");
   const [postalCode, setPostalCode] = useState("1000");
 
@@ -126,18 +142,105 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const checkPersonalProfileComplete = (): boolean => {
+    if (typeof window === "undefined") return false;
+    const session = authService.getStoredSession();
+    let u = session.user;
+    if (!u?.id) {
+      const stored = localStorage.getItem("adadinext_user");
+      if (stored) {
+        try {
+          u = JSON.parse(stored);
+        } catch {
+          u = null;
+        }
+      }
+    }
+    if (u?.learner_profile || u?.educator_profile || u?.parent_profile) {
+      return true;
+    }
+    const userKey = u?.id || u?.email || "user";
+    const profilesStr = localStorage.getItem(`adadinext_profiles_${userKey}`);
+    if (profilesStr) {
+      try {
+        const scoped = JSON.parse(profilesStr);
+        if (
+          scoped.institution_representative?.name ||
+          (scoped.institution_representative?.firstName && scoped.institution_representative?.lastName) ||
+          scoped.student?.name ||
+          scoped.educator?.name ||
+          scoped.parent?.name
+        ) {
+          return true;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    const profileCompleted = localStorage.getItem("adadinext_profile_completed") === "true";
+    const repName = localStorage.getItem("adadinext_representative_name");
+    return Boolean(profileCompleted && repName);
+  };
+
+  const handleProceedToInstitutionRepresentative = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      // Step 3: Ensure representative profile exists on backend
+      await institutionService.createRepresentativeProfile();
+
+      // Step 4: Check if institution already registered & verification status
+      try {
+        const myInst = await institutionService.getMyInstitution();
+        if (myInst?.id) {
+          const verRequests = myInst.verification_requests || [];
+          const status = myInst.profile?.verification_status;
+          if (verRequests.length > 0 || (status && status !== "unverified")) {
+            // Already submitted verification or verified -> direct to dashboard
+            window.location.href = "/dashboard/institution";
+            return;
+          }
+          // Institution registered but verification not submitted -> Step 2 of modal
+          setModalInstId(myInst.id);
+          setModalInitialStep(2);
+          setShowInstModal(true);
+          return;
+        }
+      } catch {
+        // Institution not yet registered -> Step 1 of modal
+      }
+
+      setModalInstId("");
+      setModalInitialStep(1);
+      setShowInstModal(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to ensure representative profile";
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Load existing saved details or URL role param if available
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const urlRole = params.get("role") as ProfileRole | null;
 
-      if (urlRole && ["student", "parent", "educator"].includes(urlRole)) {
+      if (urlRole && ["student", "parent", "educator", "institution_representative"].includes(urlRole)) {
         setSelectedRole(urlRole);
-        setStep(2); // Jump directly to Profile Details for this role
+        if (urlRole === "institution_representative") {
+          if (checkPersonalProfileComplete()) {
+            handleProceedToInstitutionRepresentative();
+          } else {
+            setStep(2);
+          }
+        } else {
+          setStep(2); // Jump directly to Profile Details for this role
+        }
       } else {
         const savedRole = localStorage.getItem("adadinext_selected_role") as ProfileRole | null;
-        if (savedRole && (savedRole === "student" || savedRole === "parent" || savedRole === "educator")) {
+        if (savedRole && (savedRole === "student" || savedRole === "parent" || savedRole === "educator" || savedRole === "institution_representative")) {
           setSelectedRole(savedRole);
         }
       }
@@ -145,6 +248,13 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
       const savedName = localStorage.getItem("adadinext_student_name");
       if (savedName) {
         const parts = savedName.trim().split(" ");
+        if (parts[0]) setFirstName(parts[0]);
+        if (parts[1]) setLastName(parts.slice(1).join(" "));
+      }
+
+      const savedRepName = localStorage.getItem("adadinext_representative_name");
+      if (savedRepName) {
+        const parts = savedRepName.trim().split(" ");
         if (parts[0]) setFirstName(parts[0]);
         if (parts[1]) setLastName(parts.slice(1).join(" "));
       }
@@ -172,6 +282,16 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
       localStorage.setItem("adadinext_selected_role", selectedRole);
       localStorage.setItem("adadinext_step_3_completed", "true");
     }
+
+    if (selectedRole === "institution_representative") {
+      if (checkPersonalProfileComplete()) {
+        handleProceedToInstitutionRepresentative();
+      } else {
+        setStep(2);
+      }
+      return;
+    }
+
     setStep(2);
   };
 
@@ -186,6 +306,17 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
     if (!lastName.trim()) {
       setError("Please enter your last name.");
       return;
+    }
+
+    if (selectedRole === "institution_representative") {
+      if (!cityAddress.trim()) {
+        setError("Please enter your city address / location.");
+        return;
+      }
+      if (!repTitle.trim()) {
+        setError("Please select your representative title / position.");
+        return;
+      }
     }
 
     // Require document upload for Student profile
@@ -217,7 +348,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
 
       if (typeof window !== "undefined") {
         localStorage.setItem("adadinext_selected_role", selectedRole);
-        localStorage.setItem("adadinext_active_role", selectedRole);
+        localStorage.setItem("adadinext_active_role", selectedRole === "institution_representative" ? "institution" : selectedRole);
         localStorage.setItem("adadinext_profile_completed", "true");
         localStorage.setItem("adadinext_step_4_completed", "true");
 
@@ -251,12 +382,65 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
             name: fullName,
             specialty: educatorSubject,
           };
+        } else if (selectedRole === "institution_representative") {
+          userProfiles.institution_representative = {
+            firstName: firstName.trim(),
+            lastName: lastName.trim(),
+            name: fullName,
+            title: repTitle,
+            city: cityAddress.trim(),
+            postalCode: postalCode.trim(),
+            dateOfBirth: dobFormatted,
+          };
+          localStorage.setItem("adadinext_representative_name", fullName);
         }
 
         localStorage.setItem(userProfilesKey, JSON.stringify(userProfiles));
       }
 
-      // Persist profile to backend for this user
+      // Handle institution representative onboarding continuation
+      if (selectedRole === "institution_representative") {
+        try {
+          await institutionService.createRepresentativeProfile();
+        } catch (apiErr: unknown) {
+          const msg = apiErr instanceof Error ? apiErr.message : "Failed to create representative profile on server.";
+          setError(msg);
+          setLoading(false);
+          return;
+        }
+
+        setSuccessMsg("Personal profile saved! Proceeding to institution setup...");
+
+        // Check if institution is already registered
+        try {
+          const myInst = await institutionService.getMyInstitution();
+          if (myInst?.id) {
+            const verRequests = myInst.verification_requests || [];
+            const status = myInst.profile?.verification_status;
+            if (verRequests.length > 0 || (status && status !== "unverified")) {
+              setTimeout(() => {
+                window.location.href = "/dashboard/institution";
+              }, 800);
+              return;
+            }
+            setModalInstId(myInst.id);
+            setModalInitialStep(2);
+            setShowInstModal(true);
+            setLoading(false);
+            return;
+          }
+        } catch {
+          // not registered yet
+        }
+
+        setModalInstId("");
+        setModalInitialStep(1);
+        setShowInstModal(true);
+        setLoading(false);
+        return;
+      }
+
+      // Persist profile to backend for student/educator/parent
       if (currentUser?.id) {
         try {
           if (selectedRole === "student") {
@@ -641,6 +825,45 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                     )}
                   </div>
                 </button>
+
+                {/* 4. Institution Representative Role */}
+                <button
+                  type="button"
+                  onClick={() => setSelectedRole("institution_representative")}
+                  className={`w-full p-4 rounded-2xl border text-left transition-all flex items-center justify-between gap-3.5 cursor-pointer ${
+                    selectedRole === "institution_representative"
+                      ? "border-[#FF6000] bg-orange-50/40 ring-4 ring-[#FF6000]/10 shadow-sm"
+                      : "border-slate-200/90 bg-white hover:border-orange-200 hover:bg-slate-50/60"
+                  }`}
+                >
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-12 h-12 rounded-2xl bg-purple-100 text-purple-600 flex items-center justify-center flex-shrink-0 shadow-sm">
+                      <Building2 className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-bold text-slate-900">Institution Representative</h3>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 bg-purple-100/70 px-2 py-0.5 rounded-full">
+                          Organization
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-0.5 leading-snug">
+                        Register your institution, upload legal verification documents, and oversee staff.
+                      </p>
+                    </div>
+                  </div>
+                  <div
+                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all ${
+                      selectedRole === "institution_representative"
+                        ? "border-[#FF6000] bg-[#FF6000]"
+                        : "border-slate-300 bg-white"
+                    }`}
+                  >
+                    {selectedRole === "institution_representative" && (
+                      <span className="w-2 h-2 rounded-full bg-white" />
+                    )}
+                  </div>
+                </button>
               </div>
 
               {/* Action Button: Next Step (matching finish_profile.webp) */}
@@ -752,6 +975,28 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                           {EDUCATOR_SUBJECTS.map((s) => (
                             <option key={s} value={s}>
                               {s}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className="w-4 h-4 text-slate-400 absolute right-1 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedRole === "institution_representative" && (
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500">
+                        Representative Title / Position
+                      </label>
+                      <div className="relative mt-1">
+                        <select
+                          value={repTitle}
+                          onChange={(e) => setRepTitle(e.target.value)}
+                          className="w-full text-sm font-semibold text-slate-900 bg-transparent outline-none appearance-none cursor-pointer pr-8"
+                        >
+                          {REPRESENTATIVE_TITLES.map((t) => (
+                            <option key={t} value={t}>
+                              {t}
                             </option>
                           ))}
                         </select>
@@ -941,7 +1186,13 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                   disabled={loading}
                   className="py-3.5 px-8 rounded-2xl bg-[#FF6000] hover:bg-[#E85500] active:scale-[0.99] disabled:bg-orange-300 text-white font-semibold text-sm shadow-lg shadow-orange-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <span>{loading ? "Creating Profile..." : "Create Account"}</span>
+                  <span>
+                    {loading
+                      ? "Saving Profile..."
+                      : selectedRole === "institution_representative"
+                      ? "Continue to Institution Setup"
+                      : "Create Account"}
+                  </span>
                   {!loading && <ArrowRight className="w-4 h-4" />}
                 </button>
               </div>
@@ -954,6 +1205,18 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
       <footer className="w-full max-w-md mx-auto px-6 py-6 text-center text-[11px] text-slate-400 leading-relaxed z-10">
         AdadiNEXT Learning Platform &bull; Empowering every learner to imagine, build, and become.
       </footer>
+
+      {showInstModal && (
+        <InstitutionOnboardingModal
+          initialStep={modalInitialStep}
+          institutionId={modalInstId}
+          onClose={() => setShowInstModal(false)}
+          onSuccess={() => {
+            setShowInstModal(false);
+            window.location.href = "/dashboard/institution";
+          }}
+        />
+      )}
     </div>
   );
 };

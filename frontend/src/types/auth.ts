@@ -35,6 +35,11 @@ export interface ParentProfile {
   user_id: string;
 }
 
+export interface InstitutionRepresentativeProfile {
+  id: string;
+  user_id: string;
+}
+
 export interface User {
   id: string;
   email: string;
@@ -46,6 +51,7 @@ export interface User {
   learner_profile?: LearnerProfile | null;
   educator_profile?: EducatorProfile | null;
   parent_profile?: ParentProfile | null;
+  institution_representative_profile?: InstitutionRepresentativeProfile | null;
 }
 
 export interface LoginResult {

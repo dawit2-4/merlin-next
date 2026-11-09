@@ -11,8 +11,11 @@ import {
   Sparkles,
   ShieldCheck,
   Layers,
+  Building2,
 } from "lucide-react";
 import { authService, User } from "@/features/auth/services/authService";
+import { institutionService } from "@/features/institution/services/institutionService";
+import { InstitutionOnboardingModal } from "@/features/institution/components/InstitutionOnboardingModal";
 import { Logo } from "@/components/shared/Logo";
 
 interface SelectProfileAuthScreenProps {
@@ -24,6 +27,7 @@ interface UserProfileData {
   student?: { name: string; grade: string };
   parent?: { name: string; relation?: string };
   educator?: { name: string; specialty?: string };
+  institution_representative?: { name?: string; title?: string };
 }
 
 export const SelectProfileAuthScreen: React.FC<SelectProfileAuthScreenProps> = ({
@@ -35,11 +39,30 @@ export const SelectProfileAuthScreen: React.FC<SelectProfileAuthScreenProps> = (
   const [studentGrade, setStudentGrade] = useState("Grade 6");
   const [parentName, setParentName] = useState("Parent / Guardian");
   const [educatorName, setEducatorName] = useState("Instructor / Teacher");
+  const [hasInstitutionProfile, setHasInstitutionProfile] = useState(false);
+  const [institutionName, setInstitutionName] = useState("Institution");
+  const [showInstModal, setShowInstModal] = useState(false);
+  const [modalInitialStep, setModalInitialStep] = useState<1 | 2>(1);
+  const [modalInstId, setModalInstId] = useState<string>("");
   const [activeRole, setActiveRole] = useState<string>("student");
   const [selectingRole, setSelectingRole] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
+      institutionService
+        .getMyInstitution()
+        .then((inst) => {
+          if (inst) {
+            setHasInstitutionProfile(true);
+            if (inst.name) setInstitutionName(inst.name);
+          }
+        })
+        .catch(() => {
+          if (localStorage.getItem("adadinext_has_institution_profile") === "true") {
+            setHasInstitutionProfile(true);
+          }
+        });
+
       // 1. Purge legacy unscoped keys that previously bled across accounts
       localStorage.removeItem("adadinext_has_student_profile");
       localStorage.removeItem("adadinext_has_parent_profile");
@@ -148,6 +171,68 @@ export const SelectProfileAuthScreen: React.FC<SelectProfileAuthScreenProps> = (
     window.location.href = `/account-setup?role=${role}`;
   };
 
+  const handleSetUpInstitution = async () => {
+    // Check if personal profile is complete
+    const userKey = currentUser?.id || currentUser?.email || "user";
+    let scoped: UserProfileData = {};
+    if (typeof window !== "undefined") {
+      const profilesStr = localStorage.getItem(`adadinext_profiles_${userKey}`);
+      if (profilesStr) {
+        try {
+          scoped = JSON.parse(profilesStr);
+        } catch {
+          scoped = {};
+        }
+      }
+    }
+
+    const hasPersonalProfile = Boolean(
+      (typeof window !== "undefined" && localStorage.getItem("adadinext_profile_completed") === "true") ||
+      currentUser?.learner_profile ||
+      currentUser?.educator_profile ||
+      currentUser?.parent_profile ||
+      scoped.institution_representative?.name ||
+      (scoped.student?.name && scoped.student.name !== "Learner") ||
+      scoped.educator?.name ||
+      scoped.parent?.name
+    );
+
+    if (!hasPersonalProfile) {
+      window.location.href = "/account-setup?role=institution_representative";
+      return;
+    }
+
+    // Personal profile is complete! Ensure representative profile exists on backend
+    try {
+      await institutionService.createRepresentativeProfile();
+    } catch {
+      // Ignored if already exists
+    }
+
+    // Check institution status for returning user
+    try {
+      const inst = await institutionService.getMyInstitution();
+      if (inst?.id) {
+        const verRequests = inst.verification_requests || [];
+        const status = inst.profile?.verification_status;
+        if (verRequests.length > 0 || (status && status !== "unverified")) {
+          window.location.href = "/dashboard/institution";
+          return;
+        }
+        setModalInstId(inst.id);
+        setModalInitialStep(2);
+        setShowInstModal(true);
+        return;
+      }
+    } catch {
+      // not registered yet
+    }
+
+    setModalInstId("");
+    setModalInitialStep(1);
+    setShowInstModal(true);
+  };
+
   const handleSignOut = () => {
     authService.logout();
     window.location.href = "/login";
@@ -204,8 +289,8 @@ export const SelectProfileAuthScreen: React.FC<SelectProfileAuthScreenProps> = (
           </p>
         </div>
 
-        {/* 3 Profile Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 max-w-4xl mx-auto w-full">
+        {/* 4 Profile Cards Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 max-w-6xl mx-auto w-full">
           {/* ============================================================== */}
           {/* 1. STUDENT PROFILE CARD                                       */}
           {/* ============================================================== */}
@@ -481,16 +566,114 @@ export const SelectProfileAuthScreen: React.FC<SelectProfileAuthScreenProps> = (
               </div>
             </div>
           )}
+
+          {/* ============================================================== */}
+          {/* 4. INSTITUTION REPRESENTATIVE PROFILE CARD                    */}
+          {/* ============================================================== */}
+          {hasInstitutionProfile ? (
+            /* CONFIGURED INSTITUTION CARD */
+            <div
+              onClick={() => {
+                if (typeof window !== "undefined") {
+                  localStorage.setItem("adadinext_active_role", "institution");
+                }
+                window.location.href = "/dashboard/institution";
+              }}
+              className={`group bg-white rounded-3xl p-6 border-2 transition-all duration-200 flex flex-col justify-between cursor-pointer relative shadow-lg ${
+                activeRole === "institution"
+                  ? "border-purple-400 ring-4 ring-purple-500/10 shadow-purple-500/10"
+                  : "border-slate-200/90 hover:border-purple-300 hover:shadow-xl hover:-translate-y-0.5"
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="w-14 h-14 rounded-2xl bg-purple-100 flex items-center justify-center text-purple-600 group-hover:scale-105 transition-transform shadow-sm">
+                    <Building2 className="w-7 h-7" />
+                  </div>
+                  <div className="w-8 h-8 rounded-full bg-purple-50 flex items-center justify-center text-purple-600">
+                    <ShieldCheck className="w-4 h-4" />
+                  </div>
+                </div>
+
+                <h2 className="text-lg font-bold text-slate-900 group-hover:text-purple-600 transition-colors">
+                  {institutionName}
+                </h2>
+                <div className="flex items-center gap-1.5 mt-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full">
+                    Institution
+                  </span>
+                  <span className="text-xs text-slate-500 font-medium">Representative</span>
+                </div>
+
+                <p className="text-xs text-slate-500 mt-3 leading-relaxed">
+                  Manage your institution profile, oversee curriculum, learners, and educators.
+                </p>
+              </div>
+
+              <div className="mt-6 pt-4 border-t border-slate-100">
+                <button
+                  type="button"
+                  className="w-full py-2.5 px-4 rounded-xl bg-purple-600 group-hover:bg-purple-700 text-white font-semibold text-xs shadow-md shadow-purple-600/10 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <span>Institution Dashboard</span>
+                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            /* UNCONFIGURED INSTITUTION CARD */
+            <div className="group bg-slate-50/70 rounded-3xl p-6 border-2 border-dashed border-purple-200/90 transition-all duration-200 flex flex-col justify-between hover:bg-white hover:border-purple-300 hover:shadow-lg">
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="w-14 h-14 rounded-2xl bg-purple-100/50 flex items-center justify-center text-purple-400 group-hover:scale-105 transition-transform">
+                    <Building2 className="w-7 h-7" />
+                  </div>
+                  <span className="text-[10px] font-semibold text-slate-400 bg-slate-200/60 px-2 py-0.5 rounded-full">
+                    Not Set Up
+                  </span>
+                </div>
+
+                <h2 className="text-lg font-bold text-slate-800">Institution Representative</h2>
+                <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+                  Register your school or academy, submit legal credentials, and oversee organization operations.
+                </p>
+              </div>
+
+              <div className="mt-6 pt-4 border-t border-slate-200/60">
+                <button
+                  type="button"
+                  onClick={handleSetUpInstitution}
+                  className="w-full py-2.5 px-4 rounded-xl border-2 border-purple-400 hover:bg-purple-600 text-purple-600 hover:text-white font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Set Up Institution</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Bottom Help Tip */}
         <div className="mt-10 text-center">
           <p className="text-xs text-slate-400 inline-flex items-center gap-1.5 bg-slate-50 px-4 py-2 rounded-full border border-slate-200/60">
             <Layers className="w-3.5 h-3.5 text-slate-400" />
-            <span>You can hold any combination of student, parent, and educator profiles on a single account.</span>
+            <span>You can hold any combination of student, parent, educator, and institution profiles on a single account.</span>
           </p>
         </div>
       </main>
+
+      {/* Institution Onboarding Wizard Modal */}
+      {showInstModal && (
+        <InstitutionOnboardingModal
+          initialStep={modalInitialStep}
+          institutionId={modalInstId}
+          onClose={() => setShowInstModal(false)}
+          onSuccess={() => {
+            setShowInstModal(false);
+            window.location.href = "/dashboard/institution";
+          }}
+        />
+      )}
 
       {/* Bottom Footer */}
       <footer className="w-full max-w-md mx-auto px-6 py-6 text-center text-[11px] text-slate-400 leading-relaxed z-10">

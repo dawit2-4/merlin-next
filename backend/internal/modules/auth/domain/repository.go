@@ -40,6 +40,10 @@ type ProfileRepository interface {
 	GetParentProfileByUserID(ctx context.Context, userID uuid.UUID) (*ParentProfile, error)
 	GetParentProfileByID(ctx context.Context, id uuid.UUID) (*ParentProfile, error)
 
+	// Institution Representative Profile
+	CreateInstitutionRepresentativeProfile(ctx context.Context, profile *InstitutionRepresentativeProfile) error
+	GetInstitutionRepresentativeProfileByUserID(ctx context.Context, userID uuid.UUID) (*InstitutionRepresentativeProfile, error)
+
 	// 2-to-Many Learner & Parent associations
 	CountParentsByLearnerID(ctx context.Context, learnerProfileID uuid.UUID) (int64, error)
 	IsParentLinkedToLearner(ctx context.Context, learnerProfileID, parentProfileID uuid.UUID) (bool, error)
