@@ -1,0 +1,15 @@
+# Compiled binaries
+/bin/
+/bin/**
+
+# Uploaded documents
+/uploads/documents/
+/uploads/documents/**
+
+# Environment files
+.env
+.env.*
+
+# Go build artifacts
+*.exe
+*.out
