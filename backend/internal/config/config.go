@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -11,10 +12,11 @@ import (
 )
 
 type Config struct {
-	App  AppConfig
-	DB   DBConfig
-	JWT  JWTConfig
-	SMTP SMTPConfig
+	App   AppConfig
+	DB    DBConfig
+	JWT   JWTConfig
+	SMTP  SMTPConfig
+	Admin AdminConfig
 }
 
 type AppConfig struct {
@@ -48,6 +50,12 @@ type SMTPConfig struct {
 	Password string
 	From     string
 	AppURL   string
+}
+
+type AdminConfig struct {
+	InitialEmail    string
+	InitialPassword string
+	MigrationsDir   string
 }
 
 // DSN returns the PostgreSQL connection string.
@@ -96,7 +104,30 @@ func Load() *Config {
 			From:     getEnv("SMTP_FROM", "AdadiNEXT Platform <noreply@adadinext.org>"),
 			AppURL:   appURL,
 		},
+		Admin: AdminConfig{
+			InitialEmail:    getEnv("INITIAL_ADMIN_EMAIL", "admin@adadiko.com"),
+			InitialPassword: getEnv("INITIAL_ADMIN_PASSWORD", "Admin@2026!"),
+			MigrationsDir:   getEnv("MIGRATIONS_DIR", ""),
+		},
 	}
+}
+
+// Validate checks for required configuration values, especially enforcing production security constraints.
+func (c *Config) Validate() error {
+	if c.App.Env == "production" {
+		if c.Admin.InitialPassword == "" || c.Admin.InitialPassword == "Admin@2026!" {
+			return errors.New("INITIAL_ADMIN_PASSWORD must be explicitly configured and cannot use default development credentials in production")
+		}
+		if c.JWT.Secret == "" || c.JWT.Secret == "adadiko-secret-key-change-in-production-min-32-chars" {
+			return errors.New("JWT_SECRET must be explicitly set to a secure secret in production")
+		}
+	}
+
+	if c.DB.Host == "" || c.DB.Name == "" || c.DB.User == "" {
+		return errors.New("database host, user, and name are required")
+	}
+
+	return nil
 }
 
 func getEnv(key, defaultVal string) string {

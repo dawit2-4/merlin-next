@@ -119,30 +119,6 @@ func (m *mockAdminReviewService) GetAdminInstitutionDetail(ctx context.Context, 
 	}, nil
 }
 
-func (m *mockAdminReviewService) HasInstitutionPermission(ctx context.Context, institutionID uuid.UUID, userID uuid.UUID, permissionCode string) (bool, error) {
-	return true, nil
-}
-
-func (m *mockAdminReviewService) HasInstitutionRole(ctx context.Context, institutionID uuid.UUID, userID uuid.UUID, roleSlug string) (bool, error) {
-	return true, nil
-}
-
-func (m *mockAdminReviewService) AssignInstitutionRole(ctx context.Context, institutionID uuid.UUID, targetUserID uuid.UUID, roleSlug string, assignedBy *uuid.UUID) error {
-	return nil
-}
-
-func (m *mockAdminReviewService) RevokeInstitutionRole(ctx context.Context, institutionID uuid.UUID, targetUserID uuid.UUID, roleSlug string) error {
-	return nil
-}
-
-func (m *mockAdminReviewService) GetMemberRoles(ctx context.Context, institutionID uuid.UUID, userID uuid.UUID) ([]string, error) {
-	return []string{domain.InstitutionRoleRepresentativeSlug}, nil
-}
-
-func (m *mockAdminReviewService) GetMemberPermissions(ctx context.Context, institutionID uuid.UUID, userID uuid.UUID) ([]string, error) {
-	return []string{domain.PermissionInstitutionProfileRead, domain.PermissionInstitutionProfileWrite}, nil
-}
-
 func setupAdminReviewRouter(svc *mockAdminReviewService, jwtManager *security.JWTManager) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()

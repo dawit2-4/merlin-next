@@ -110,8 +110,16 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
       if (onSuccess) {
         onSuccess({ ...payload, userId: registeredUser?.id });
       } else {
+        const searchParams =
+          typeof window !== "undefined"
+            ? new URLSearchParams(window.location.search)
+            : null;
+        const redirectParam = searchParams?.get("redirect");
+        const redirectSuffix = redirectParam
+          ? `&redirect=${encodeURIComponent(redirectParam)}`
+          : "";
         // Direct navigation to email verification step (Account -> Verify -> Profile -> Dashboard)
-        window.location.href = `/verify-email?email=${encodeURIComponent(payload.email)}`;
+        window.location.href = `/verify-email?email=${encodeURIComponent(payload.email)}${redirectSuffix}`;
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Unable to create account. Please try again.";

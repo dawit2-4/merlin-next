@@ -7,6 +7,8 @@ import {
   Trash2,
   Edit2,
   UserPlus,
+  GraduationCap,
+  Loader2,
 } from "lucide-react";
 import { LearnerItem } from "./types";
 
@@ -16,6 +18,7 @@ interface InstitutionRecentlyAddedLearnersProps {
   onEditLearner: (learner: LearnerItem) => void;
   onDeleteLearner: (id: string) => void;
   searchFilter?: string;
+  isLoading?: boolean;
 }
 
 export const InstitutionRecentlyAddedLearners: React.FC<
@@ -26,6 +29,7 @@ export const InstitutionRecentlyAddedLearners: React.FC<
   onEditLearner,
   onDeleteLearner,
   searchFilter = "",
+  isLoading = false,
 }) => {
   const [selectedPeriod, setSelectedPeriod] = useState("Last 7 Months");
   const [isPeriodDropdownOpen, setIsPeriodDropdownOpen] = useState(false);
@@ -199,10 +203,43 @@ export const InstitutionRecentlyAddedLearners: React.FC<
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-sm">
-            {filteredLearners.length === 0 ? (
+            {isLoading ? (
               <tr>
-                <td colSpan={6} className="py-8 text-center text-slate-400 text-xs">
-                  No learners found matching your criteria.
+                <td colSpan={6} className="py-12 text-center text-slate-500">
+                  <div className="flex flex-col items-center justify-center gap-2">
+                    <Loader2 className="w-6 h-6 animate-spin text-brand-orange" />
+                    <span className="text-xs font-medium text-slate-500">
+                      Loading institution learners...
+                    </span>
+                  </div>
+                </td>
+              </tr>
+            ) : filteredLearners.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="py-12 text-center">
+                  <div className="flex flex-col items-center justify-center max-w-sm mx-auto text-center px-4">
+                    <div className="w-12 h-12 rounded-2xl bg-orange-50 border border-orange-100 flex items-center justify-center text-brand-orange mb-3">
+                      <GraduationCap className="w-6 h-6" />
+                    </div>
+                    <h4 className="font-heading font-bold text-sm text-slate-900 mb-1">
+                      {searchFilter ? "No matching learners" : "No learners enrolled yet"}
+                    </h4>
+                    <p className="text-xs text-slate-500 leading-relaxed mb-4">
+                      {searchFilter
+                        ? `No learners found matching "${searchFilter}". Try adjusting your keywords.`
+                        : "There are currently no learners enrolled in this institution. When learners join or are admitted, their profiles will appear here."}
+                    </p>
+                    {!searchFilter && (
+                      <button
+                        type="button"
+                        onClick={onAddLearnerClick}
+                        className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-brand-orange hover:bg-brand-orange-hover text-white text-xs font-semibold shadow-xs transition-all"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>Enroll First Learner</span>
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ) : (

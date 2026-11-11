@@ -40,5 +40,19 @@ var (
 	// Role and RBAC errors
 	ErrInstitutionRoleNotFound       = errors.New("institution role not found")
 	ErrInstitutionMembershipNotFound = errors.New("institution membership not found")
+	ErrInvalidMemberStatus           = errors.New("invalid member status, must be 'active', 'suspended', or 'revoked'")
 	ErrUnauthorizedInstitutionAccess = errors.New("user does not have required permissions within this institution")
+
+	// Invitation errors
+	ErrInvitationNotFound          = errors.New("invitation not found")
+	ErrInvitationExpired           = errors.New("invitation has expired")
+	ErrInvitationAlreadyAccepted   = errors.New("invitation has already been accepted")
+	ErrInvitationRevoked           = errors.New("invitation has been revoked")
+	ErrInvitationEmailMismatch     = errors.New("authenticated user email does not match the invitation email")
+	ErrDuplicateActiveInvitation   = errors.New("an active invitation already exists for this email address in this institution")
+	ErrMemberAlreadyExists         = errors.New("a user with this email is already an active member of this institution")
+	ErrInvalidInvitationEmail      = errors.New("valid educator email address is required")
+	ErrInvalidMembershipType       = errors.New("membership type must be employee, contractor, or guest")
+	ErrCannotInviteAsRepresentative = errors.New("educator cannot be assigned the institution representative role")
+	ErrUnauthorizedToInvite        = errors.New("user does not have permission to invite educators to this institution")
 )

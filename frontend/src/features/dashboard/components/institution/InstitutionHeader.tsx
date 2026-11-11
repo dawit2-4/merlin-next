@@ -132,8 +132,8 @@ export const InstitutionHeader: React.FC<InstitutionHeaderProps> = ({
     switch (nav) {
       case "dashboard":
         return "Dashboard";
-      case "employee":
-        return "Employees & Faculty";
+      case "educator":
+        return "Educators Directory";
       case "learners":
         return "Learners Management";
       case "parent":

@@ -13,13 +13,16 @@ import { InstitutionRecentActivity } from "./InstitutionRecentActivity";
 import { InstitutionApplicationBreakdown } from "./InstitutionApplicationBreakdown";
 import {
   AddLearnerModal,
-  AddEmployeeModal,
   SendInviteModal,
   WhatsNewModal,
   EventDetailModal,
 } from "./InstitutionModals";
+import { InviteEducatorModal } from "./InviteEducatorModal";
+import { InstitutionInvitationsSection } from "./InstitutionInvitationsSection";
+import { InstitutionEmployeesSection } from "./InstitutionEmployeesSection";
 import {
   InstitutionNavKey,
+
   LearnerItem,
   CalendarEvent,
   ActivityItem,
@@ -57,8 +60,8 @@ export const InstitutionDashboardScreen: React.FC<
 
   // Modals state
   const [isAddLearnerOpen, setIsAddLearnerOpen] = useState(false);
-  const [isAddEmployeeOpen, setIsAddEmployeeOpen] = useState(false);
   const [isSendInviteOpen, setIsSendInviteOpen] = useState(false);
+  const [isInviteEducatorOpen, setIsInviteEducatorOpen] = useState(false);
   const [isWhatsNewOpen, setIsWhatsNewOpen] = useState(false);
   const [selectedCalendarEvent, setSelectedCalendarEvent] =
     useState<CalendarEvent | null>(null);
@@ -90,64 +93,61 @@ export const InstitutionDashboardScreen: React.FC<
     verificationStatus !== "verified" && instData?.status !== "active";
   const activeVerificationRequest = instData?.verification_requests?.[0];
 
-  // Initial Learners data (matching reference table, strictly using "Learners")
-  const [learners, setLearners] = useState<LearnerItem[]>([
-    {
-      id: "lr-1",
-      name: "Olivia Rhye",
-      handle: "@olivia",
-      email: "olivia@untitledui.com",
-      status: "active",
-      department: "Marketing",
-      avatarUrl:
-        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=64&h=64&fit=crop&crop=faces",
-      joinedDate: "Jan 14, 2026",
-    },
-    {
-      id: "lr-2",
-      name: "Phoenix Baker",
-      handle: "@phoenix",
-      email: "phoenix@untitledui.com",
-      status: "active",
-      department: "Marketing",
-      avatarUrl:
-        "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=64&h=64&fit=crop&crop=faces",
-      joinedDate: "Jan 12, 2026",
-    },
-    {
-      id: "lr-3",
-      name: "Lana Steiner",
-      handle: "@lana",
-      email: "lana@untitledui.com",
-      status: "active",
-      department: "Marketing",
-      avatarUrl:
-        "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=64&h=64&fit=crop&crop=faces",
-      joinedDate: "Jan 10, 2026",
-    },
-    {
-      id: "lr-4",
-      name: "Demi Wilkinson",
-      handle: "@demi",
-      email: "demi@untitledui.com",
-      status: "active",
-      department: "Marketing",
-      avatarUrl:
-        "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=64&h=64&fit=crop&crop=faces",
-      joinedDate: "Jan 08, 2026",
-    },
-    {
-      id: "lr-5",
-      name: "Candice Wu",
-      handle: "@candice",
-      email: "candice@untitledui.com",
-      status: "active",
-      department: "Science & Tech",
-      avatarUrl:
-        "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=64&h=64&fit=crop&crop=faces",
-      joinedDate: "Jan 05, 2026",
-    },
-  ]);
+  // Institution-scoped Learners data
+  const [learners, setLearners] = useState<LearnerItem[]>([]);
+  const [isLearnersLoading, setIsLearnersLoading] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!instData?.id) return;
+    let isSubscribed = true;
+    setIsLearnersLoading(true);
+
+    institutionService
+      .listMembers(instData.id, {
+        type: "learner",
+        status: "all",
+        limit: 50,
+      })
+      .then((res) => {
+        if (!isSubscribed) return;
+        const mapped: LearnerItem[] = (res.items || []).map((m) => ({
+          id: m.id,
+          name: m.name || m.email,
+          handle: `@${(m.email || "").split("@")[0]}`,
+          email: m.email,
+          status:
+            m.status === "suspended"
+              ? "suspended"
+              : m.status === "pending"
+              ? "pending"
+              : "active",
+          department: m.department || "General Cohort",
+          avatarUrl:
+            m.avatar_url ||
+            `https://ui-avatars.com/api/?name=${encodeURIComponent(
+              m.name || m.email
+            )}&background=ffeedb&color=ff7700`,
+          joinedDate: m.joined_at
+            ? new Date(m.joined_at).toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })
+            : "Recently",
+        }));
+        setLearners(mapped);
+      })
+      .catch((err) => {
+        console.warn("Could not fetch institution learners:", err);
+      })
+      .finally(() => {
+        if (isSubscribed) setIsLearnersLoading(false);
+      });
+
+    return () => {
+      isSubscribed = false;
+    };
+  }, [instData?.id]);
 
   // Initial recent activities
   const [activities, setActivities] = useState<ActivityItem[]>([
@@ -241,17 +241,6 @@ export const InstitutionDashboardScreen: React.FC<
     setIsAddLearnerOpen(true);
   };
 
-  const handleOpenAddEmployee = () => {
-    if (isRestricted) {
-      showToast(
-        "Staff management is locked while your institution verification is under review.",
-        "info"
-      );
-      return;
-    }
-    setIsAddEmployeeOpen(true);
-  };
-
   const handleOpenSendInvite = () => {
     if (isRestricted) {
       showToast(
@@ -260,7 +249,7 @@ export const InstitutionDashboardScreen: React.FC<
       );
       return;
     }
-    setIsSendInviteOpen(true);
+    setIsInviteEducatorOpen(true);
   };
 
   const handleLogout = () => {
@@ -308,27 +297,6 @@ export const InstitutionDashboardScreen: React.FC<
       prev.map((l) => (l.id === updatedLearner.id ? updatedLearner : l))
     );
     showToast(`Updated details for ${updatedLearner.name}`);
-  };
-
-  const handleAddEmployee = (data: {
-    name: string;
-    email: string;
-    department: string;
-    role: string;
-  }) => {
-    setActivities((prev) => [
-      {
-        id: `act-${Date.now()}`,
-        targetName: data.name,
-        text: `Faculty registered: ${data.name} (${data.role})`,
-        timeAgo: "Just now",
-        avatar:
-          "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=64&h=64&fit=crop&crop=faces",
-        role: data.department,
-      },
-      ...prev,
-    ]);
-    showToast(`Employee ${data.name} registered successfully!`);
   };
 
   const handleSendInvite = (emails: string[], role: string) => {
@@ -511,6 +479,7 @@ export const InstitutionDashboardScreen: React.FC<
                   {/* Recently Added Learners Table */}
                   <InstitutionRecentlyAddedLearners
                     learners={learners}
+                    isLoading={isLearnersLoading}
                     onAddLearnerClick={handleOpenAddLearner}
                     onEditLearner={(l) => {
                       const newDept = prompt("Enter new department/program:", l.department);
@@ -528,7 +497,6 @@ export const InstitutionDashboardScreen: React.FC<
                   {/* Quick Action Buttons */}
                   <InstitutionActionButtons
                     onAddLearnerClick={handleOpenAddLearner}
-                    onAddEmployeeClick={handleOpenAddEmployee}
                     onSendInviteClick={handleOpenSendInvite}
                     isRestricted={isRestricted}
                   />
@@ -570,6 +538,7 @@ export const InstitutionDashboardScreen: React.FC<
 
               <InstitutionRecentlyAddedLearners
                 learners={learners}
+                isLoading={isLearnersLoading}
                 onAddLearnerClick={() => setIsAddLearnerOpen(true)}
                 onEditLearner={(l) => {
                   const newDept = prompt("Enter new department/program:", l.department);
@@ -583,79 +552,16 @@ export const InstitutionDashboardScreen: React.FC<
             </div>
           )}
 
-          {/* Dedicated Tab View: Employee / Faculty */}
-          {activeNav === "employee" && (
-            <div className="w-full space-y-6">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-6 rounded-3xl bg-white border border-slate-200/80 shadow-xs">
-                <div>
-                  <h2 className="font-heading font-extrabold text-2xl text-slate-900 tracking-tight">
-                    Faculty &amp; Employee Directory
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-1">
-                    Manage educators, instructors, and departmental administrative staff.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsAddEmployeeOpen(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-all"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Add Faculty Member</span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {[
-                  {
-                    name: "Dr. Sarah Khan",
-                    role: "Dean of Academic Affairs",
-                    dept: "Mathematics Department",
-                    email: "skhan@adadiacademy.edu",
-                    avatar:
-                      "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=64&h=64&fit=crop&crop=faces",
-                  },
-                  {
-                    name: "Mr. James O'Connor",
-                    role: "Senior STEM Instructor",
-                    dept: "Physics & Engineering",
-                    email: "joconnor@adadiacademy.edu",
-                    avatar:
-                      "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=64&h=64&fit=crop&crop=faces",
-                  },
-                  {
-                    name: "Mrs. Anita Gupta",
-                    role: "Head of Languages",
-                    dept: "Literature & Languages",
-                    email: "agupta@adadiacademy.edu",
-                    avatar:
-                      "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=64&h=64&fit=crop&crop=faces",
-                  },
-                ].map((emp) => (
-                  <div
-                    key={emp.email}
-                    className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs flex items-center gap-4"
-                  >
-                    <img
-                      src={emp.avatar}
-                      alt={emp.name}
-                      className="w-12 h-12 rounded-2xl object-cover border border-slate-100 flex-shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <h4 className="font-heading font-bold text-sm text-slate-900 truncate">
-                        {emp.name}
-                      </h4>
-                      <p className="text-xs text-brand-orange font-semibold truncate">
-                        {emp.role}
-                      </p>
-                      <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                        {emp.dept}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+          {/* Dedicated Tab View: Educators */}
+          {activeNav === "educator" && (
+            <InstitutionEmployeesSection
+              institutionId={instData?.id}
+              initialType="educator"
+              onInviteClick={handleOpenSendInvite}
+              onViewInvitations={() => setActiveNav("invitations")}
+              isRestricted={isRestricted}
+              showToast={showToast}
+            />
           )}
 
           {/* Dedicated Tab View: Calendar Full Schedule */}
@@ -678,6 +584,7 @@ export const InstitutionDashboardScreen: React.FC<
                   <InstitutionStatsRow />
                   <InstitutionRecentlyAddedLearners
                     learners={learners}
+                    isLoading={isLearnersLoading}
                     onAddLearnerClick={() => setIsAddLearnerOpen(true)}
                     onEditLearner={() => {}}
                     onDeleteLearner={handleDeleteLearner}
@@ -758,6 +665,15 @@ export const InstitutionDashboardScreen: React.FC<
             </div>
           )}
 
+          {/* Dedicated Tab View: Invitations Management */}
+          {activeNav === "invitations" && (
+            <InstitutionInvitationsSection
+              institutionId={instData?.id}
+              onOpenInviteModal={handleOpenSendInvite}
+              showToast={(msg) => showToast(msg, "info")}
+            />
+          )}
+
           {/* Other Tabs: Reports, Settings, Parent Directory */}
           {["parent", "reports", "settings"].includes(activeNav) && (
             <div className="p-8 rounded-3xl bg-white border border-slate-200/80 shadow-xs text-center space-y-3">
@@ -786,16 +702,31 @@ export const InstitutionDashboardScreen: React.FC<
         onAdd={handleAddLearner}
       />
 
-      <AddEmployeeModal
-        isOpen={isAddEmployeeOpen}
-        onClose={() => setIsAddEmployeeOpen(false)}
-        onAdd={handleAddEmployee}
-      />
-
       <SendInviteModal
         isOpen={isSendInviteOpen}
         onClose={() => setIsSendInviteOpen(false)}
         onSend={handleSendInvite}
+      />
+
+      <InviteEducatorModal
+        isOpen={isInviteEducatorOpen}
+        onClose={() => setIsInviteEducatorOpen(false)}
+        institutionId={instData?.id}
+        onSuccess={(inv) => {
+          showToast(`Invitation sent to ${inv.email}!`);
+          setActivities((prev) => [
+            {
+              id: `act-${Date.now()}`,
+              targetName: inv.email,
+              text: `Educator invitation sent to ${inv.email}`,
+              timeAgo: "Just now",
+              avatar:
+                "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=64&h=64&fit=crop&crop=faces",
+              role: inv.role_name || "Educator",
+            },
+            ...prev,
+          ]);
+        }}
       />
 
       <WhatsNewModal

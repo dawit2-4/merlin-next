@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log"
 	"net/http"
@@ -26,25 +27,52 @@ import (
 // @name            Authorization
 // @description     Type "Bearer" followed by a space and JWT token.
 func main() {
+	migrateOnly := flag.Bool("migrate-only", false, "Run pending database migrations and exit")
+	seedOnly := flag.Bool("seed-only", false, "Run database seeder and exit")
+	flag.Parse()
 
+	// 1. Load and validate configuration
 	cfg := config.Load()
-
-	// Initialize Database
-	db, err := database.Connect(cfg)
-	if err != nil {
-		log.Printf("Database initialization note: %v", err)
-	} else {
-		defer func() {
-			if err := db.Close(); err != nil {
-				log.Printf("Error closing database connection: %v", err)
-			}
-		}()
+	if err := cfg.Validate(); err != nil {
+		log.Fatalf("Configuration validation failed: %v", err)
 	}
 
-	// Initialize HTTP delivery layer (router, middlewares, module handlers)
+	// 2. Connect to database
+	db, err := database.Connect(cfg)
+	if err != nil {
+		log.Fatalf("Database connection failed: %v", err)
+	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			log.Printf("Error closing database connection: %v", err)
+		}
+	}()
+
+	// 3. Execute pending migrations
+	log.Println("Checking and executing pending database migrations...")
+	if err := database.Migrate(db, cfg); err != nil {
+		log.Fatalf("Database migration failed: %v", err)
+	}
+
+	if *migrateOnly {
+		log.Println("Migration completed successfully (-migrate-only flag specified). Exiting.")
+		return
+	}
+
+	// 4 & 5. Seed system data (platform roles, permissions) and initial administrator
+	log.Println("Seeding system data and verifying initial administrator...")
+	if err := database.SeedSystemDataAndAdmin(db, cfg); err != nil {
+		log.Fatalf("Database seeding failed: %v", err)
+	}
+
+	if *seedOnly {
+		log.Println("Seeding completed successfully (-seed-only flag specified). Exiting.")
+		return
+	}
+
+	// 6. Initialize HTTP delivery layer and start HTTP server
 	router := apiHttp.NewRouter(cfg, db)
 
-	// Configure HTTP server with timeouts
 	serverAddr := fmt.Sprintf("%s:%s", cfg.App.Host, cfg.App.Port)
 	srv := &http.Server{
 		Addr:         serverAddr,

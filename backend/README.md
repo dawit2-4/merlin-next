@@ -83,7 +83,28 @@ backend/
 
 ## Running the Server & Tests
 
-Run all unit tests:
+### Database Setup & Migrations
+On startup, the application connects to PostgreSQL, automatically executes all pending migrations from `db/migrations/`, and seeds foundational platform roles, permissions, and the initial administrator account.
+
+To initialize or migrate the database without starting the HTTP server:
+```bash
+go run cmd/server/main.go -migrate-only
+```
+
+To run only the database seeder:
+```bash
+go run cmd/server/main.go -seed-only
+```
+
+### Initial Administrator Credentials
+In development mode (`APP_ENV=development`), the application seeds an administrator account if not present:
+- **Email**: `admin@adadiko.com` (configurable via `INITIAL_ADMIN_EMAIL`)
+- **Password**: `Admin@2026!` (configurable via `INITIAL_ADMIN_PASSWORD`)
+
+> [!IMPORTANT]
+> In production (`APP_ENV=production`), `INITIAL_ADMIN_PASSWORD` must be explicitly configured to a secure password. The server will refuse to start if left blank or set to the development default.
+
+Run all unit & integration tests:
 ```bash
 go test -v ./...
 ```

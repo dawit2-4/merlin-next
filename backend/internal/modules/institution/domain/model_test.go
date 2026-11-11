@@ -25,6 +25,7 @@ func TestTableNames(t *testing.T) {
 		{"InstitutionRolePermission", domain.InstitutionRolePermission{}, "institution_role_permissions"},
 		{"InstitutionVerificationRequest", domain.InstitutionVerificationRequest{}, "institution_verification_requests"},
 		{"InstitutionVerificationDocument", domain.InstitutionVerificationDocument{}, "institution_verification_documents"},
+		{"InstitutionEducatorInvitation", domain.InstitutionEducatorInvitation{}, "institution_educator_invitations"},
 	}
 
 	for _, tc := range tests {
@@ -47,6 +48,7 @@ func TestGormSchemaParsing(t *testing.T) {
 		&domain.InstitutionRolePermission{},
 		&domain.InstitutionVerificationRequest{},
 		&domain.InstitutionVerificationDocument{},
+		&domain.InstitutionEducatorInvitation{},
 	}
 
 	cache := &sync.Map{}

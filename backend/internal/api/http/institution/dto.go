@@ -50,3 +50,85 @@ type VerificationSubmissionResponseData struct {
 	SubmittedAt   string                             `json:"submitted_at"`
 	Documents     []VerificationDocumentResponseItem `json:"documents"`
 }
+
+// CreateInvitationRequest represents the payload to invite an educator.
+type CreateInvitationRequest struct {
+	Email          string     `json:"email" binding:"required,email"`
+	MembershipType string     `json:"membership_type"`
+	RoleID         *uuid.UUID `json:"role_id"`
+}
+
+// AcceptInvitationRequest represents payload to accept an invitation.
+type AcceptInvitationRequest struct {
+	Token string `json:"token" binding:"required"`
+}
+
+// DeclineInvitationRequest represents payload to decline an invitation.
+type DeclineInvitationRequest struct {
+	Token string `json:"token" binding:"required"`
+}
+
+// InvitationResponseData represents safe invitation data in API responses without token hash.
+type InvitationResponseData struct {
+	ID             uuid.UUID `json:"id"`
+	InstitutionID  uuid.UUID `json:"institution_id"`
+	Email          string    `json:"email"`
+	MembershipType string    `json:"membership_type"`
+	RoleID         uuid.UUID `json:"role_id"`
+	RoleName       string    `json:"role_name"`
+	Status         string    `json:"status"`
+	ExpiresAt      string    `json:"expires_at"`
+	AcceptedAt     *string   `json:"accepted_at,omitempty"`
+	RevokedAt      *string   `json:"revoked_at,omitempty"`
+	CreatedAt      string    `json:"created_at"`
+	InvitedByEmail string    `json:"invited_by_email,omitempty"`
+}
+
+// InstitutionRoleItem represents role details in role listing responses.
+type InstitutionRoleItem struct {
+	ID          uuid.UUID `json:"id"`
+	Name        string    `json:"name"`
+	Slug        string    `json:"slug"`
+	Description string    `json:"description,omitempty"`
+}
+
+// InstitutionMemberResponse represents a single institution member in API responses.
+type InstitutionMemberResponse struct {
+	ID                   uuid.UUID             `json:"id"`
+	InstitutionID        uuid.UUID             `json:"institution_id"`
+	UserID               *uuid.UUID            `json:"user_id,omitempty"`
+	Email                string                `json:"email"`
+	Name                 string                `json:"name"`
+	AvatarURL            string                `json:"avatar_url,omitempty"`
+	Status               string                `json:"status"`
+	MembershipType       string                `json:"membership_type"`
+	Roles                []InstitutionRoleItem `json:"roles"`
+	PrimaryRole          string                `json:"primary_role"`
+	Department           string                `json:"department,omitempty"`
+	Phone                string                `json:"phone,omitempty"`
+	Bio                  string                `json:"bio,omitempty"`
+	Headline             string                `json:"headline,omitempty"`
+	YearsOfExperience    int                   `json:"years_of_experience,omitempty"`
+	QualificationSummary string                `json:"qualification_summary,omitempty"`
+	Reason               *string               `json:"reason,omitempty"`
+	JoinedAt             *string               `json:"joined_at,omitempty"`
+	EndedAt              *string               `json:"ended_at,omitempty"`
+	CreatedAt            string                `json:"created_at"`
+	UpdatedAt            string                `json:"updated_at"`
+}
+
+// ListMembersResponseData represents paginated institution members.
+type ListMembersResponseData struct {
+	Items      []InstitutionMemberResponse `json:"items"`
+	Total      int64                       `json:"total"`
+	Page       int                         `json:"page"`
+	Limit      int                         `json:"limit"`
+	TotalPages int                         `json:"total_pages"`
+}
+
+// UpdateMemberStatusRequest represents the payload to update a member's status.
+type UpdateMemberStatusRequest struct {
+	Status string  `json:"status" binding:"required"`
+	Reason *string `json:"reason,omitempty"`
+}
+

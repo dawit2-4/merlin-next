@@ -71,6 +71,14 @@ func (d *Database) Ping(ctx context.Context) error {
 	return d.sqlDB.PingContext(ctx)
 }
 
+// SQLDB returns the underlying *sql.DB instance.
+func (d *Database) SQLDB() *sql.DB {
+	if d != nil {
+		return d.sqlDB
+	}
+	return nil
+}
+
 // Close gracefully closes the underlying SQL database connection.
 func (d *Database) Close() error {
 	if d != nil && d.sqlDB != nil {

@@ -88,6 +88,107 @@ export interface RegisterInstitutionPayload {
   address: string;
 }
 
+export interface InstitutionRole {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string;
+}
+
+export interface InstitutionMember {
+  id: string;
+  institution_id: string;
+  user_id?: string;
+  email: string;
+  name: string;
+  avatar_url?: string;
+  phone?: string;
+  bio?: string;
+  headline?: string;
+  years_of_experience?: number;
+  qualification_summary?: string;
+  reason?: string | null;
+  status: "active" | "pending" | "suspended" | "revoked";
+  membership_type: "employee" | "contractor" | "guest";
+  roles: InstitutionRole[];
+  primary_role: string;
+  department?: string;
+  joined_at?: string | null;
+  ended_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ListMembersParams {
+  page?: number;
+  limit?: number;
+  status?: string;
+  membership_type?: string;
+  role?: string;
+  type?: "employee" | "educator" | "learner" | "all";
+  search?: string;
+}
+
+export interface ListMembersResponse {
+  items: InstitutionMember[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}
+
+
+export interface InstitutionEducatorInvitation {
+  id: string;
+  institution_id: string;
+  email: string;
+  membership_type: "employee" | "contractor" | "guest";
+  role_id: string;
+  role_name: string;
+  status: "pending" | "accepted" | "expired" | "revoked";
+  expires_at: string;
+  accepted_at?: string | null;
+  revoked_at?: string | null;
+  created_at: string;
+  invited_by_email?: string;
+}
+
+export interface CreateInvitationPayload {
+  email: string;
+  membership_type?: "employee" | "contractor" | "guest";
+  role_id?: string;
+}
+
+export interface InvitationValidationData {
+  id: string;
+  institution_id: string;
+  institution_name: string;
+  email: string;
+  membership_type: string;
+  role_id: string;
+  role_name: string;
+  status: string;
+  expires_at: string;
+  invited_by?: string;
+}
+
+export interface ListInvitationsParams {
+  page?: number;
+  limit?: number;
+  status?: string;
+  membership_type?: string;
+  role_id?: string;
+  search?: string;
+}
+
+export interface ListInvitationsResponse {
+  items: InstitutionEducatorInvitation[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}
+
 export const institutionService = {
   async getMyRepresentativeProfile(): Promise<InstitutionRepresentativeProfile | null> {
     try {
@@ -191,5 +292,140 @@ export const institutionService = {
       method: "GET",
     });
     return res.data!;
+  },
+
+  async inviteEducator(
+    institutionId: string,
+    payload: CreateInvitationPayload
+  ): Promise<InstitutionEducatorInvitation> {
+    const res = await apiRequest<InstitutionEducatorInvitation>(
+      `/institutions/${institutionId}/invitations`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.data!;
+  },
+
+  async listInvitations(
+    institutionId: string,
+    params?: ListInvitationsParams
+  ): Promise<ListInvitationsResponse> {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", params.page.toString());
+    if (params?.limit) query.set("limit", params.limit.toString());
+    if (params?.status && params.status !== "all") query.set("status", params.status);
+    if (params?.membership_type && params.membership_type !== "all") query.set("membership_type", params.membership_type);
+    if (params?.role_id && params.role_id !== "all") query.set("role_id", params.role_id);
+    if (params?.search) query.set("search", params.search);
+
+    const qs = query.toString();
+    const endpoint = `/institutions/${institutionId}/invitations${qs ? `?${qs}` : ""}`;
+    const res = await apiRequest<ListInvitationsResponse>(endpoint, {
+      method: "GET",
+    });
+    return res.data!;
+  },
+
+  async getInstitutionRoles(institutionId: string): Promise<InstitutionRole[]> {
+    const res = await apiRequest<InstitutionRole[]>(
+      `/institutions/${institutionId}/roles`,
+      {
+        method: "GET",
+      }
+    );
+    return res.data || [];
+  },
+
+  async resendInvitation(
+    institutionId: string,
+    invitationId: string
+  ): Promise<InstitutionEducatorInvitation> {
+    const res = await apiRequest<InstitutionEducatorInvitation>(
+      `/institutions/${institutionId}/invitations/${invitationId}/resend`,
+      {
+        method: "POST",
+      }
+    );
+    return res.data!;
+  },
+
+  async revokeInvitation(
+    institutionId: string,
+    invitationId: string
+  ): Promise<void> {
+    await apiRequest(`/institutions/${institutionId}/invitations/${invitationId}/revoke`, {
+      method: "POST",
+    });
+  },
+
+  async validateInvitation(token: string): Promise<InvitationValidationData> {
+    const res = await apiRequest<InvitationValidationData>(
+      `/invitations/validate?token=${encodeURIComponent(token)}`,
+      {
+        method: "GET",
+      }
+    );
+    return res.data!;
+  },
+
+  async acceptInvitation(token: string): Promise<unknown> {
+    const res = await apiRequest("/invitations/accept", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+    return res.data;
+  },
+
+  async declineInvitation(token: string): Promise<void> {
+    await apiRequest("/invitations/decline", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+  },
+
+  async listMembers(
+    institutionId: string,
+    params?: ListMembersParams
+  ): Promise<ListMembersResponse> {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.set("page", String(params.page));
+    if (params?.limit) searchParams.set("limit", String(params.limit));
+    if (params?.status) searchParams.set("status", params.status);
+    if (params?.membership_type) searchParams.set("membership_type", params.membership_type);
+    if (params?.role) searchParams.set("role", params.role);
+    if (params?.type) searchParams.set("type", params.type);
+    if (params?.search) searchParams.set("search", params.search);
+
+    const query = searchParams.toString();
+    const url = `/institutions/${encodeURIComponent(institutionId)}/members${query ? `?${query}` : ""}`;
+    const res = await apiRequest<ListMembersResponse>(url);
+    if (!res.data) throw new Error(res.error || "Failed to list members");
+    return res.data;
+  },
+
+  async updateMemberStatus(
+    institutionId: string,
+    memberId: string,
+    status: "active" | "suspended" | "revoked",
+    reason?: string
+  ): Promise<void> {
+    const url = `/institutions/${encodeURIComponent(institutionId)}/members/${encodeURIComponent(memberId)}/status`;
+    const res = await apiRequest(url, {
+      method: "PATCH",
+      body: JSON.stringify({ status, reason: reason?.trim() || undefined }),
+    });
+    if (res.error) throw new Error(res.error);
+  },
+
+  async getMember(
+    institutionId: string,
+    memberId: string
+  ): Promise<InstitutionMember> {
+    const url = `/institutions/${encodeURIComponent(institutionId)}/members/${encodeURIComponent(memberId)}`;
+    const res = await apiRequest<InstitutionMember>(url);
+    if (!res.data) throw new Error(res.error || "Failed to retrieve member details");
+    return res.data;
   },
 };

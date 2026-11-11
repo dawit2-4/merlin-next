@@ -275,13 +275,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           return;
         }
 
+        const redirectParam = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("redirect") : null;
+        const redirectSuffix = redirectParam ? `&redirect=${encodeURIComponent(redirectParam)}` : "";
         if (typeof window !== "undefined") {
           localStorage.setItem("adadinext_pending_email", cleanEmail);
         }
         if (onSuccess) {
           onSuccess();
         } else {
-          window.location.href = `/verify-email?email=${encodeURIComponent(cleanEmail)}`;
+          window.location.href = `/verify-email?email=${encodeURIComponent(cleanEmail)}${redirectSuffix}`;
         }
         return;
       }
@@ -337,13 +339,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
       // If user exists and password is correct, check if their email is verified
       if (!loginRes.user.email_verified) {
+        const redirectParam = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("redirect") : null;
+        const redirectSuffix = redirectParam ? `&redirect=${encodeURIComponent(redirectParam)}` : "";
         if (typeof window !== "undefined") {
           localStorage.setItem("adadinext_pending_email", cleanEmail);
         }
         if (onSuccess) {
           onSuccess();
         } else {
-          window.location.href = `/verify-email?email=${encodeURIComponent(cleanEmail)}`;
+          window.location.href = `/verify-email?email=${encodeURIComponent(cleanEmail)}${redirectSuffix}`;
         }
         return;
       }
@@ -431,6 +435,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           } catch {
             targetUrl = "/select-profile";
           }
+        }
+      }
+
+      if (typeof window !== "undefined") {
+        const searchParams = new URLSearchParams(window.location.search);
+        const redirectParam = searchParams.get("redirect");
+        if (redirectParam && redirectParam.startsWith("/")) {
+          targetUrl = redirectParam;
         }
       }
 

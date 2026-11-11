@@ -4,6 +4,7 @@
 import React from "react";
 import {
   LayoutDashboard,
+  Mail,
   Users,
   GraduationCap,
   UserCheck,
@@ -44,7 +45,8 @@ export const InstitutionSidebar: React.FC<InstitutionSidebarProps> = ({
 }) => {
   const navItems = [
     { key: "dashboard" as InstitutionNavKey, label: "Dashboard", icon: LayoutDashboard },
-    { key: "employee" as InstitutionNavKey, label: "Employee", icon: Users },
+    { key: "invitations" as InstitutionNavKey, label: "Invitations", icon: Mail },
+    { key: "educator" as InstitutionNavKey, label: "Educators", icon: Users },
     { key: "learners" as InstitutionNavKey, label: "Learners", icon: GraduationCap },
     { key: "parent" as InstitutionNavKey, label: "Parent", icon: UserCheck },
     { key: "applications" as InstitutionNavKey, label: "Applications", icon: FileText },

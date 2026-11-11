@@ -5,20 +5,19 @@ import { Plus, Lock } from "lucide-react";
 
 interface InstitutionActionButtonsProps {
   onAddLearnerClick: () => void;
-  onAddEmployeeClick: () => void;
   onSendInviteClick: () => void;
+  onAddEmployeeClick?: () => void;
   isRestricted?: boolean;
 }
 
 export const InstitutionActionButtons: React.FC<InstitutionActionButtonsProps> = ({
   onAddLearnerClick,
-  onAddEmployeeClick,
   onSendInviteClick,
   isRestricted = false,
 }) => {
   return (
     <div className="space-y-3">
-      {/* Top Row: Add Learner + Add Employee */}
+      {/* Top Row: Add Learner + Invite Educator */}
       <div className="grid grid-cols-2 gap-3">
         {/* Primary Accent: Add Learner (Reference pink / brand button) */}
         <button
@@ -39,10 +38,10 @@ export const InstitutionActionButtons: React.FC<InstitutionActionButtonsProps> =
           )}
         </button>
 
-        {/* Secondary: Add Employee */}
+        {/* Secondary: Invite Educator */}
         <button
           type="button"
-          onClick={onAddEmployeeClick}
+          onClick={onSendInviteClick}
           title={isRestricted ? "Locked: Verification under review" : undefined}
           className={`inline-flex items-center justify-center gap-1.5 py-3 px-3.5 rounded-2xl font-heading font-bold text-xs sm:text-sm border shadow-xs transition-all active:scale-[0.98] cursor-pointer ${
             isRestricted
@@ -50,7 +49,7 @@ export const InstitutionActionButtons: React.FC<InstitutionActionButtonsProps> =
               : "bg-white hover:bg-slate-50 text-slate-800 border-slate-200/90"
           }`}
         >
-          <span>Add Employee</span>
+          <span>Invite Educator</span>
           {isRestricted ? (
             <Lock className="w-3.5 h-3.5 text-slate-400" />
           ) : (
@@ -70,7 +69,7 @@ export const InstitutionActionButtons: React.FC<InstitutionActionButtonsProps> =
             : "bg-white hover:bg-slate-50 text-slate-800 border-slate-200/90"
         }`}
       >
-        <span>Send Invite</span>
+        <span>Send Educator Invite</span>
         {isRestricted ? (
           <Lock className="w-3.5 h-3.5 text-slate-400" />
         ) : (
