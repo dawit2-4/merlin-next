@@ -2,6 +2,9 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +17,8 @@ import (
 	"strings"
 	"time"
 
+	emailInfra "github.com/adadiko-org/NEXT/backend/internal/infrastructure/email"
+	authDomain "github.com/adadiko-org/NEXT/backend/internal/modules/auth/domain"
 	"github.com/adadiko-org/NEXT/backend/internal/modules/institution/domain"
 	notifDomain "github.com/adadiko-org/NEXT/backend/internal/modules/notification/domain"
 	"github.com/google/uuid"
@@ -52,6 +57,27 @@ type RegisterInstitutionInput struct {
 	Address         string `json:"address"`
 }
 
+// InviteEducatorInput contains payload fields for inviting an educator to an institution.
+type InviteEducatorInput struct {
+	Email          string     `json:"email"`
+	MembershipType string     `json:"membership_type"`
+	RoleID         *uuid.UUID `json:"role_id,omitempty"`
+}
+
+// InvitationValidationData holds safe invitation data returned during token validation.
+type InvitationValidationData struct {
+	ID              uuid.UUID `json:"id"`
+	InstitutionID   uuid.UUID `json:"institution_id"`
+	InstitutionName string    `json:"institution_name"`
+	Email           string    `json:"email"`
+	MembershipType  string    `json:"membership_type"`
+	RoleID          uuid.UUID `json:"role_id"`
+	RoleName        string    `json:"role_name"`
+	Status          string    `json:"status"`
+	ExpiresAt       time.Time `json:"expires_at"`
+	InvitedBy       string    `json:"invited_by,omitempty"`
+}
+
 // Service defines business operations for institution management.
 type Service interface {
 	RegisterInstitution(ctx context.Context, userID uuid.UUID, input RegisterInstitutionInput) (*domain.Institution, error)
@@ -73,20 +99,66 @@ type Service interface {
 	RevokeInstitutionRole(ctx context.Context, institutionID uuid.UUID, targetUserID uuid.UUID, roleSlug string) error
 	GetMemberRoles(ctx context.Context, institutionID uuid.UUID, userID uuid.UUID) ([]string, error)
 	GetMemberPermissions(ctx context.Context, institutionID uuid.UUID, userID uuid.UUID) ([]string, error)
+
+	// Institution Member Management
+	ListMembers(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, filter domain.InstitutionMemberFilter) ([]domain.InstitutionMember, int64, error)
+	GetMemberByID(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, memberID uuid.UUID) (*domain.InstitutionMember, error)
+	UpdateMemberStatus(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, memberID uuid.UUID, status string, reason ...string) error
+
+	// Educator Invitation Management
+	InviteEducator(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, input InviteEducatorInput) (*domain.InstitutionEducatorInvitation, string, error)
+	ListInvitations(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, filter domain.InvitationFilter) ([]domain.InstitutionEducatorInvitation, int64, error)
+	ValidateInvitation(ctx context.Context, rawToken string) (*InvitationValidationData, error)
+	AcceptInvitation(ctx context.Context, authUserID uuid.UUID, rawToken string) (*domain.EducatorInstitutionMembership, error)
+	DeclineInvitation(ctx context.Context, rawToken string) error
+	ResendInvitation(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, invitationID uuid.UUID) (*domain.InstitutionEducatorInvitation, string, error)
+	RevokeInvitation(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, invitationID uuid.UUID) error
+	GetInstitutionRoles(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID) ([]domain.InstitutionRole, error)
+
+	// Dependency configuration
+	SetMailer(m emailInfra.Mailer)
+	SetUserRepo(ur authDomain.UserRepository)
+	SetProfileRepo(pr authDomain.ProfileRepository)
+	SetAppURL(url string)
 }
 
 type institutionService struct {
-	repo      domain.InstitutionRepository
-	notifRepo notifDomain.NotificationRepository
+	repo        domain.InstitutionRepository
+	notifRepo   notifDomain.NotificationRepository
+	mailer      emailInfra.Mailer
+	userRepo    authDomain.UserRepository
+	profileRepo authDomain.ProfileRepository
+	appURL      string
 }
 
 // NewService creates a new institution Service with optional notification repository.
 func NewService(repo domain.InstitutionRepository, notifRepo ...notifDomain.NotificationRepository) Service {
-	s := &institutionService{repo: repo}
+	s := &institutionService{
+		repo:   repo,
+		appURL: "http://localhost:3000",
+	}
 	if len(notifRepo) > 0 {
 		s.notifRepo = notifRepo[0]
 	}
 	return s
+}
+
+func (s *institutionService) SetMailer(m emailInfra.Mailer) {
+	s.mailer = m
+}
+
+func (s *institutionService) SetUserRepo(ur authDomain.UserRepository) {
+	s.userRepo = ur
+}
+
+func (s *institutionService) SetProfileRepo(pr authDomain.ProfileRepository) {
+	s.profileRepo = pr
+}
+
+func (s *institutionService) SetAppURL(url string) {
+	if url != "" {
+		s.appURL = url
+	}
 }
 
 // RegisterInstitution validates input, verifies representative eligibility, generates a unique slug,
@@ -637,3 +709,572 @@ func (s *institutionService) GetMemberRoles(ctx context.Context, institutionID u
 func (s *institutionService) GetMemberPermissions(ctx context.Context, institutionID uuid.UUID, userID uuid.UUID) ([]string, error) {
 	return s.repo.GetMemberPermissions(ctx, institutionID, userID)
 }
+
+func (s *institutionService) checkCanInvite(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID) error {
+	inst, err := s.repo.GetByID(ctx, institutionID)
+	if err != nil {
+		return err
+	}
+	if inst == nil {
+		return domain.ErrInstitutionNotFound
+	}
+
+	// 1. Direct representative check
+	repProfile, err := s.repo.GetRepresentativeProfileByUserID(ctx, authUserID)
+	if err == nil && repProfile != nil && inst.RepresentativeID != nil && *inst.RepresentativeID == repProfile.ID {
+		return nil
+	}
+
+	// 2. Institution representative role check
+	hasRepRole, _ := s.repo.HasInstitutionRole(ctx, institutionID, authUserID, domain.InstitutionRoleRepresentativeSlug)
+	if hasRepRole {
+		return nil
+	}
+
+	// 3. Institution members invite permission check
+	hasPerm, _ := s.repo.HasInstitutionPermission(ctx, institutionID, authUserID, domain.PermissionInstitutionMembersInvite)
+	if hasPerm {
+		return nil
+	}
+
+	return domain.ErrUnauthorizedToInvite
+}
+
+func (s *institutionService) checkCanReadInstitution(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID) error {
+	inst, err := s.repo.GetByID(ctx, institutionID)
+	if err != nil {
+		return err
+	}
+	if inst == nil {
+		return domain.ErrInstitutionNotFound
+	}
+
+	// 1. Direct representative check
+	repProfile, err := s.repo.GetRepresentativeProfileByUserID(ctx, authUserID)
+	if err == nil && repProfile != nil && inst.RepresentativeID != nil && *inst.RepresentativeID == repProfile.ID {
+		return nil
+	}
+
+	// 2. Institution representative role check
+	hasRepRole, _ := s.repo.HasInstitutionRole(ctx, institutionID, authUserID, domain.InstitutionRoleRepresentativeSlug)
+	if hasRepRole {
+		return nil
+	}
+
+	// 3. Institution members read / invite permission check
+	hasReadPerm, _ := s.repo.HasInstitutionPermission(ctx, institutionID, authUserID, domain.PermissionInstitutionMembersRead)
+	if hasReadPerm {
+		return nil
+	}
+
+	hasInvitePerm, _ := s.repo.HasInstitutionPermission(ctx, institutionID, authUserID, domain.PermissionInstitutionMembersInvite)
+	if hasInvitePerm {
+		return nil
+	}
+
+	return domain.ErrUnauthorizedInstitutionAccess
+}
+
+func (s *institutionService) checkCanManageMembers(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID) error {
+	inst, err := s.repo.GetByID(ctx, institutionID)
+	if err != nil {
+		return err
+	}
+	if inst == nil {
+		return domain.ErrInstitutionNotFound
+	}
+
+	// 1. Direct representative check
+	repProfile, err := s.repo.GetRepresentativeProfileByUserID(ctx, authUserID)
+	if err == nil && repProfile != nil && inst.RepresentativeID != nil && *inst.RepresentativeID == repProfile.ID {
+		return nil
+	}
+
+	// 2. Institution representative role check
+	hasRepRole, _ := s.repo.HasInstitutionRole(ctx, institutionID, authUserID, domain.InstitutionRoleRepresentativeSlug)
+	if hasRepRole {
+		return nil
+	}
+
+	// 3. Institution members manage permission check
+	hasManagePerm, _ := s.repo.HasInstitutionPermission(ctx, institutionID, authUserID, domain.PermissionInstitutionMembersManage)
+	if hasManagePerm {
+		return nil
+	}
+
+	return domain.ErrUnauthorizedInstitutionAccess
+}
+
+func (s *institutionService) ListMembers(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, filter domain.InstitutionMemberFilter) ([]domain.InstitutionMember, int64, error) {
+	if err := s.checkCanReadInstitution(ctx, authUserID, institutionID); err != nil {
+		return nil, 0, err
+	}
+	return s.repo.ListMembers(ctx, institutionID, filter)
+}
+
+func (s *institutionService) GetMemberByID(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, memberID uuid.UUID) (*domain.InstitutionMember, error) {
+	if err := s.checkCanReadInstitution(ctx, authUserID, institutionID); err != nil {
+		return nil, err
+	}
+	return s.repo.GetMemberByID(ctx, institutionID, memberID)
+}
+
+func (s *institutionService) UpdateMemberStatus(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, memberID uuid.UUID, status string, reason ...string) error {
+	if err := s.checkCanManageMembers(ctx, authUserID, institutionID); err != nil {
+		return err
+	}
+	return s.repo.UpdateMemberStatus(ctx, institutionID, memberID, status, reason...)
+}
+
+
+// InviteEducator verifies authorization, validates inputs, generates a secure token,
+// saves the hashed invitation, and delivers an email to the educator.
+func (s *institutionService) InviteEducator(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, input InviteEducatorInput) (*domain.InstitutionEducatorInvitation, string, error) {
+	// 1. Verify that user has authority to invite educators for this institution
+	if err := s.checkCanInvite(ctx, authUserID, institutionID); err != nil {
+		return nil, "", err
+	}
+
+	// 2. Validate email
+	cleanEmail := strings.ToLower(strings.TrimSpace(input.Email))
+	if cleanEmail == "" || len(cleanEmail) > 255 {
+		return nil, "", domain.ErrInvalidInvitationEmail
+	}
+	if _, err := mail.ParseAddress(cleanEmail); err != nil || !strings.Contains(cleanEmail, "@") || !strings.Contains(cleanEmail, ".") {
+		return nil, "", domain.ErrInvalidInvitationEmail
+	}
+
+	// 3. Validate membership type
+	mType := strings.ToLower(strings.TrimSpace(input.MembershipType))
+	if mType == "" {
+		mType = domain.MembershipTypeEmployee
+	}
+	if mType != domain.MembershipTypeEmployee && mType != domain.MembershipTypeContractor && mType != domain.MembershipTypeGuest {
+		return nil, "", domain.ErrInvalidMembershipType
+	}
+
+	// 4. Resolve institution-scoped role
+	roles, err := s.repo.GetRolesByInstitutionID(ctx, institutionID)
+	if err != nil {
+		return nil, "", err
+	}
+
+	var selectedRole *domain.InstitutionRole
+	if input.RoleID != nil && *input.RoleID != uuid.Nil {
+		for i := range roles {
+			if roles[i].ID == *input.RoleID {
+				selectedRole = &roles[i]
+				break
+			}
+		}
+		if selectedRole == nil {
+			return nil, "", domain.ErrInstitutionRoleNotFound
+		}
+		// Strictly prevent assigning the institution_representative role via educator invitation
+		if selectedRole.Slug == domain.InstitutionRoleRepresentativeSlug {
+			return nil, "", domain.ErrCannotInviteAsRepresentative
+		}
+	} else {
+		// Default to appropriate educator role
+		for i := range roles {
+			if roles[i].Slug == domain.InstitutionRoleEducatorSlug || strings.EqualFold(roles[i].Name, domain.InstitutionRoleEducatorName) {
+				selectedRole = &roles[i]
+				break
+			}
+		}
+		// If specific educator role slug is not found, fallback to any non-representative role
+		if selectedRole == nil {
+			for i := range roles {
+				if roles[i].Slug != domain.InstitutionRoleRepresentativeSlug {
+					selectedRole = &roles[i]
+					break
+				}
+			}
+		}
+		if selectedRole == nil {
+			return nil, "", domain.ErrInstitutionRoleNotFound
+		}
+	}
+
+	// 5. Check if user with this email is already an active member of this institution
+	isMember, err := s.repo.IsUserMemberOfInstitution(ctx, institutionID, cleanEmail)
+	if err != nil {
+		return nil, "", err
+	}
+	if isMember {
+		return nil, "", domain.ErrMemberAlreadyExists
+	}
+
+	// 6. Check if an active pending invitation already exists for this email
+	existingActive, err := s.repo.GetActiveInvitationByEmail(ctx, institutionID, cleanEmail)
+	if err != nil {
+		return nil, "", err
+	}
+	if existingActive != nil && existingActive.Status == domain.InvitationStatusPending && time.Now().UTC().Before(existingActive.ExpiresAt) {
+		return nil, "", domain.ErrDuplicateActiveInvitation
+	}
+
+	// 7. Generate cryptographically secure token & hash
+	tokenBytes := make([]byte, 32)
+	if _, err := rand.Read(tokenBytes); err != nil {
+		return nil, "", err
+	}
+	rawToken := hex.EncodeToString(tokenBytes)
+	hasher := sha256.Sum256([]byte(rawToken))
+	tokenHash := hex.EncodeToString(hasher[:])
+	expiresAt := time.Now().UTC().Add(7 * 24 * time.Hour)
+
+	// 8. Create invitation record
+	inv := &domain.InstitutionEducatorInvitation{
+		ID:             uuid.New(),
+		InstitutionID:  institutionID,
+		InvitedBy:      &authUserID,
+		Email:          cleanEmail,
+		MembershipType: mType,
+		RoleID:         selectedRole.ID,
+		TokenHash:      tokenHash,
+		Status:         domain.InvitationStatusPending,
+		ExpiresAt:      expiresAt,
+		Role:           selectedRole,
+	}
+
+	if err := s.repo.CreateInvitation(ctx, inv); err != nil {
+		return nil, "", err
+	}
+
+	// 9. Dispatch invitation email using existing email infrastructure
+	if s.mailer != nil {
+		inst, _ := s.repo.GetByID(ctx, institutionID)
+		instName := "the institution"
+		if inst != nil && inst.Name != "" {
+			instName = inst.Name
+		}
+
+		inviterName := ""
+		if s.userRepo != nil {
+			if invUser, err := s.userRepo.GetByID(ctx, authUserID); err == nil && invUser != nil {
+				inviterName = invUser.Email
+			}
+		}
+
+		appURL := s.appURL
+		if appURL == "" {
+			appURL = "http://localhost:3000"
+		}
+		acceptURL := fmt.Sprintf("%s/invitations/accept?token=%s", appURL, rawToken)
+		_ = s.mailer.SendInvitationEmail(ctx, cleanEmail, instName, inviterName, selectedRole.Name, acceptURL, expiresAt)
+	}
+
+	return inv, rawToken, nil
+}
+
+// ListInvitations returns a filtered and paginated list of educator invitations for an institution.
+func (s *institutionService) ListInvitations(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, filter domain.InvitationFilter) ([]domain.InstitutionEducatorInvitation, int64, error) {
+	if err := s.checkCanReadInstitution(ctx, authUserID, institutionID); err != nil {
+		return nil, 0, err
+	}
+	return s.repo.ListInvitations(ctx, institutionID, filter)
+}
+
+// ValidateInvitation hashes the provided token and returns safe public invitation details.
+func (s *institutionService) ValidateInvitation(ctx context.Context, rawToken string) (*InvitationValidationData, error) {
+	cleanToken := strings.TrimSpace(rawToken)
+	if cleanToken == "" {
+		return nil, domain.ErrInvitationNotFound
+	}
+	hasher := sha256.Sum256([]byte(cleanToken))
+	tokenHash := hex.EncodeToString(hasher[:])
+
+	inv, err := s.repo.GetInvitationByTokenHash(ctx, tokenHash)
+	if err != nil {
+		return nil, domain.ErrInvitationNotFound
+	}
+
+	if inv.Status == domain.InvitationStatusAccepted {
+		return nil, domain.ErrInvitationAlreadyAccepted
+	}
+	if inv.Status == domain.InvitationStatusRevoked {
+		return nil, domain.ErrInvitationRevoked
+	}
+	if inv.Status == domain.InvitationStatusExpired || time.Now().UTC().After(inv.ExpiresAt) {
+		if inv.Status != domain.InvitationStatusExpired {
+			inv.Status = domain.InvitationStatusExpired
+			_ = s.repo.UpdateInvitation(ctx, inv)
+		}
+		return nil, domain.ErrInvitationExpired
+	}
+
+	instName := "Institution"
+	if inv.Institution != nil && inv.Institution.Name != "" {
+		instName = inv.Institution.Name
+	}
+	roleName := "Educator"
+	if inv.Role != nil && inv.Role.Name != "" {
+		roleName = inv.Role.Name
+	}
+	inviterEmail := ""
+	if inv.Inviter != nil {
+		inviterEmail = inv.Inviter.Email
+	}
+
+	return &InvitationValidationData{
+		ID:              inv.ID,
+		InstitutionID:   inv.InstitutionID,
+		InstitutionName: instName,
+		Email:           inv.Email,
+		MembershipType:  inv.MembershipType,
+		RoleID:          inv.RoleID,
+		RoleName:        roleName,
+		Status:          inv.Status,
+		ExpiresAt:       inv.ExpiresAt,
+		InvitedBy:       inviterEmail,
+	}, nil
+}
+
+// AcceptInvitation processes invitation acceptance transactionally, assigning the educator role and creating the institution membership.
+func (s *institutionService) AcceptInvitation(ctx context.Context, authUserID uuid.UUID, rawToken string) (*domain.EducatorInstitutionMembership, error) {
+	cleanToken := strings.TrimSpace(rawToken)
+	if cleanToken == "" {
+		return nil, domain.ErrInvitationNotFound
+	}
+	hasher := sha256.Sum256([]byte(cleanToken))
+	tokenHash := hex.EncodeToString(hasher[:])
+
+	inv, err := s.repo.GetInvitationByTokenHash(ctx, tokenHash)
+	if err != nil {
+		return nil, domain.ErrInvitationNotFound
+	}
+
+	if inv.Status == domain.InvitationStatusAccepted {
+		return nil, domain.ErrInvitationAlreadyAccepted
+	}
+	if inv.Status == domain.InvitationStatusRevoked {
+		return nil, domain.ErrInvitationRevoked
+	}
+	if inv.Status == domain.InvitationStatusExpired || time.Now().UTC().After(inv.ExpiresAt) {
+		return nil, domain.ErrInvitationExpired
+	}
+
+	// Verify educator profile exists or create one for the user
+	var educatorProfileID *uuid.UUID
+	if s.profileRepo != nil {
+		eduProfile, err := s.profileRepo.GetEducatorProfileByUserID(ctx, authUserID)
+		if err == nil && eduProfile != nil {
+			educatorProfileID = &eduProfile.ID
+		} else {
+			displayName := strings.Split(inv.Email, "@")[0]
+			newProfile := &authDomain.EducatorProfile{
+				ID:                 uuid.New(),
+				UserID:             authUserID,
+				DisplayName:        displayName,
+				AccountStatus:      "active",
+				VerificationStatus: "verified",
+			}
+			if err := s.profileRepo.CreateEducatorProfile(ctx, newProfile); err == nil {
+				educatorProfileID = &newProfile.ID
+			}
+		}
+	}
+
+	mem, err := s.repo.AcceptInvitation(ctx, inv.ID, authUserID, educatorProfileID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Send in-app notification to inviter / institution representative
+	if s.notifRepo != nil {
+		var recipientID uuid.UUID
+		if inv.InvitedBy != nil && *inv.InvitedBy != uuid.Nil {
+			recipientID = *inv.InvitedBy
+		} else if inv.Institution != nil && inv.Institution.Representative != nil {
+			recipientID = inv.Institution.Representative.UserID
+		}
+
+		if recipientID != uuid.Nil {
+			instName := "the institution"
+			if inv.Institution != nil && inv.Institution.Name != "" {
+				instName = inv.Institution.Name
+			}
+			notif := &notifDomain.Notification{
+				ID:            uuid.New(),
+				UserID:        recipientID,
+				InstitutionID: &inv.InstitutionID,
+				Title:         "Educator Invitation Accepted",
+				Message:       fmt.Sprintf("%s has accepted the invitation to join %s as an educator.", inv.Email, instName),
+				Type:          "institution_invitation_accepted",
+				ReferenceID:   &inv.ID,
+				IsRead:        false,
+				CreatedAt:     time.Now().UTC(),
+			}
+			_ = s.notifRepo.Create(ctx, notif)
+		}
+	}
+
+	return mem, nil
+}
+
+// DeclineInvitation marks an invitation as revoked/declined.
+func (s *institutionService) DeclineInvitation(ctx context.Context, rawToken string) error {
+	cleanToken := strings.TrimSpace(rawToken)
+	if cleanToken == "" {
+		return domain.ErrInvitationNotFound
+	}
+	hasher := sha256.Sum256([]byte(cleanToken))
+	tokenHash := hex.EncodeToString(hasher[:])
+
+	inv, err := s.repo.GetInvitationByTokenHash(ctx, tokenHash)
+	if err != nil {
+		return domain.ErrInvitationNotFound
+	}
+
+	if inv.Status == domain.InvitationStatusAccepted {
+		return domain.ErrInvitationAlreadyAccepted
+	}
+	if inv.Status == domain.InvitationStatusRevoked {
+		return nil
+	}
+	if inv.Status == domain.InvitationStatusExpired || time.Now().UTC().After(inv.ExpiresAt) {
+		return domain.ErrInvitationExpired
+	}
+
+	now := time.Now().UTC()
+	inv.Status = domain.InvitationStatusRevoked
+	inv.RevokedAt = &now
+	if err := s.repo.UpdateInvitation(ctx, inv); err != nil {
+		return err
+	}
+
+	if s.notifRepo != nil {
+		var recipientID uuid.UUID
+		if inv.InvitedBy != nil && *inv.InvitedBy != uuid.Nil {
+			recipientID = *inv.InvitedBy
+		} else if inv.Institution != nil && inv.Institution.Representative != nil {
+			recipientID = inv.Institution.Representative.UserID
+		}
+
+		if recipientID != uuid.Nil {
+			instName := "the institution"
+			if inv.Institution != nil && inv.Institution.Name != "" {
+				instName = inv.Institution.Name
+			}
+			notif := &notifDomain.Notification{
+				ID:            uuid.New(),
+				UserID:        recipientID,
+				InstitutionID: &inv.InstitutionID,
+				Title:         "Educator Invitation Declined",
+				Message:       fmt.Sprintf("%s has declined the invitation to join %s.", inv.Email, instName),
+				Type:          "institution_invitation_declined",
+				ReferenceID:   &inv.ID,
+				IsRead:        false,
+				CreatedAt:     time.Now().UTC(),
+			}
+			_ = s.notifRepo.Create(ctx, notif)
+		}
+	}
+
+	return nil
+}
+
+// ResendInvitation generates a new secure token, updates expiration, and redispatches the invitation email.
+func (s *institutionService) ResendInvitation(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, invitationID uuid.UUID) (*domain.InstitutionEducatorInvitation, string, error) {
+	if err := s.checkCanInvite(ctx, authUserID, institutionID); err != nil {
+		return nil, "", err
+	}
+
+	inv, err := s.repo.GetInvitationByID(ctx, invitationID)
+	if err != nil {
+		return nil, "", err
+	}
+	if inv.InstitutionID != institutionID {
+		return nil, "", domain.ErrInvitationNotFound
+	}
+	if inv.Status == domain.InvitationStatusAccepted {
+		return nil, "", domain.ErrInvitationAlreadyAccepted
+	}
+
+	isMember, err := s.repo.IsUserMemberOfInstitution(ctx, institutionID, inv.Email)
+	if err != nil {
+		return nil, "", err
+	}
+	if isMember {
+		return nil, "", domain.ErrMemberAlreadyExists
+	}
+
+	tokenBytes := make([]byte, 32)
+	if _, err := rand.Read(tokenBytes); err != nil {
+		return nil, "", err
+	}
+	rawToken := hex.EncodeToString(tokenBytes)
+	hasher := sha256.Sum256([]byte(rawToken))
+	tokenHash := hex.EncodeToString(hasher[:])
+	expiresAt := time.Now().UTC().Add(7 * 24 * time.Hour)
+
+	inv.TokenHash = tokenHash
+	inv.ExpiresAt = expiresAt
+	inv.Status = domain.InvitationStatusPending
+	inv.RevokedAt = nil
+
+	if err := s.repo.UpdateInvitation(ctx, inv); err != nil {
+		return nil, "", err
+	}
+
+	if s.mailer != nil {
+		inviterName := ""
+		if s.userRepo != nil {
+			if invUser, err := s.userRepo.GetByID(ctx, authUserID); err == nil && invUser != nil {
+				inviterName = invUser.Email
+			}
+		}
+		appURL := s.appURL
+		if appURL == "" {
+			appURL = "http://localhost:3000"
+		}
+		acceptURL := fmt.Sprintf("%s/invitations/accept?token=%s", appURL, rawToken)
+		instName := "Institution"
+		if inv.Institution != nil && inv.Institution.Name != "" {
+			instName = inv.Institution.Name
+		}
+		roleName := "Educator"
+		if inv.Role != nil && inv.Role.Name != "" {
+			roleName = inv.Role.Name
+		}
+		_ = s.mailer.SendInvitationEmail(ctx, inv.Email, instName, inviterName, roleName, acceptURL, expiresAt)
+	}
+
+	return inv, rawToken, nil
+}
+
+// RevokeInvitation revokes an invitation, preventing it from being accepted.
+func (s *institutionService) RevokeInvitation(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, invitationID uuid.UUID) error {
+	if err := s.checkCanInvite(ctx, authUserID, institutionID); err != nil {
+		return err
+	}
+
+	inv, err := s.repo.GetInvitationByID(ctx, invitationID)
+	if err != nil {
+		return err
+	}
+	if inv.InstitutionID != institutionID {
+		return domain.ErrInvitationNotFound
+	}
+	if inv.Status == domain.InvitationStatusAccepted {
+		return domain.ErrInvitationAlreadyAccepted
+	}
+	if inv.Status == domain.InvitationStatusRevoked {
+		return nil
+	}
+
+	now := time.Now().UTC()
+	inv.Status = domain.InvitationStatusRevoked
+	inv.RevokedAt = &now
+	return s.repo.UpdateInvitation(ctx, inv)
+}
+
+// GetInstitutionRoles returns all institution-scoped roles available for assignment.
+func (s *institutionService) GetInstitutionRoles(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID) ([]domain.InstitutionRole, error) {
+	if err := s.checkCanReadInstitution(ctx, authUserID, institutionID); err != nil {
+		return nil, err
+	}
+	return s.repo.GetRolesByInstitutionID(ctx, institutionID)
+}
+

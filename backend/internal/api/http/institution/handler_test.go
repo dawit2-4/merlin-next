@@ -14,6 +14,7 @@ import (
 	"time"
 
 	instDelivery "github.com/adadiko-org/NEXT/backend/internal/api/http/institution"
+	emailInfra "github.com/adadiko-org/NEXT/backend/internal/infrastructure/email"
 	"github.com/adadiko-org/NEXT/backend/internal/infrastructure/middleware"
 	"github.com/adadiko-org/NEXT/backend/internal/infrastructure/security"
 	authDomain "github.com/adadiko-org/NEXT/backend/internal/modules/auth/domain"
@@ -161,6 +162,56 @@ func (m *mockService) GetMemberRoles(ctx context.Context, institutionID uuid.UUI
 func (m *mockService) GetMemberPermissions(ctx context.Context, institutionID uuid.UUID, userID uuid.UUID) ([]string, error) {
 	return []string{domain.PermissionInstitutionProfileRead, domain.PermissionInstitutionProfileWrite}, nil
 }
+
+func (m *mockService) InviteEducator(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, input instService.InviteEducatorInput) (*domain.InstitutionEducatorInvitation, string, error) {
+	return nil, "", nil
+}
+
+func (m *mockService) ListInvitations(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, filter domain.InvitationFilter) ([]domain.InstitutionEducatorInvitation, int64, error) {
+	return nil, 0, nil
+}
+
+func (m *mockService) ValidateInvitation(ctx context.Context, rawToken string) (*instService.InvitationValidationData, error) {
+	return nil, nil
+}
+
+func (m *mockService) AcceptInvitation(ctx context.Context, authUserID uuid.UUID, rawToken string) (*domain.EducatorInstitutionMembership, error) {
+	return nil, nil
+}
+
+func (m *mockService) DeclineInvitation(ctx context.Context, rawToken string) error {
+	return nil
+}
+
+func (m *mockService) ResendInvitation(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, invitationID uuid.UUID) (*domain.InstitutionEducatorInvitation, string, error) {
+	return nil, "", nil
+}
+
+func (m *mockService) RevokeInvitation(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, invitationID uuid.UUID) error {
+	return nil
+}
+
+func (m *mockService) GetInstitutionRoles(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID) ([]domain.InstitutionRole, error) {
+	return nil, nil
+}
+
+func (m *mockService) ListMembers(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, filter domain.InstitutionMemberFilter) ([]domain.InstitutionMember, int64, error) {
+	return nil, 0, nil
+}
+
+func (m *mockService) GetMemberByID(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, memberID uuid.UUID) (*domain.InstitutionMember, error) {
+	return nil, nil
+}
+
+func (m *mockService) UpdateMemberStatus(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, memberID uuid.UUID, status string, reason ...string) error {
+	return nil
+}
+
+
+func (m *mockService) SetMailer(mailer emailInfra.Mailer)               {}
+func (m *mockService) SetUserRepo(ur authDomain.UserRepository)        {}
+func (m *mockService) SetProfileRepo(pr authDomain.ProfileRepository) {}
+func (m *mockService) SetAppURL(url string)                            {}
 
 func setupTestRouter(svc instService.Service, jwtManager *security.JWTManager) *gin.Engine {
 	gin.SetMode(gin.TestMode)

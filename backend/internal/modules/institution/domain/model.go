@@ -58,6 +58,14 @@ const (
 	// Institution role constants
 	InstitutionRoleRepresentativeSlug = "institution_representative"
 	InstitutionRoleRepresentativeName = "Institution Representative"
+	InstitutionRoleEducatorSlug       = "institution_educator"
+	InstitutionRoleEducatorName       = "Educator"
+
+	// Invitation status constants
+	InvitationStatusPending  = "pending"
+	InvitationStatusAccepted = "accepted"
+	InvitationStatusExpired  = "expired"
+	InvitationStatusRevoked  = "revoked"
 
 	// Centralized Institution permission codes
 	PermissionInstitutionProfileRead    = "institution:profile:read"
@@ -106,6 +114,7 @@ type Institution struct {
 	Memberships          []EducatorInstitutionMembership   `gorm:"foreignKey:InstitutionID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"memberships,omitempty"`
 	Roles                []InstitutionRole                 `gorm:"foreignKey:InstitutionID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"roles,omitempty"`
 	VerificationRequests []InstitutionVerificationRequest  `gorm:"foreignKey:InstitutionID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"verification_requests,omitempty"`
+	Invitations          []InstitutionEducatorInvitation   `gorm:"foreignKey:InstitutionID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"invitations,omitempty"`
 }
 
 // TableName returns the table name for Institution.
@@ -154,6 +163,7 @@ type EducatorInstitutionMembership struct {
 	MembershipType string     `gorm:"type:varchar(20);not null;default:'employee'" json:"membership_type"`
 	JoinedAt       *time.Time `gorm:"type:timestamptz" json:"joined_at,omitempty"`
 	EndedAt        *time.Time `gorm:"type:timestamptz" json:"ended_at,omitempty"`
+	Reason         *string    `gorm:"type:text" json:"reason,omitempty"`
 	CreatedAt      time.Time  `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
 	UpdatedAt      time.Time  `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
 
@@ -169,6 +179,44 @@ type EducatorInstitutionMembership struct {
 func (EducatorInstitutionMembership) TableName() string {
 	return "educator_institution_memberships"
 }
+
+// InstitutionMember is a consolidated view of an institution member with user profile and roles.
+type InstitutionMember struct {
+	ID             uuid.UUID         `json:"id"`
+	InstitutionID  uuid.UUID         `json:"institution_id"`
+	UserID         *uuid.UUID        `json:"user_id,omitempty"`
+	EducatorID     *uuid.UUID        `json:"educator_id,omitempty"`
+	Email          string            `json:"email"`
+	Name           string            `json:"name"`
+	AvatarURL      string            `json:"avatar_url,omitempty"`
+	Status         string            `json:"status"` // active, pending, suspended, revoked
+	MembershipType string            `json:"membership_type"` // employee, contractor, guest
+	Roles          []InstitutionRole `json:"roles"`
+	PrimaryRole    string            `json:"primary_role"`
+	Department           string            `json:"department,omitempty"`
+	Phone                string            `json:"phone,omitempty"`
+	Bio                  string            `json:"bio,omitempty"`
+	Headline             string            `json:"headline,omitempty"`
+	YearsOfExperience    int               `json:"years_of_experience,omitempty"`
+	QualificationSummary string            `json:"qualification_summary,omitempty"`
+	Reason               *string           `json:"reason,omitempty"`
+	JoinedAt             *time.Time        `json:"joined_at,omitempty"`
+	EndedAt        *time.Time        `json:"ended_at,omitempty"`
+	CreatedAt      time.Time         `json:"created_at"`
+	UpdatedAt      time.Time         `json:"updated_at"`
+}
+
+// InstitutionMemberFilter specifies filtering and pagination criteria for institution members.
+type InstitutionMemberFilter struct {
+	Status         string // active, pending, suspended, revoked, all
+	MembershipType string // employee, contractor, guest
+	RoleSlug       string // specific role slug
+	Type           string // employee, educator, learner, all
+	Search         string // text search on email, name, role
+	Page           int
+	Limit          int
+}
+
 
 // InstitutionRole defines an RBAC role scoped to a specific institution.
 type InstitutionRole struct {
@@ -380,4 +428,42 @@ type VerificationSummary struct {
 	Rejected            int64 `json:"rejected"`
 	RequiresInformation int64 `json:"requires_information"`
 }
+
+// InstitutionEducatorInvitation represents an official invitation sent to an educator to join an institution.
+type InstitutionEducatorInvitation struct {
+	ID             uuid.UUID         `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	InstitutionID  uuid.UUID         `gorm:"type:uuid;not null;index" json:"institution_id"`
+	InvitedBy      *uuid.UUID        `gorm:"type:uuid;index" json:"invited_by,omitempty"`
+	Email          string            `gorm:"type:varchar(255);not null;index" json:"email"`
+	MembershipType string            `gorm:"type:varchar(20);not null;default:'employee'" json:"membership_type"`
+	RoleID         uuid.UUID         `gorm:"type:uuid;not null;index" json:"role_id"`
+	TokenHash      string            `gorm:"type:varchar(64);uniqueIndex;not null" json:"-"`
+	Status         string            `gorm:"type:varchar(20);not null;default:'pending';index" json:"status"`
+	ExpiresAt      time.Time         `gorm:"type:timestamptz;not null;index" json:"expires_at"`
+	AcceptedAt     *time.Time        `gorm:"type:timestamptz" json:"accepted_at,omitempty"`
+	RevokedAt      *time.Time        `gorm:"type:timestamptz" json:"revoked_at,omitempty"`
+	CreatedAt      time.Time         `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+	UpdatedAt      time.Time         `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
+
+	// Relationships
+	Institution *Institution     `gorm:"foreignKey:InstitutionID;references:ID" json:"institution,omitempty"`
+	Inviter     *authDomain.User `gorm:"foreignKey:InvitedBy;references:ID" json:"inviter,omitempty"`
+	Role        *InstitutionRole `gorm:"foreignKey:RoleID;references:ID" json:"role,omitempty"`
+}
+
+// TableName returns the table name for InstitutionEducatorInvitation.
+func (InstitutionEducatorInvitation) TableName() string {
+	return "institution_educator_invitations"
+}
+
+// InvitationFilter holds query filtering and pagination parameters for institution invitations.
+type InvitationFilter struct {
+	Page           int
+	Limit          int
+	Status         string // "pending", "accepted", "expired", "revoked", or empty
+	MembershipType string // "employee", "contractor", "guest", or empty
+	RoleID         *uuid.UUID
+	Search         string // searches email
+}
+
 

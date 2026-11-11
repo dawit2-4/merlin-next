@@ -81,4 +81,21 @@ type InstitutionRepository interface {
 
 	// GetMemberPermissions returns all permission codes granted to a user within an institution.
 	GetMemberPermissions(ctx context.Context, institutionID uuid.UUID, userID uuid.UUID) ([]string, error)
+
+	// Member operations
+	ListMembers(ctx context.Context, institutionID uuid.UUID, filter InstitutionMemberFilter) ([]InstitutionMember, int64, error)
+	GetMemberByID(ctx context.Context, institutionID uuid.UUID, memberID uuid.UUID) (*InstitutionMember, error)
+	UpdateMemberStatus(ctx context.Context, institutionID uuid.UUID, memberID uuid.UUID, status string, reason ...string) error
+
+	// Invitation operations
+	CreateInvitation(ctx context.Context, inv *InstitutionEducatorInvitation) error
+	GetInvitationByID(ctx context.Context, id uuid.UUID) (*InstitutionEducatorInvitation, error)
+	GetInvitationByTokenHash(ctx context.Context, tokenHash string) (*InstitutionEducatorInvitation, error)
+	GetActiveInvitationByEmail(ctx context.Context, institutionID uuid.UUID, email string) (*InstitutionEducatorInvitation, error)
+	ListInvitations(ctx context.Context, institutionID uuid.UUID, filter InvitationFilter) ([]InstitutionEducatorInvitation, int64, error)
+	UpdateInvitation(ctx context.Context, inv *InstitutionEducatorInvitation) error
+	AcceptInvitation(ctx context.Context, invitationID uuid.UUID, userID uuid.UUID, educatorProfileID *uuid.UUID) (*EducatorInstitutionMembership, error)
+	GetRolesByInstitutionID(ctx context.Context, institutionID uuid.UUID) ([]InstitutionRole, error)
+	GetRoleByID(ctx context.Context, roleID uuid.UUID) (*InstitutionRole, error)
+	IsUserMemberOfInstitution(ctx context.Context, institutionID uuid.UUID, email string) (bool, error)
 }

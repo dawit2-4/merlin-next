@@ -307,6 +307,59 @@ func (m *mockInstitutionRepo) GetMemberPermissions(ctx context.Context, institut
 	return []string{domain.PermissionInstitutionProfileRead, domain.PermissionInstitutionProfileWrite}, nil
 }
 
+func (m *mockInstitutionRepo) CreateInvitation(ctx context.Context, inv *domain.InstitutionEducatorInvitation) error {
+	return nil
+}
+
+func (m *mockInstitutionRepo) GetInvitationByID(ctx context.Context, id uuid.UUID) (*domain.InstitutionEducatorInvitation, error) {
+	return nil, nil
+}
+
+func (m *mockInstitutionRepo) GetInvitationByTokenHash(ctx context.Context, tokenHash string) (*domain.InstitutionEducatorInvitation, error) {
+	return nil, nil
+}
+
+func (m *mockInstitutionRepo) GetActiveInvitationByEmail(ctx context.Context, institutionID uuid.UUID, email string) (*domain.InstitutionEducatorInvitation, error) {
+	return nil, nil
+}
+
+func (m *mockInstitutionRepo) ListInvitations(ctx context.Context, institutionID uuid.UUID, filter domain.InvitationFilter) ([]domain.InstitutionEducatorInvitation, int64, error) {
+	return nil, 0, nil
+}
+
+func (m *mockInstitutionRepo) UpdateInvitation(ctx context.Context, inv *domain.InstitutionEducatorInvitation) error {
+	return nil
+}
+
+func (m *mockInstitutionRepo) AcceptInvitation(ctx context.Context, invitationID uuid.UUID, userID uuid.UUID, educatorProfileID *uuid.UUID) (*domain.EducatorInstitutionMembership, error) {
+	return nil, nil
+}
+
+func (m *mockInstitutionRepo) GetRolesByInstitutionID(ctx context.Context, institutionID uuid.UUID) ([]domain.InstitutionRole, error) {
+	return nil, nil
+}
+
+func (m *mockInstitutionRepo) GetRoleByID(ctx context.Context, roleID uuid.UUID) (*domain.InstitutionRole, error) {
+	return nil, nil
+}
+
+func (m *mockInstitutionRepo) IsUserMemberOfInstitution(ctx context.Context, institutionID uuid.UUID, email string) (bool, error) {
+	return false, nil
+}
+
+func (m *mockInstitutionRepo) ListMembers(ctx context.Context, institutionID uuid.UUID, filter domain.InstitutionMemberFilter) ([]domain.InstitutionMember, int64, error) {
+	return nil, 0, nil
+}
+
+func (m *mockInstitutionRepo) GetMemberByID(ctx context.Context, institutionID uuid.UUID, memberID uuid.UUID) (*domain.InstitutionMember, error) {
+	return nil, nil
+}
+
+func (m *mockInstitutionRepo) UpdateMemberStatus(ctx context.Context, institutionID uuid.UUID, memberID uuid.UUID, status string, reason ...string) error {
+	return nil
+}
+
+
 func TestRegisterInstitution_Success(t *testing.T) {
 	repo := newMockInstitutionRepo()
 	svc := service.NewService(repo)

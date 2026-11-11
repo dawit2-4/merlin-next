@@ -37,7 +37,16 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
     if (onSuccess) {
       onSuccess();
     } else {
-      window.location.href = "/account-setup";
+      const searchParams =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search)
+          : null;
+      const redirect = searchParams?.get("redirect");
+      if (redirect && redirect.startsWith("/")) {
+        window.location.href = redirect;
+      } else {
+        window.location.href = "/account-setup";
+      }
     }
   }, [onSuccess]);
 

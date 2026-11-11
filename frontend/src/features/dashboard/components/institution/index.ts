@@ -8,4 +8,9 @@ export * from "./InstitutionActionButtons";
 export * from "./InstitutionRecentActivity";
 export * from "./InstitutionApplicationBreakdown";
 export * from "./InstitutionModals";
+export * from "./InviteEducatorModal";
+export * from "./InstitutionInvitationsSection";
+export * from "./InstitutionEmployeesSection";
+export * from "./EducatorDetailModal";
 export * from "./InstitutionDashboardScreen";
+

@@ -87,7 +87,13 @@ func NewRouter(cfg *config.Config, db *database.Database) *gin.Engine {
 			// Institution module delivery protected by Authenticate
 			iRepo := instRepo.NewGormInstitutionRepository(db.DB)
 			iSvc := instService.NewService(iRepo, notifR)
+			iSvc.SetMailer(mailer)
+			iSvc.SetUserRepo(aRepo)
+			iSvc.SetProfileRepo(aRepo)
+			iSvc.SetAppURL(cfg.App.AppURL)
+
 			iHandler := instDelivery.NewHandler(iSvc)
+			iHandler.RegisterPublicRoutes(apiV1)
 
 			instGroup := apiV1.Group("")
 			instGroup.Use(middleware.Authenticate(jwtManager))

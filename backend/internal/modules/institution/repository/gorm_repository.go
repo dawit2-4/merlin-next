@@ -91,6 +91,38 @@ func (r *GormInstitutionRepository) CreateWithProfile(ctx context.Context, inst 
 			}
 		}
 
+		// Seed the institution_educator role for this institution
+		eduDesc := "Standard teaching and educational staff member within the institution"
+		eduRole := domain.InstitutionRole{
+			ID:            uuid.New(),
+			InstitutionID: inst.ID,
+			Name:          domain.InstitutionRoleEducatorName,
+			Slug:          domain.InstitutionRoleEducatorSlug,
+			Description:   &eduDesc,
+		}
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&eduRole).Error; err == nil {
+			if eduRole.ID == uuid.Nil {
+				_ = tx.Where("institution_id = ? AND slug = ?", inst.ID, domain.InstitutionRoleEducatorSlug).First(&eduRole).Error
+			}
+			eduPermCodes := []string{
+				domain.PermissionInstitutionProfileRead,
+				domain.PermissionInstitutionMembersRead,
+				"content:create",
+				"content:review",
+				"grade_levels:read",
+			}
+			var eduPerms []domain.Permission
+			if err := tx.Where("code IN ?", eduPermCodes).Find(&eduPerms).Error; err == nil && len(eduPerms) > 0 {
+				for _, p := range eduPerms {
+					rolePerm := domain.InstitutionRolePermission{
+						InstitutionRoleID: eduRole.ID,
+						PermissionID:      p.ID,
+					}
+					_ = tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rolePerm).Error
+				}
+			}
+		}
+
 		// If representative is specified, create membership and assign the institution_representative role
 		if inst.RepresentativeID != nil {
 			var repProfile authDomain.InstitutionRepresentativeProfile
@@ -1034,3 +1066,579 @@ func (r *GormInstitutionRepository) GetMemberPermissions(ctx context.Context, in
 	}
 	return perms, nil
 }
+
+// CreateInvitation persists a new educator invitation record after verifying constraints.
+func (r *GormInstitutionRepository) CreateInvitation(ctx context.Context, inv *domain.InstitutionEducatorInvitation) error {
+	normalizedEmail := strings.ToLower(strings.TrimSpace(inv.Email))
+	inv.Email = normalizedEmail
+
+	// Check if already an active member of this institution
+	isMember, err := r.IsUserMemberOfInstitution(ctx, inv.InstitutionID, normalizedEmail)
+	if err != nil {
+		return err
+	}
+	if isMember {
+		return domain.ErrMemberAlreadyExists
+	}
+
+	// Check for active pending invitation for this email and institution
+	var existingActive domain.InstitutionEducatorInvitation
+	err = r.db.WithContext(ctx).
+		Where("institution_id = ? AND LOWER(email) = ? AND status = ?", inv.InstitutionID, normalizedEmail, domain.InvitationStatusPending).
+		First(&existingActive).Error
+	if err == nil {
+		return domain.ErrDuplicateActiveInvitation
+	}
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+
+	return r.db.WithContext(ctx).Create(inv).Error
+}
+
+// GetInvitationByID retrieves an invitation by ID with relationships preloaded.
+func (r *GormInstitutionRepository) GetInvitationByID(ctx context.Context, id uuid.UUID) (*domain.InstitutionEducatorInvitation, error) {
+	var inv domain.InstitutionEducatorInvitation
+	err := r.db.WithContext(ctx).
+		Preload("Institution").
+		Preload("Institution.Profile").
+		Preload("Inviter").
+		Preload("Role").
+		Where("id = ?", id).
+		First(&inv).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domain.ErrInvitationNotFound
+		}
+		return nil, err
+	}
+	return &inv, nil
+}
+
+// GetInvitationByTokenHash retrieves an invitation by its cryptographic token hash.
+func (r *GormInstitutionRepository) GetInvitationByTokenHash(ctx context.Context, tokenHash string) (*domain.InstitutionEducatorInvitation, error) {
+	var inv domain.InstitutionEducatorInvitation
+	err := r.db.WithContext(ctx).
+		Preload("Institution").
+		Preload("Institution.Profile").
+		Preload("Inviter").
+		Preload("Role").
+		Where("token_hash = ?", tokenHash).
+		First(&inv).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domain.ErrInvitationNotFound
+		}
+		return nil, err
+	}
+	return &inv, nil
+}
+
+// GetActiveInvitationByEmail retrieves a pending invitation for an email and institution if one exists.
+func (r *GormInstitutionRepository) GetActiveInvitationByEmail(ctx context.Context, institutionID uuid.UUID, email string) (*domain.InstitutionEducatorInvitation, error) {
+	var inv domain.InstitutionEducatorInvitation
+	err := r.db.WithContext(ctx).
+		Where("institution_id = ? AND LOWER(email) = ? AND status = ?", institutionID, strings.ToLower(strings.TrimSpace(email)), domain.InvitationStatusPending).
+		First(&inv).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &inv, nil
+}
+
+// ListInvitations lists invitations for an institution with search, status filtering, and pagination.
+func (r *GormInstitutionRepository) ListInvitations(ctx context.Context, institutionID uuid.UUID, filter domain.InvitationFilter) ([]domain.InstitutionEducatorInvitation, int64, error) {
+	query := r.db.WithContext(ctx).Model(&domain.InstitutionEducatorInvitation{}).
+		Where("institution_id = ?", institutionID)
+
+	if filter.Status != "" && filter.Status != "all" {
+		query = query.Where("status = ?", strings.ToLower(strings.TrimSpace(filter.Status)))
+	}
+
+	if filter.MembershipType != "" && filter.MembershipType != "all" {
+		query = query.Where("membership_type = ?", strings.ToLower(strings.TrimSpace(filter.MembershipType)))
+	}
+
+	if filter.RoleID != nil {
+		query = query.Where("role_id = ?", *filter.RoleID)
+	}
+
+	if filter.Search != "" {
+		term := "%" + strings.ToLower(strings.TrimSpace(filter.Search)) + "%"
+		query = query.Where("LOWER(email) LIKE ?", term)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	limit := filter.Limit
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	page := filter.Page
+	if page <= 0 {
+		page = 1
+	}
+	offset := (page - 1) * limit
+
+	var invitations []domain.InstitutionEducatorInvitation
+	err := query.
+		Preload("Inviter").
+		Preload("Role").
+		Order("created_at DESC").
+		Limit(limit).
+		Offset(offset).
+		Find(&invitations).Error
+
+	return invitations, total, err
+}
+
+// UpdateInvitation updates an invitation record (e.g. status transition, resend, revocation).
+func (r *GormInstitutionRepository) UpdateInvitation(ctx context.Context, inv *domain.InstitutionEducatorInvitation) error {
+	inv.UpdatedAt = time.Now().UTC()
+	return r.db.WithContext(ctx).Save(inv).Error
+}
+
+// AcceptInvitation atomically validates the invitation, provisions institution membership and role, and updates the invitation status.
+func (r *GormInstitutionRepository) AcceptInvitation(ctx context.Context, invitationID uuid.UUID, userID uuid.UUID, educatorProfileID *uuid.UUID) (*domain.EducatorInstitutionMembership, error) {
+	var membership domain.EducatorInstitutionMembership
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. Fetch invitation with row locking
+		var inv domain.InstitutionEducatorInvitation
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", invitationID).First(&inv).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domain.ErrInvitationNotFound
+			}
+			return err
+		}
+
+		if inv.Status == domain.InvitationStatusAccepted {
+			return domain.ErrInvitationAlreadyAccepted
+		}
+		if inv.Status == domain.InvitationStatusRevoked {
+			return domain.ErrInvitationRevoked
+		}
+		if inv.Status == domain.InvitationStatusExpired || time.Now().UTC().After(inv.ExpiresAt) {
+			if inv.Status != domain.InvitationStatusExpired {
+				_ = tx.Model(&domain.InstitutionEducatorInvitation{}).Where("id = ?", inv.ID).Update("status", domain.InvitationStatusExpired).Error
+			}
+			return domain.ErrInvitationExpired
+		}
+
+		// 2. Verify user email matches invitation email strictly
+		var user authDomain.User
+		if err := tx.Where("id = ?", userID).First(&user).Error; err != nil {
+			return err
+		}
+		if !strings.EqualFold(strings.TrimSpace(user.Email), strings.TrimSpace(inv.Email)) {
+			return domain.ErrInvitationEmailMismatch
+		}
+
+		// 3. Verify user is not already an active member of this institution
+		var existingMember domain.EducatorInstitutionMembership
+		err := tx.Where("institution_id = ? AND user_id = ? AND status = 'active'", inv.InstitutionID, userID).First(&existingMember).Error
+		if err == nil {
+			return domain.ErrMemberAlreadyExists
+		}
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+
+		now := time.Now().UTC()
+
+		// 4. Create or activate membership
+		var existingAny domain.EducatorInstitutionMembership
+		err = tx.Where("institution_id = ? AND user_id = ?", inv.InstitutionID, userID).First(&existingAny).Error
+		if err == nil {
+			existingAny.Status = domain.MembershipStatusActive
+			existingAny.MembershipType = inv.MembershipType
+			existingAny.JoinedAt = &now
+			if educatorProfileID != nil {
+				existingAny.EducatorID = educatorProfileID
+			}
+			if err := tx.Save(&existingAny).Error; err != nil {
+				return err
+			}
+			membership = existingAny
+		} else {
+			membership = domain.EducatorInstitutionMembership{
+				ID:             uuid.New(),
+				InstitutionID:  inv.InstitutionID,
+				UserID:         &userID,
+				EducatorID:     educatorProfileID,
+				Status:         domain.MembershipStatusActive,
+				MembershipType: inv.MembershipType,
+				JoinedAt:       &now,
+			}
+			if err := tx.Create(&membership).Error; err != nil {
+				return err
+			}
+		}
+
+		// 5. Assign invited role to member with composite tenant isolation
+		emr := domain.EducatorMembershipRole{
+			InstitutionID:     inv.InstitutionID,
+			MembershipID:      membership.ID,
+			InstitutionRoleID: inv.RoleID,
+			AssignedBy:        inv.InvitedBy,
+			AssignedAt:        now,
+		}
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&emr).Error; err != nil {
+			return err
+		}
+
+		// 6. Mark invitation as accepted
+		inv.Status = domain.InvitationStatusAccepted
+		inv.AcceptedAt = &now
+		inv.UpdatedAt = now
+		if err := tx.Save(&inv).Error; err != nil {
+			return err
+		}
+
+		return nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+	return &membership, nil
+}
+
+// GetRolesByInstitutionID returns all scoped roles belonging to an institution.
+func (r *GormInstitutionRepository) GetRolesByInstitutionID(ctx context.Context, institutionID uuid.UUID) ([]domain.InstitutionRole, error) {
+	var roles []domain.InstitutionRole
+	err := r.db.WithContext(ctx).
+		Preload("Permissions").
+		Where("institution_id = ?", institutionID).
+		Order("name ASC").
+		Find(&roles).Error
+	if err != nil {
+		return nil, err
+	}
+	return roles, nil
+}
+
+// GetRoleByID fetches a single institution role by its ID.
+func (r *GormInstitutionRepository) GetRoleByID(ctx context.Context, roleID uuid.UUID) (*domain.InstitutionRole, error) {
+	var role domain.InstitutionRole
+	err := r.db.WithContext(ctx).
+		Preload("Permissions").
+		Where("id = ?", roleID).
+		First(&role).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domain.ErrInstitutionRoleNotFound
+		}
+		return nil, err
+	}
+	return &role, nil
+}
+
+// IsUserMemberOfInstitution checks if a user with the specified email has an active membership in the institution.
+func (r *GormInstitutionRepository) IsUserMemberOfInstitution(ctx context.Context, institutionID uuid.UUID, email string) (bool, error) {
+	normalizedEmail := strings.ToLower(strings.TrimSpace(email))
+	var count int64
+	err := r.db.WithContext(ctx).Table("educator_institution_memberships eim").
+		Joins("JOIN users u ON u.id = eim.user_id").
+		Where("eim.institution_id = ? AND LOWER(u.email) = ? AND eim.status = 'active'", institutionID, normalizedEmail).
+		Count(&count).Error
+	if err != nil {
+		return false, err
+	}
+	if count > 0 {
+		return true, nil
+	}
+
+	// Also check through educator_profiles
+	err = r.db.WithContext(ctx).Table("educator_institution_memberships eim").
+		Joins("JOIN educator_profiles ep ON ep.id = eim.educator_id").
+		Joins("JOIN users u ON u.id = ep.user_id").
+		Where("eim.institution_id = ? AND LOWER(u.email) = ? AND eim.status = 'active'", institutionID, normalizedEmail).
+		Count(&count).Error
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+func mapMembershipToInstitutionMember(m domain.EducatorInstitutionMembership) domain.InstitutionMember {
+	email := ""
+	name := ""
+	avatarURL := ""
+	department := ""
+	phone := ""
+	bio := ""
+	headline := ""
+	qualificationSummary := ""
+	yearsOfExperience := 0
+
+	if m.User != nil {
+		email = m.User.Email
+		if m.User.PhoneNumber != nil {
+			phone = *m.User.PhoneNumber
+		}
+		if m.User.LearnerProfile != nil {
+			name = strings.TrimSpace(m.User.LearnerProfile.FirstName + " " + m.User.LearnerProfile.LastName)
+			department = m.User.LearnerProfile.GradeLevel
+		}
+		if m.User.EducatorProfile != nil {
+			if m.User.EducatorProfile.DisplayName != "" {
+				name = m.User.EducatorProfile.DisplayName
+			}
+			if m.User.EducatorProfile.Headline != "" {
+				headline = m.User.EducatorProfile.Headline
+				if department == "" {
+					department = m.User.EducatorProfile.Headline
+				}
+			}
+			if m.User.EducatorProfile.Bio != "" {
+				bio = m.User.EducatorProfile.Bio
+			}
+			if m.User.EducatorProfile.QualificationSummary != "" {
+				qualificationSummary = m.User.EducatorProfile.QualificationSummary
+			}
+			if m.User.EducatorProfile.YearsOfExperience > 0 {
+				yearsOfExperience = m.User.EducatorProfile.YearsOfExperience
+			}
+		}
+	}
+
+	if m.EducatorProfile != nil {
+		if m.EducatorProfile.DisplayName != "" {
+			name = m.EducatorProfile.DisplayName
+		}
+		if m.EducatorProfile.Headline != "" {
+			headline = m.EducatorProfile.Headline
+			if department == "" {
+				department = m.EducatorProfile.Headline
+			}
+		}
+		if m.EducatorProfile.Bio != "" {
+			bio = m.EducatorProfile.Bio
+		}
+		if m.EducatorProfile.QualificationSummary != "" {
+			qualificationSummary = m.EducatorProfile.QualificationSummary
+		}
+		if m.EducatorProfile.YearsOfExperience > 0 {
+			yearsOfExperience = m.EducatorProfile.YearsOfExperience
+		}
+	}
+
+	if name == "" && email != "" {
+		parts := strings.Split(email, "@")
+		name = parts[0]
+	}
+
+	primaryRole := "Member"
+	if len(m.Roles) > 0 {
+		primaryRole = m.Roles[0].Name
+	} else if m.MembershipType == domain.MembershipTypeEmployee {
+		primaryRole = "Staff Member"
+	}
+
+	return domain.InstitutionMember{
+		ID:                   m.ID,
+		InstitutionID:        m.InstitutionID,
+		UserID:               m.UserID,
+		EducatorID:           m.EducatorID,
+		Email:                email,
+		Name:                 name,
+		AvatarURL:            avatarURL,
+		Status:               m.Status,
+		MembershipType:       m.MembershipType,
+		Roles:                m.Roles,
+		PrimaryRole:          primaryRole,
+		Department:           department,
+		Phone:                phone,
+		Bio:                  bio,
+		Headline:             headline,
+		YearsOfExperience:    yearsOfExperience,
+		QualificationSummary: qualificationSummary,
+		Reason:               m.Reason,
+		JoinedAt:             m.JoinedAt,
+		EndedAt:              m.EndedAt,
+		CreatedAt:            m.CreatedAt,
+		UpdatedAt:            m.UpdatedAt,
+	}
+}
+
+// ListMembers retrieves institution members scoped strictly to the specified institution.
+func (r *GormInstitutionRepository) ListMembers(ctx context.Context, institutionID uuid.UUID, filter domain.InstitutionMemberFilter) ([]domain.InstitutionMember, int64, error) {
+	query := r.db.WithContext(ctx).Table("educator_institution_memberships AS eim").
+		Where("eim.institution_id = ?", institutionID)
+
+	// Status filter: defaults to active if empty
+	statusFilter := strings.ToLower(strings.TrimSpace(filter.Status))
+	if statusFilter == "" || statusFilter == "active" {
+		query = query.Where("eim.status = ?", domain.MembershipStatusActive)
+	} else if statusFilter == "all" {
+		// "all" members means members who have joined: active, suspended, revoked (excludes pending/invited invitations)
+		query = query.Where("eim.status IN (?)", []string{domain.MembershipStatusActive, domain.MembershipStatusSuspended, domain.MembershipStatusRevoked})
+	} else {
+		query = query.Where("eim.status = ?", statusFilter)
+	}
+
+	// Membership type filter (e.g. employee, contractor, guest)
+	if filter.MembershipType != "" {
+		query = query.Where("eim.membership_type = ?", strings.ToLower(strings.TrimSpace(filter.MembershipType)))
+	}
+
+	// Type filter (employee, educator, learner)
+	memberType := strings.ToLower(strings.TrimSpace(filter.Type))
+	if memberType == "employee" {
+		query = query.Where("eim.membership_type = 'employee' OR EXISTS (SELECT 1 FROM educator_membership_roles emr JOIN institution_roles ir ON ir.id = emr.institution_role_id WHERE emr.membership_id = eim.id AND ir.slug IN ('institution_representative', 'employee'))")
+	} else if memberType == "educator" {
+		query = query.Where("eim.educator_id IS NOT NULL OR EXISTS (SELECT 1 FROM educator_profiles ep WHERE ep.user_id = eim.user_id) OR EXISTS (SELECT 1 FROM educator_membership_roles emr JOIN institution_roles ir ON ir.id = emr.institution_role_id WHERE emr.membership_id = eim.id AND ir.slug = 'institution_educator')")
+	} else if memberType == "learner" {
+		query = query.Where("EXISTS (SELECT 1 FROM learner_profiles lp WHERE lp.user_id = eim.user_id)")
+	}
+
+	// Specific role filter
+	if filter.RoleSlug != "" {
+		slug := strings.TrimSpace(filter.RoleSlug)
+		query = query.Where("EXISTS (SELECT 1 FROM educator_membership_roles emr JOIN institution_roles ir ON ir.id = emr.institution_role_id WHERE emr.membership_id = eim.id AND (ir.slug = ? OR ir.id::text = ?))", slug, slug)
+	}
+
+	// Search filter: email, educator display name, learner names
+	if filter.Search != "" {
+		term := "%" + strings.ToLower(strings.TrimSpace(filter.Search)) + "%"
+		query = query.Where(`(
+			EXISTS (
+				SELECT 1 FROM users u
+				WHERE (u.id = eim.user_id OR EXISTS (SELECT 1 FROM educator_profiles ep2 WHERE ep2.id = eim.educator_id AND ep2.user_id = u.id))
+				AND (
+					LOWER(u.email) LIKE ? 
+					OR EXISTS (SELECT 1 FROM educator_profiles ep WHERE ep.user_id = u.id AND LOWER(ep.display_name) LIKE ?)
+					OR EXISTS (SELECT 1 FROM learner_profiles lp WHERE lp.user_id = u.id AND (LOWER(lp.first_name) LIKE ? OR LOWER(lp.last_name) LIKE ?))
+				)
+			)
+			OR EXISTS (
+				SELECT 1 FROM educator_profiles ep3
+				WHERE ep3.id = eim.educator_id AND LOWER(ep3.display_name) LIKE ?
+			)
+		)`, term, term, term, term, term)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	limit := filter.Limit
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	page := filter.Page
+	if page <= 0 {
+		page = 1
+	}
+	offset := (page - 1) * limit
+
+	var memberIDs []uuid.UUID
+	err := query.Order("eim.joined_at DESC NULLS LAST, eim.created_at DESC").
+		Limit(limit).
+		Offset(offset).
+		Pluck("eim.id", &memberIDs).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	if len(memberIDs) == 0 {
+		return []domain.InstitutionMember{}, total, nil
+	}
+
+	var memberships []domain.EducatorInstitutionMembership
+	err = r.db.WithContext(ctx).
+		Preload("User").
+		Preload("User.LearnerProfile").
+		Preload("User.EducatorProfile").
+		Preload("EducatorProfile").
+		Preload("Roles").
+		Where("id IN ?", memberIDs).
+		Find(&memberships).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	// Index memberships by ID to preserve query sort order
+	membershipMap := make(map[uuid.UUID]domain.EducatorInstitutionMembership, len(memberships))
+	for _, m := range memberships {
+		membershipMap[m.ID] = m
+	}
+
+	result := make([]domain.InstitutionMember, 0, len(memberIDs))
+	for _, id := range memberIDs {
+		if m, ok := membershipMap[id]; ok {
+			result = append(result, mapMembershipToInstitutionMember(m))
+		}
+	}
+
+	return result, total, nil
+}
+
+// GetMemberByID retrieves a single institution member by membership ID, verifying institution isolation.
+func (r *GormInstitutionRepository) GetMemberByID(ctx context.Context, institutionID uuid.UUID, memberID uuid.UUID) (*domain.InstitutionMember, error) {
+	var m domain.EducatorInstitutionMembership
+	err := r.db.WithContext(ctx).
+		Preload("User").
+		Preload("User.LearnerProfile").
+		Preload("User.EducatorProfile").
+		Preload("EducatorProfile").
+		Preload("Roles").
+		Where("id = ? AND institution_id = ?", memberID, institutionID).
+		First(&m).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domain.ErrInstitutionMembershipNotFound
+		}
+		return nil, err
+	}
+	member := mapMembershipToInstitutionMember(m)
+	return &member, nil
+}
+
+// UpdateMemberStatus updates the membership status for a member strictly within the institution.
+func (r *GormInstitutionRepository) UpdateMemberStatus(ctx context.Context, institutionID uuid.UUID, memberID uuid.UUID, status string, reason ...string) error {
+	normalizedStatus := strings.ToLower(strings.TrimSpace(status))
+	if normalizedStatus != "active" && normalizedStatus != "suspended" && normalizedStatus != "revoked" {
+		return domain.ErrInvalidMemberStatus
+	}
+
+	updates := map[string]interface{}{
+		"status":     normalizedStatus,
+		"updated_at": time.Now(),
+	}
+	now := time.Now()
+	if normalizedStatus == "suspended" || normalizedStatus == "revoked" {
+		updates["ended_at"] = &now
+	} else if normalizedStatus == "active" {
+		updates["joined_at"] = &now
+		updates["ended_at"] = nil
+	}
+
+	if len(reason) > 0 && strings.TrimSpace(reason[0]) != "" {
+		trimmed := strings.TrimSpace(reason[0])
+		updates["reason"] = &trimmed
+	} else if normalizedStatus == "active" {
+		updates["reason"] = nil
+	}
+
+	res := r.db.WithContext(ctx).
+		Model(&domain.EducatorInstitutionMembership{}).
+		Where("id = ? AND institution_id = ?", memberID, institutionID).
+		Updates(updates)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return domain.ErrInstitutionMembershipNotFound
+	}
+	return nil
+}
+
+

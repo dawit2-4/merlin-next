@@ -27,12 +27,31 @@ func NewHandler(service service.Service) *Handler {
 	return &Handler{service: service}
 }
 
+// RegisterPublicRoutes registers endpoints accessible without prior authentication (public invitation validation & decline).
+func (h *Handler) RegisterPublicRoutes(rg *gin.RouterGroup) {
+	rg.GET("/invitations/validate", h.ValidateInvitation)
+	rg.POST("/invitations/decline", h.DeclineInvitation)
+}
+
 // RegisterRoutes registers institution endpoints on the router group.
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	rg.POST("/institutions", h.RegisterInstitution)
 	rg.GET("/institutions/me", h.GetMyInstitution)
 	rg.GET("/institutions/:institution_id", h.GetInstitutionByID)
 	rg.POST("/institutions/:institution_id/verification-requests", h.SubmitVerificationRequest)
+
+	// Educator Invitations
+	rg.POST("/institutions/:institution_id/invitations", h.CreateInvitation)
+	rg.GET("/institutions/:institution_id/invitations", h.ListInvitations)
+	rg.GET("/institutions/:institution_id/roles", h.GetInstitutionRoles)
+	rg.POST("/institutions/:institution_id/invitations/:invitation_id/resend", h.ResendInvitation)
+	rg.POST("/institutions/:institution_id/invitations/:invitation_id/revoke", h.RevokeInvitation)
+	rg.POST("/invitations/accept", h.AcceptInvitation)
+
+	// Member Management
+	rg.GET("/institutions/:institution_id/members", h.ListMembers)
+	rg.GET("/institutions/:institution_id/members/:member_id", h.GetMemberByID)
+	rg.PATCH("/institutions/:institution_id/members/:member_id/status", h.UpdateMemberStatus)
 }
 
 // RegisterAdminRoutes registers institution review and verification administration endpoints.
@@ -744,3 +763,846 @@ func (h *Handler) ApplyFinalDecision(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "Verification decision applied successfully", updatedReq)
 }
+
+func toInvitationResponseData(inv *domain.InstitutionEducatorInvitation) InvitationResponseData {
+	roleName := "Educator"
+	if inv.Role != nil && inv.Role.Name != "" {
+		roleName = inv.Role.Name
+	}
+	inviterEmail := ""
+	if inv.Inviter != nil {
+		inviterEmail = inv.Inviter.Email
+	}
+
+	var acceptedAtStr *string
+	if inv.AcceptedAt != nil {
+		s := inv.AcceptedAt.Format(time.RFC3339)
+		acceptedAtStr = &s
+	}
+
+	var revokedAtStr *string
+	if inv.RevokedAt != nil {
+		s := inv.RevokedAt.Format(time.RFC3339)
+		revokedAtStr = &s
+	}
+
+	return InvitationResponseData{
+		ID:             inv.ID,
+		InstitutionID:  inv.InstitutionID,
+		Email:          inv.Email,
+		MembershipType: inv.MembershipType,
+		RoleID:         inv.RoleID,
+		RoleName:       roleName,
+		Status:         inv.Status,
+		ExpiresAt:      inv.ExpiresAt.Format(time.RFC3339),
+		AcceptedAt:     acceptedAtStr,
+		RevokedAt:      revokedAtStr,
+		CreatedAt:      inv.CreatedAt.Format(time.RFC3339),
+		InvitedByEmail: inviterEmail,
+	}
+}
+
+// CreateInvitation godoc
+// @Summary      Invite an educator to an institution
+// @Description  Allows authorized institution administrators to invite an educator via email.
+// @Tags         institutions
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institution_id path string true "Institution UUID"
+// @Param        request body CreateInvitationRequest true "Invitation request payload"
+// @Success      201 {object} response.Response{data=InvitationResponseData}
+// @Router       /institutions/{institution_id}/invitations [post]
+func (h *Handler) CreateInvitation(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID is invalid")
+		return
+	}
+
+	instIDStr := c.Param("institution_id")
+	institutionID, err := uuid.Parse(instIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", err.Error())
+		return
+	}
+
+	var req CreateInvitationRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid request payload", err.Error())
+		return
+	}
+
+	inv, _, err := h.service.InviteEducator(c.Request.Context(), authUserID, institutionID, service.InviteEducatorInput{
+		Email:          req.Email,
+		MembershipType: req.MembershipType,
+		RoleID:         req.RoleID,
+	})
+	if err != nil {
+		if errors.Is(err, domain.ErrUnauthorizedToInvite) || errors.Is(err, domain.ErrUnauthorizedInstitutionAccess) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionNotFound) {
+			response.Error(c, http.StatusNotFound, "Institution not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrMemberAlreadyExists) || errors.Is(err, domain.ErrDuplicateActiveInvitation) {
+			response.Error(c, http.StatusConflict, "Conflict", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInvalidInvitationEmail) ||
+			errors.Is(err, domain.ErrInvalidMembershipType) ||
+			errors.Is(err, domain.ErrInstitutionRoleNotFound) ||
+			errors.Is(err, domain.ErrCannotInviteAsRepresentative) {
+			response.Error(c, http.StatusBadRequest, "Validation error", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to create invitation", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusCreated, "Invitation created and email sent successfully", toInvitationResponseData(inv))
+}
+
+// ListInvitations godoc
+// @Summary      List educator invitations for an institution
+// @Description  Retrieve filtered, paginated list of educator invitations for an institution.
+// @Tags         institutions
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institution_id path string true "Institution UUID"
+// @Param        page query int false "Page number" default(1)
+// @Param        limit query int false "Page size limit" default(20)
+// @Param        status query string false "Filter by invitation status (pending, accepted, expired, revoked)"
+// @Param        search query string false "Search by educator email"
+// @Success      200 {object} response.Response
+// @Router       /institutions/{institution_id}/invitations [get]
+func (h *Handler) ListInvitations(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID is invalid")
+		return
+	}
+
+	instIDStr := c.Param("institution_id")
+	institutionID, err := uuid.Parse(instIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", err.Error())
+		return
+	}
+
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	status := c.Query("status")
+	membershipType := c.Query("membership_type")
+	roleIDStr := c.Query("role_id")
+	var roleID *uuid.UUID
+	if roleIDStr != "" && roleIDStr != "all" {
+		if parsed, err := uuid.Parse(roleIDStr); err == nil {
+			roleID = &parsed
+		}
+	}
+	search := c.Query("search")
+
+	filter := domain.InvitationFilter{
+		Page:           page,
+		Limit:          limit,
+		Status:         status,
+		MembershipType: membershipType,
+		RoleID:         roleID,
+		Search:         search,
+	}
+
+	invs, total, err := h.service.ListInvitations(c.Request.Context(), authUserID, institutionID, filter)
+	if err != nil {
+		if errors.Is(err, domain.ErrUnauthorizedInstitutionAccess) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionNotFound) {
+			response.Error(c, http.StatusNotFound, "Institution not found", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to list invitations", err.Error())
+		return
+	}
+
+	items := make([]InvitationResponseData, len(invs))
+	for i := range invs {
+		items[i] = toInvitationResponseData(&invs[i])
+	}
+
+	totalPages := 0
+	if limit > 0 {
+		totalPages = int(total) / limit
+		if int(total)%limit != 0 {
+			totalPages++
+		}
+	}
+
+	response.Success(c, http.StatusOK, "Invitations retrieved successfully", gin.H{
+		"items":       items,
+		"total":       total,
+		"page":        page,
+		"limit":       limit,
+		"total_pages": totalPages,
+	})
+}
+
+// GetInstitutionRoles godoc
+// @Summary      Get available institution roles
+// @Description  List institution-scoped roles available for assignment.
+// @Tags         institutions
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institution_id path string true "Institution UUID"
+// @Success      200 {object} response.Response{data=[]InstitutionRoleItem}
+// @Router       /institutions/{institution_id}/roles [get]
+func (h *Handler) GetInstitutionRoles(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID is invalid")
+		return
+	}
+
+	instIDStr := c.Param("institution_id")
+	institutionID, err := uuid.Parse(instIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", err.Error())
+		return
+	}
+
+	roles, err := h.service.GetInstitutionRoles(c.Request.Context(), authUserID, institutionID)
+	if err != nil {
+		if errors.Is(err, domain.ErrUnauthorizedInstitutionAccess) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionNotFound) {
+			response.Error(c, http.StatusNotFound, "Institution not found", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to retrieve roles", err.Error())
+		return
+	}
+
+	items := make([]InstitutionRoleItem, 0, len(roles))
+	for _, r := range roles {
+		desc := ""
+		if r.Description != nil {
+			desc = *r.Description
+		}
+		items = append(items, InstitutionRoleItem{
+			ID:          r.ID,
+			Name:        r.Name,
+			Slug:        r.Slug,
+			Description: desc,
+		})
+	}
+
+	response.Success(c, http.StatusOK, "Roles retrieved successfully", items)
+}
+
+// ValidateInvitation godoc
+// @Summary      Validate invitation token
+// @Description  Public endpoint to validate an educator invitation token and retrieve safe summary details.
+// @Tags         invitations
+// @Produce      json
+// @Param        token query string true "Raw invitation token"
+// @Success      200 {object} response.Response{data=service.InvitationValidationData}
+// @Router       /invitations/validate [get]
+func (h *Handler) ValidateInvitation(c *gin.Context) {
+	token := strings.TrimSpace(c.Query("token"))
+	if token == "" {
+		response.Error(c, http.StatusBadRequest, "Missing token", "token query parameter is required")
+		return
+	}
+
+	valData, err := h.service.ValidateInvitation(c.Request.Context(), token)
+	if err != nil {
+		if errors.Is(err, domain.ErrInvitationNotFound) {
+			response.Error(c, http.StatusNotFound, "Invitation not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInvitationExpired) {
+			response.Error(c, http.StatusGone, "Invitation has expired", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInvitationAlreadyAccepted) {
+			response.Error(c, http.StatusConflict, "Invitation has already been accepted", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInvitationRevoked) {
+			response.Error(c, http.StatusGone, "Invitation has been revoked", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to validate invitation", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Invitation validated successfully", valData)
+}
+
+// AcceptInvitation godoc
+// @Summary      Accept educator invitation
+// @Description  Accept an invitation and become an active member of the institution with the assigned role.
+// @Tags         invitations
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        request body AcceptInvitationRequest true "Accept invitation payload"
+// @Success      200 {object} response.Response
+// @Router       /invitations/accept [post]
+func (h *Handler) AcceptInvitation(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID is invalid")
+		return
+	}
+
+	var req AcceptInvitationRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid request payload", err.Error())
+		return
+	}
+
+	mem, err := h.service.AcceptInvitation(c.Request.Context(), authUserID, req.Token)
+	if err != nil {
+		if errors.Is(err, domain.ErrInvitationNotFound) {
+			response.Error(c, http.StatusNotFound, "Invitation not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInvitationExpired) {
+			response.Error(c, http.StatusGone, "Invitation has expired", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInvitationAlreadyAccepted) {
+			response.Error(c, http.StatusConflict, "Invitation has already been accepted", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInvitationRevoked) {
+			response.Error(c, http.StatusGone, "Invitation has been revoked", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInvitationEmailMismatch) {
+			response.Error(c, http.StatusForbidden, "Email mismatch", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrMemberAlreadyExists) {
+			response.Error(c, http.StatusConflict, "Already a member", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to accept invitation", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Invitation accepted successfully", mem)
+}
+
+// DeclineInvitation godoc
+// @Summary      Decline educator invitation
+// @Description  Decline an educator invitation.
+// @Tags         invitations
+// @Accept       json
+// @Produce      json
+// @Param        request body DeclineInvitationRequest true "Decline invitation payload"
+// @Success      200 {object} response.Response
+// @Router       /invitations/decline [post]
+func (h *Handler) DeclineInvitation(c *gin.Context) {
+	token := strings.TrimSpace(c.Query("token"))
+	if token == "" {
+		var req DeclineInvitationRequest
+		if err := c.ShouldBindJSON(&req); err == nil {
+			token = req.Token
+		}
+	}
+	if token == "" {
+		response.Error(c, http.StatusBadRequest, "Missing token", "invitation token is required")
+		return
+	}
+
+	err := h.service.DeclineInvitation(c.Request.Context(), token)
+	if err != nil {
+		if errors.Is(err, domain.ErrInvitationNotFound) {
+			response.Error(c, http.StatusNotFound, "Invitation not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInvitationExpired) {
+			response.Error(c, http.StatusGone, "Invitation has expired", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInvitationAlreadyAccepted) {
+			response.Error(c, http.StatusConflict, "Invitation has already been accepted", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to decline invitation", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Invitation declined successfully", nil)
+}
+
+// ResendInvitation godoc
+// @Summary      Resend educator invitation
+// @Description  Generates a fresh invitation token, updates expiration, and sends a new invitation email.
+// @Tags         institutions
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institution_id path string true "Institution UUID"
+// @Param        invitation_id path string true "Invitation UUID"
+// @Success      200 {object} response.Response{data=InvitationResponseData}
+// @Router       /institutions/{institution_id}/invitations/{invitation_id}/resend [post]
+func (h *Handler) ResendInvitation(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID is invalid")
+		return
+	}
+
+	instIDStr := c.Param("institution_id")
+	institutionID, err := uuid.Parse(instIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", err.Error())
+		return
+	}
+
+	invIDStr := c.Param("invitation_id")
+	invitationID, err := uuid.Parse(invIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid invitation ID", err.Error())
+		return
+	}
+
+	inv, _, err := h.service.ResendInvitation(c.Request.Context(), authUserID, institutionID, invitationID)
+	if err != nil {
+		if errors.Is(err, domain.ErrUnauthorizedToInvite) || errors.Is(err, domain.ErrUnauthorizedInstitutionAccess) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInvitationNotFound) {
+			response.Error(c, http.StatusNotFound, "Invitation not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInvitationAlreadyAccepted) || errors.Is(err, domain.ErrMemberAlreadyExists) {
+			response.Error(c, http.StatusConflict, "Conflict", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to resend invitation", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Invitation resent successfully", toInvitationResponseData(inv))
+}
+
+// RevokeInvitation godoc
+// @Summary      Revoke educator invitation
+// @Description  Revokes a pending invitation so that it can no longer be used.
+// @Tags         institutions
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institution_id path string true "Institution UUID"
+// @Param        invitation_id path string true "Invitation UUID"
+// @Success      200 {object} response.Response
+// @Router       /institutions/{institution_id}/invitations/{invitation_id}/revoke [post]
+func (h *Handler) RevokeInvitation(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID is invalid")
+		return
+	}
+
+	instIDStr := c.Param("institution_id")
+	institutionID, err := uuid.Parse(instIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", err.Error())
+		return
+	}
+
+	invIDStr := c.Param("invitation_id")
+	invitationID, err := uuid.Parse(invIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid invitation ID", err.Error())
+		return
+	}
+
+	err = h.service.RevokeInvitation(c.Request.Context(), authUserID, institutionID, invitationID)
+	if err != nil {
+		if errors.Is(err, domain.ErrUnauthorizedToInvite) || errors.Is(err, domain.ErrUnauthorizedInstitutionAccess) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInvitationNotFound) {
+			response.Error(c, http.StatusNotFound, "Invitation not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInvitationAlreadyAccepted) {
+			response.Error(c, http.StatusConflict, "Cannot revoke already accepted invitation", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to revoke invitation", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Invitation revoked successfully", nil)
+}
+
+// ListMembers godoc
+// @Summary      List institution members
+// @Description  List members belonging strictly to the institution with status, role, type filters and pagination.
+// @Tags         institutions
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institution_id path string true "Institution UUID"
+// @Param        page query int false "Page number"
+// @Param        limit query int false "Page size"
+// @Param        status query string false "Filter by status (active, pending, suspended, revoked, all)"
+// @Param        membership_type query string false "Filter by membership type (employee, contractor, guest)"
+// @Param        role query string false "Filter by role slug"
+// @Param        type query string false "Filter by type (employee, educator, learner, all)"
+// @Param        search query string false "Search query"
+// @Success      200 {object} response.Response{data=ListMembersResponseData}
+// @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Failure      403 {object} response.Response
+// @Router       /institutions/{institution_id}/members [get]
+func (h *Handler) ListMembers(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID is invalid")
+		return
+	}
+
+	instIDStr := c.Param("institution_id")
+	institutionID, err := uuid.Parse(instIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", err.Error())
+		return
+	}
+
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	status := c.Query("status")
+	membershipType := c.Query("membership_type")
+	role := c.Query("role")
+	mType := c.Query("type")
+	search := c.Query("search")
+
+	filter := domain.InstitutionMemberFilter{
+		Page:           page,
+		Limit:          limit,
+		Status:         status,
+		MembershipType: membershipType,
+		RoleSlug:       role,
+		Type:           mType,
+		Search:         search,
+	}
+
+	members, total, err := h.service.ListMembers(c.Request.Context(), authUserID, institutionID, filter)
+	if err != nil {
+		if errors.Is(err, domain.ErrUnauthorizedInstitutionAccess) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionNotFound) {
+			response.Error(c, http.StatusNotFound, "Institution not found", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to list members", err.Error())
+		return
+	}
+
+	items := make([]InstitutionMemberResponse, len(members))
+	for i, m := range members {
+		var joinedStr *string
+		if m.JoinedAt != nil {
+			s := m.JoinedAt.Format(time.RFC3339)
+			joinedStr = &s
+		}
+		var endedStr *string
+		if m.EndedAt != nil {
+			s := m.EndedAt.Format(time.RFC3339)
+			endedStr = &s
+		}
+
+		roles := make([]InstitutionRoleItem, len(m.Roles))
+		for ri, r := range m.Roles {
+			desc := ""
+			if r.Description != nil {
+				desc = *r.Description
+			}
+			roles[ri] = InstitutionRoleItem{
+				ID:          r.ID,
+				Name:        r.Name,
+				Slug:        r.Slug,
+				Description: desc,
+			}
+		}
+
+		items[i] = InstitutionMemberResponse{
+			ID:                   m.ID,
+			InstitutionID:        m.InstitutionID,
+			UserID:               m.UserID,
+			Email:                m.Email,
+			Name:                 m.Name,
+			AvatarURL:            m.AvatarURL,
+			Status:               m.Status,
+			MembershipType:       m.MembershipType,
+			Roles:                roles,
+			PrimaryRole:          m.PrimaryRole,
+			Department:           m.Department,
+			Phone:                m.Phone,
+			Bio:                  m.Bio,
+			Headline:             m.Headline,
+			YearsOfExperience:    m.YearsOfExperience,
+			QualificationSummary: m.QualificationSummary,
+			Reason:               m.Reason,
+			JoinedAt:             joinedStr,
+			EndedAt:              endedStr,
+			CreatedAt:            m.CreatedAt.Format(time.RFC3339),
+			UpdatedAt:            m.UpdatedAt.Format(time.RFC3339),
+		}
+	}
+
+	totalPages := 0
+	if limit > 0 {
+		totalPages = int(total) / limit
+		if int(total)%limit != 0 {
+			totalPages++
+		}
+	}
+
+	response.Success(c, http.StatusOK, "Members retrieved successfully", ListMembersResponseData{
+		Items:      items,
+		Total:      total,
+		Page:       page,
+		Limit:      limit,
+		TotalPages: totalPages,
+	})
+}
+
+// GetMemberByID godoc
+// @Summary      Get single institution member details
+// @Description  Get detailed information for a specific member strictly within the institution.
+// @Tags         institutions
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institution_id path string true "Institution UUID"
+// @Param        member_id path string true "Membership UUID"
+// @Success      200 {object} response.Response{data=InstitutionMemberResponse}
+// @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Failure      403 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Router       /institutions/{institution_id}/members/{member_id} [get]
+func (h *Handler) GetMemberByID(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID is invalid")
+		return
+	}
+
+	instIDStr := c.Param("institution_id")
+	institutionID, err := uuid.Parse(instIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", err.Error())
+		return
+	}
+
+	memberIDStr := c.Param("member_id")
+	memberID, err := uuid.Parse(memberIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid member ID", err.Error())
+		return
+	}
+
+	m, err := h.service.GetMemberByID(c.Request.Context(), authUserID, institutionID, memberID)
+	if err != nil {
+		if errors.Is(err, domain.ErrUnauthorizedInstitutionAccess) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionNotFound) {
+			response.Error(c, http.StatusNotFound, "Institution not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionMembershipNotFound) {
+			response.Error(c, http.StatusNotFound, "Member not found in this institution", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to retrieve member details", err.Error())
+		return
+	}
+
+	var joinedStr *string
+	if m.JoinedAt != nil {
+		s := m.JoinedAt.Format(time.RFC3339)
+		joinedStr = &s
+	}
+	var endedStr *string
+	if m.EndedAt != nil {
+		s := m.EndedAt.Format(time.RFC3339)
+		endedStr = &s
+	}
+
+	roles := make([]InstitutionRoleItem, len(m.Roles))
+	for ri, r := range m.Roles {
+		desc := ""
+		if r.Description != nil {
+			desc = *r.Description
+		}
+		roles[ri] = InstitutionRoleItem{
+			ID:          r.ID,
+			Name:        r.Name,
+			Slug:        r.Slug,
+			Description: desc,
+		}
+	}
+
+	resp := InstitutionMemberResponse{
+		ID:                   m.ID,
+		InstitutionID:        m.InstitutionID,
+		UserID:               m.UserID,
+		Email:                m.Email,
+		Name:                 m.Name,
+		AvatarURL:            m.AvatarURL,
+		Status:               m.Status,
+		MembershipType:       m.MembershipType,
+		Roles:                roles,
+		PrimaryRole:          m.PrimaryRole,
+		Department:           m.Department,
+		Phone:                m.Phone,
+		Bio:                  m.Bio,
+		Headline:             m.Headline,
+		YearsOfExperience:    m.YearsOfExperience,
+		QualificationSummary: m.QualificationSummary,
+		Reason:               m.Reason,
+		JoinedAt:             joinedStr,
+		EndedAt:              endedStr,
+		CreatedAt:            m.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:            m.UpdatedAt.Format(time.RFC3339),
+	}
+
+	response.Success(c, http.StatusOK, "Member retrieved successfully", resp)
+}
+
+// UpdateMemberStatus godoc
+// @Summary      Update institution member status
+// @Description  Update member status (active, suspended, revoked).
+// @Tags         institutions
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institution_id path string true "Institution UUID"
+// @Param        member_id path string true "Membership UUID"
+// @Param        request body UpdateMemberStatusRequest true "Status update payload"
+// @Success      200 {object} response.Response
+// @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Failure      403 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Router       /institutions/{institution_id}/members/{member_id}/status [patch]
+func (h *Handler) UpdateMemberStatus(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID is invalid")
+		return
+	}
+
+	instIDStr := c.Param("institution_id")
+	institutionID, err := uuid.Parse(instIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", err.Error())
+		return
+	}
+
+	memberIDStr := c.Param("member_id")
+	memberID, err := uuid.Parse(memberIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid member ID", err.Error())
+		return
+	}
+
+	var req UpdateMemberStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid request body", err.Error())
+		return
+	}
+
+	var reasonStr []string
+	if req.Reason != nil && strings.TrimSpace(*req.Reason) != "" {
+		reasonStr = append(reasonStr, strings.TrimSpace(*req.Reason))
+	}
+
+	err = h.service.UpdateMemberStatus(c.Request.Context(), authUserID, institutionID, memberID, req.Status, reasonStr...)
+	if err != nil {
+		if errors.Is(err, domain.ErrUnauthorizedInstitutionAccess) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionNotFound) {
+			response.Error(c, http.StatusNotFound, "Institution not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionMembershipNotFound) {
+			response.Error(c, http.StatusNotFound, "Member not found in this institution", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInvalidMemberStatus) {
+			response.Error(c, http.StatusBadRequest, "Invalid status", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to update member status", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Member status updated successfully", nil)
+}
+
+
