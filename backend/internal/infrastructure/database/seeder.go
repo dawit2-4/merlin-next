@@ -20,17 +20,116 @@ const (
 	SeederAdvisoryLockID = 74628491024
 )
 
-// SeedSystemDataAndAdmin seeds foundational roles/permissions and the initial administrator account.
+// Seeder defines the contract for all modular database seeders.
+type Seeder interface {
+	// Name returns a unique, human-readable identifier for the seeder.
+	Name() string
+	// Seed executes the seeding logic idempotently.
+	Seed(ctx context.Context, db *gorm.DB, cfg *config.Config) error
+}
+
+// AliasedSeeder is an optional interface allowing seeders to specify short alias names.
+type AliasedSeeder interface {
+	Seeder
+	Aliases() []string
+}
+
+// Registry coordinates and executes database seeders in a structured, dependency-ordered sequence.
+type Registry struct {
+	seeders []Seeder
+}
+
+// NewRegistry initializes an empty seeder registry.
+func NewRegistry() *Registry {
+	return &Registry{
+		seeders: make([]Seeder, 0),
+	}
+}
+
+// Register appends one or more seeders to the registry.
+func (r *Registry) Register(seeders ...Seeder) *Registry {
+	r.seeders = append(r.seeders, seeders...)
+	return r
+}
+
+// Seeders returns a copy of all registered seeders.
+func (r *Registry) Seeders() []Seeder {
+	out := make([]Seeder, len(r.seeders))
+	copy(out, r.seeders)
+	return out
+}
+
+// matchesName checks whether a seeder matches a given name or alias.
+func matchesName(s Seeder, target string) bool {
+	targetLower := strings.ToLower(strings.TrimSpace(target))
+	if strings.ToLower(s.Name()) == targetLower {
+		return true
+	}
+	if aliased, ok := s.(AliasedSeeder); ok {
+		for _, alias := range aliased.Aliases() {
+			if strings.ToLower(strings.TrimSpace(alias)) == targetLower {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Run executes registered seeders in order. If targetNames is provided, only matching seeders are run.
 // It is protected with a cluster-wide PostgreSQL advisory lock to ensure concurrency safety.
-func SeedSystemDataAndAdmin(d *Database, cfg *config.Config) error {
+func (r *Registry) Run(ctx context.Context, d *Database, cfg *config.Config, targetNames ...string) error {
 	if d == nil || d.DB == nil || d.sqlDB == nil {
-		return errors.New("cannot seed data on nil database connection")
+		return errors.New("cannot run seeders on nil database connection")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Minute)
-	defer cancel()
+	// 1. Determine seeders to run
+	var toRun []Seeder
+	if len(targetNames) == 0 {
+		toRun = r.seeders
+	} else {
+		targetMatched := make(map[string]bool)
+		for _, target := range targetNames {
+			trimmed := strings.ToLower(strings.TrimSpace(target))
+			if trimmed == "" {
+				continue
+			}
+			matched := false
+			for _, s := range r.seeders {
+				if matchesName(s, trimmed) {
+					// Avoid duplicates in toRun
+					alreadyAdded := false
+					for _, existing := range toRun {
+						if existing.Name() == s.Name() {
+							alreadyAdded = true
+							break
+						}
+					}
+					if !alreadyAdded {
+						toRun = append(toRun, s)
+					}
+					matched = true
+				}
+			}
+			targetMatched[trimmed] = matched
+		}
 
-	// 1. Acquire cluster-wide advisory lock
+		var unmatched []string
+		for target, matched := range targetMatched {
+			if !matched {
+				unmatched = append(unmatched, target)
+			}
+		}
+		if len(unmatched) > 0 {
+			return fmt.Errorf("seeder(s) not found in registry: %s", strings.Join(unmatched, ", "))
+		}
+	}
+
+	if len(toRun) == 0 {
+		log.Println("[SeederRegistry] No seeders to execute.")
+		return nil
+	}
+
+	// 2. Acquire cluster-wide advisory lock for concurrent startup safety
 	if _, err := d.sqlDB.ExecContext(ctx, "SELECT pg_advisory_lock($1);", SeederAdvisoryLockID); err != nil {
 		return fmt.Errorf("failed to acquire seeder advisory lock: %w", err)
 	}
@@ -38,21 +137,48 @@ func SeedSystemDataAndAdmin(d *Database, cfg *config.Config) error {
 		_, _ = d.sqlDB.ExecContext(context.Background(), "SELECT pg_advisory_unlock($1);", SeederAdvisoryLockID)
 	}()
 
-	// 2. Seed foundational platform system data (roles, permissions, role-permission links)
-	if err := SeedSystemData(d.DB.WithContext(ctx)); err != nil {
-		return fmt.Errorf("failed to seed system data: %w", err)
-	}
-
-	// 3. Seed initial platform administrator
-	if err := SeedInitialAdmin(d.DB.WithContext(ctx), cfg); err != nil {
-		return fmt.Errorf("failed to seed initial administrator: %w", err)
+	// 3. Execute each seeder in sequence
+	for _, s := range toRun {
+		start := time.Now()
+		log.Printf("[SeederRegistry] Executing seeder: %s...", s.Name())
+		if err := s.Seed(ctx, d.DB.WithContext(ctx), cfg); err != nil {
+			return fmt.Errorf("seeder '%s' failed: %w", s.Name(), err)
+		}
+		log.Printf("[SeederRegistry] Completed seeder: %s in %v", s.Name(), time.Since(start))
 	}
 
 	return nil
 }
 
-// SeedSystemData ensures foundational platform roles, permissions, and default mappings exist idempotently.
-func SeedSystemData(db *gorm.DB) error {
+// DefaultRegistry creates and returns a Registry configured with standard platform seeders in execution order.
+func DefaultRegistry() *Registry {
+	return NewRegistry().Register(
+		NewSystemDataSeeder(),
+		NewInitialAdminSeeder(),
+	)
+}
+
+// -------------------------------------------------------------------------
+// 1. SystemDataSeeder
+// -------------------------------------------------------------------------
+
+// SystemDataSeeder seeds foundational roles, permissions, and default mappings.
+type SystemDataSeeder struct{}
+
+// NewSystemDataSeeder initializes a new SystemDataSeeder.
+func NewSystemDataSeeder() *SystemDataSeeder {
+	return &SystemDataSeeder{}
+}
+
+func (s *SystemDataSeeder) Name() string {
+	return "system_roles_and_permissions"
+}
+
+func (s *SystemDataSeeder) Aliases() []string {
+	return []string{"system_data", "system", "roles", "permissions"}
+}
+
+func (s *SystemDataSeeder) Seed(ctx context.Context, db *gorm.DB, cfg *config.Config) error {
 	// 1. Ensure platform roles exist
 	rolesSQL := `
 		INSERT INTO roles (name, description, is_system, created_at, updated_at)
@@ -63,7 +189,7 @@ func SeedSystemData(db *gorm.DB) error {
 			('curriculum-lead', 'Oversees curricula, reviews content, and views platform analytics', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 		ON CONFLICT (name) DO NOTHING;
 	`
-	if err := db.Exec(rolesSQL).Error; err != nil {
+	if err := db.WithContext(ctx).Exec(rolesSQL).Error; err != nil {
 		return fmt.Errorf("failed to ensure platform roles: %w", err)
 	}
 
@@ -82,7 +208,7 @@ func SeedSystemData(db *gorm.DB) error {
 			('analytics:view', 'analytics', 'View platform analytics and reports', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 		ON CONFLICT (code) DO NOTHING;
 	`
-	if err := db.Exec(permsSQL).Error; err != nil {
+	if err := db.WithContext(ctx).Exec(permsSQL).Error; err != nil {
 		return fmt.Errorf("failed to ensure platform permissions: %w", err)
 	}
 
@@ -127,17 +253,38 @@ func SeedSystemData(db *gorm.DB) error {
 		  AND p.code IN ('content:create')
 		ON CONFLICT (role_id, permission_id) DO NOTHING;
 	`
-	if err := db.Exec(rolePermsSQL).Error; err != nil {
+	if err := db.WithContext(ctx).Exec(rolePermsSQL).Error; err != nil {
 		return fmt.Errorf("failed to map role permissions: %w", err)
 	}
 
 	return nil
 }
 
-// SeedInitialAdmin creates or validates the initial platform administrator account.
-// It is fully idempotent: if the account already exists, it preserves existing passwords
-// and profile data while ensuring active status, verified email, and administrative role assignment.
-func SeedInitialAdmin(db *gorm.DB, cfg *config.Config) error {
+// -------------------------------------------------------------------------
+// 2. InitialAdminSeeder
+// -------------------------------------------------------------------------
+
+// InitialAdminSeeder seeds or verifies the initial platform administrator account.
+type InitialAdminSeeder struct{}
+
+// NewInitialAdminSeeder initializes a new InitialAdminSeeder.
+func NewInitialAdminSeeder() *InitialAdminSeeder {
+	return &InitialAdminSeeder{}
+}
+
+func (s *InitialAdminSeeder) Name() string {
+	return "initial_administrator"
+}
+
+func (s *InitialAdminSeeder) Aliases() []string {
+	return []string{"initial_admin", "admin"}
+}
+
+func (s *InitialAdminSeeder) Seed(ctx context.Context, db *gorm.DB, cfg *config.Config) error {
+	if cfg == nil {
+		cfg = config.Load()
+	}
+
 	// 1. Production credentials validation
 	if cfg.App.Env == "production" {
 		if cfg.Admin.InitialPassword == "" || cfg.Admin.InitialPassword == "Admin@2026!" {
@@ -157,7 +304,7 @@ func SeedInitialAdmin(db *gorm.DB, cfg *config.Config) error {
 		Status        string
 		EmailVerified bool
 	}
-	err := db.Table("users").
+	err := db.WithContext(ctx).Table("users").
 		Select("id, email, status, email_verified").
 		Where("LOWER(email) = ? AND deleted_at IS NULL", cleanEmail).
 		First(&existingUser).Error
@@ -168,7 +315,7 @@ func SeedInitialAdmin(db *gorm.DB, cfg *config.Config) error {
 
 	// 3. Look up admin role ID
 	var adminRoleID int
-	if err := db.Table("roles").Where("name = 'admin'").Pluck("id", &adminRoleID).Error; err != nil || adminRoleID == 0 {
+	if err := db.WithContext(ctx).Table("roles").Where("name = 'admin'").Pluck("id", &adminRoleID).Error; err != nil || adminRoleID == 0 {
 		return fmt.Errorf("platform admin role not found in database: %w", err)
 	}
 
@@ -180,23 +327,23 @@ func SeedInitialAdmin(db *gorm.DB, cfg *config.Config) error {
 			VALUES (?, ?, CURRENT_TIMESTAMP)
 			ON CONFLICT (user_id, role_id) DO NOTHING;
 		`
-		if err := db.Exec(assignRoleSQL, existingUser.ID, adminRoleID).Error; err != nil {
+		if err := db.WithContext(ctx).Exec(assignRoleSQL, existingUser.ID, adminRoleID).Error; err != nil {
 			return fmt.Errorf("failed to ensure admin role for existing user: %w", err)
 		}
 
 		// Ensure active status and verified email if currently pending or unverified
 		if existingUser.Status == "pending" || !existingUser.EmailVerified {
 			now := time.Now().UTC()
-			_ = db.Table("users").Where("id = ?", existingUser.ID).Updates(map[string]interface{}{
+			_ = db.WithContext(ctx).Table("users").Where("id = ?", existingUser.ID).Updates(map[string]interface{}{
 				"status":            "active",
 				"email_verified":    true,
 				"email_verified_at": now,
 				"updated_at":        now,
 			})
-			log.Printf("Activated existing administrator account: %s", cleanEmail)
+			log.Printf("[InitialAdminSeeder] Activated existing administrator account: %s", cleanEmail)
 		}
 
-		log.Printf("Administrator account verified: %s (ID: %s)", cleanEmail, existingUser.ID)
+		log.Printf("[InitialAdminSeeder] Administrator account verified: %s (ID: %s)", cleanEmail, existingUser.ID)
 		return nil
 	}
 
@@ -209,7 +356,7 @@ func SeedInitialAdmin(db *gorm.DB, cfg *config.Config) error {
 	newAdminID := uuid.New()
 	now := time.Now().UTC()
 
-	err = db.Transaction(func(tx *gorm.DB) error {
+	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		insertUserSQL := `
 			INSERT INTO users (
 				id, email, password_hash, full_name, status,
@@ -241,6 +388,27 @@ func SeedInitialAdmin(db *gorm.DB, cfg *config.Config) error {
 		return err
 	}
 
-	log.Printf("Initial administrator account created successfully: %s (ID: %s)", cleanEmail, newAdminID)
+	log.Printf("[InitialAdminSeeder] Initial administrator account created successfully: %s (ID: %s)", cleanEmail, newAdminID)
 	return nil
+}
+
+// -------------------------------------------------------------------------
+// Backward Compatibility Helpers
+// -------------------------------------------------------------------------
+
+// SeedSystemDataAndAdmin executes all seeders in DefaultRegistry().
+func SeedSystemDataAndAdmin(d *Database, cfg *config.Config) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Minute)
+	defer cancel()
+	return DefaultRegistry().Run(ctx, d, cfg)
+}
+
+// SeedSystemData executes the system roles and permissions seeder directly.
+func SeedSystemData(db *gorm.DB) error {
+	return NewSystemDataSeeder().Seed(context.Background(), db, nil)
+}
+
+// SeedInitialAdmin executes the initial administrator seeder directly.
+func SeedInitialAdmin(db *gorm.DB, cfg *config.Config) error {
+	return NewInitialAdminSeeder().Seed(context.Background(), db, cfg)
 }

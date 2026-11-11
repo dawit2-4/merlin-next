@@ -28,7 +28,8 @@ import (
 // @description     Type "Bearer" followed by a space and JWT token.
 func main() {
 	migrateOnly := flag.Bool("migrate-only", false, "Run pending database migrations and exit")
-	seedOnly := flag.Bool("seed-only", false, "Run database seeder and exit")
+	seedOnly := flag.Bool("seed-only", false, "Run all registered database seeders and exit")
+	seedTarget := flag.String("seed", "", "Run a specific database seeder by name or alias (e.g. system_roles_and_permissions, initial_admin) and exit")
 	flag.Parse()
 
 	// 1. Load and validate configuration
@@ -59,15 +60,28 @@ func main() {
 		return
 	}
 
-	// 4 & 5. Seed system data (platform roles, permissions) and initial administrator
-	log.Println("Seeding system data and verifying initial administrator...")
-	if err := database.SeedSystemDataAndAdmin(db, cfg); err != nil {
-		log.Fatalf("Database seeding failed: %v", err)
+	// 4 & 5. Seed system data and initial administrator via structured Seeder Registry
+	if *seedTarget != "" {
+		log.Printf("Executing target seeder: %s...", *seedTarget)
+		if err := database.DefaultRegistry().Run(context.Background(), db, cfg, *seedTarget); err != nil {
+			log.Fatalf("Database seeding failed: %v", err)
+		}
+		log.Printf("Target seeder '%s' completed successfully. Exiting.", *seedTarget)
+		return
 	}
 
 	if *seedOnly {
+		log.Println("Executing all registered database seeders...")
+		if err := database.DefaultRegistry().Run(context.Background(), db, cfg); err != nil {
+			log.Fatalf("Database seeding failed: %v", err)
+		}
 		log.Println("Seeding completed successfully (-seed-only flag specified). Exiting.")
 		return
+	}
+
+	log.Println("Running database seeders...")
+	if err := database.DefaultRegistry().Run(context.Background(), db, cfg); err != nil {
+		log.Fatalf("Database seeding failed: %v", err)
 	}
 
 	// 6. Initialize HTTP delivery layer and start HTTP server
