@@ -27,11 +27,10 @@ Startup sequence:
 1. Load & validate configuration (`config.Load()`, `config.Validate()`)
 2. Connect to database (`database.Connect()`)
 3. Execute pending forward migrations under cluster-wide advisory lock (`database.Migrate()`)
-4. Seed platform roles, permissions, and role-permission mappings (`database.SeedSystemData()`)
-5. Seed or verify initial administrator account (`database.SeedInitialAdmin()`)
-6. Start HTTP server
+4. Execute registered seeders in dependency order via Seeder Registry (`database.DefaultRegistry().Run()`)
+5. Start HTTP server
 
-### 2. Run Migrations via Backend CLI
+### 2. Run Migrations & Seeders via Backend CLI
 To run pending migrations without starting the HTTP web server:
 
 ```bash
@@ -39,11 +38,26 @@ cd backend
 go run cmd/server/main.go -migrate-only
 ```
 
-To run only the database seeder:
+To run all registered database seeders:
 
 ```bash
 cd backend
 go run cmd/server/main.go -seed-only
+```
+
+To run a specific seeder by name or alias:
+
+```bash
+# Seed roles and permissions
+cd backend
+go run cmd/server/main.go -seed=system_roles_and_permissions
+# (or aliases: roles, system, permissions)
+go run cmd/server/main.go -seed=roles
+
+# Seed initial administrator
+go run cmd/server/main.go -seed=initial_administrator
+# (or aliases: admin, initial_admin)
+go run cmd/server/main.go -seed=admin
 ```
 
 ### 3. External Tool Compatibility (golang-migrate)

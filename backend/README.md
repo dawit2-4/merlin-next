@@ -91,9 +91,22 @@ To initialize or migrate the database without starting the HTTP server:
 go run cmd/server/main.go -migrate-only
 ```
 
-To run only the database seeder:
+To run all database seeders:
 ```bash
 go run cmd/server/main.go -seed-only
+```
+
+To run a specific seeder by name or alias via the Seeder Registry:
+```bash
+# Seed only system roles and permissions
+go run cmd/server/main.go -seed=system_roles_and_permissions
+# or using aliases:
+go run cmd/server/main.go -seed=roles
+
+# Seed only initial platform administrator
+go run cmd/server/main.go -seed=initial_administrator
+# or using aliases:
+go run cmd/server/main.go -seed=admin
 ```
 
 ### Initial Administrator Credentials
