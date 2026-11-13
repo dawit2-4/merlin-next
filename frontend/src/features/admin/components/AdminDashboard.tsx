@@ -86,6 +86,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
   const [isRoleModalOpen, setIsRoleModalOpen] = useState<boolean>(false);
   const [editingRole, setEditingRole] = useState<RoleItem | null>(null);
   const [selectedRoleForDetail, setSelectedRoleForDetail] = useState<RoleItem | null>(null);
+  const [selectedRoleDetailTab, setSelectedRoleDetailTab] = useState<"permissions" | "users" | "institutions">("permissions");
+  const [isRoleMenuOpen, setIsRoleMenuOpen] = useState<boolean>(false);
+  const [showUserMatrix, setShowUserMatrix] = useState<boolean>(false);
   const [viewerDoc, setViewerDoc] = useState<{
     url: string;
     name: string;
@@ -97,6 +100,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
     verificationStatus?: string;
     learnerProfileId: string;
   } | null>(null);
+
+  // Close role menu on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest("[data-role-menu]")) {
+        setIsRoleMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   // Permission Matrix selection
   const [selectedMatrixUserId, setSelectedMatrixUserId] = useState<string>("");
@@ -1828,278 +1843,354 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
             {/* ============================================================== */}
             {activeTab === "roles" && (
               <div className="px-6 sm:px-8 pb-8 space-y-6">
-                {/* Roles Cards */}
-                <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-sm">
-                  <div className="flex items-center justify-between mb-5">
-                    <div>
-                      <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                        Platform Roles & RBAC Definitions
-                      </h3>
-                      <p className="text-xs text-slate-400">
-                        Create custom roles with scoped permissions and manage access rights
-                      </p>
-                    </div>
+                {/* 1. Header Card Matching Reference */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div>
+                    <h2 className="font-heading font-extrabold text-xl text-slate-900 dark:text-white tracking-tight">
+                      Roles &amp; Permissions
+                    </h2>
+                    <p className="text-xs text-slate-400 dark:text-slate-400 mt-1">
+                      Review your members roles and allocate permissions
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 relative" data-role-menu>
                     <button
+                      type="button"
                       onClick={() => {
                         setEditingRole(null);
                         setIsRoleModalOpen(true);
                       }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#674FF5] hover:bg-[#583fdf] shadow-md shadow-purple-500/20 transition-all"
+                      className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#674FF5] hover:bg-[#583fdf] shadow-sm transition-all flex items-center gap-2 cursor-pointer"
                     >
-                      <Plus className="w-4 h-4" />
-                      <span>Create New Role</span>
+                      <span>Manage Roles</span>
                     </button>
-                  </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {roles.map((role) => (
+                    <button
+                      type="button"
+                      onClick={() => setIsRoleMenuOpen(!isRoleMenuOpen)}
+                      className={`p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer ${
+                        isRoleMenuOpen ? "border-[#674FF5]/50 text-[#674FF5]" : ""
+                      }`}
+                      title="More options"
+                    >
+                      <MoreHorizontal className="w-4 h-4" />
+                    </button>
+
+                    {isRoleMenuOpen && (
+                      <div className="absolute right-0 top-full mt-2 w-56 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 shadow-xl py-1.5 z-40 text-xs animate-in fade-in zoom-in-95 duration-100">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsRoleMenuOpen(false);
+                            setEditingRole(null);
+                            setIsRoleModalOpen(true);
+                          }}
+                          className="w-full text-left px-3.5 py-2 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2.5 transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5 text-[#674FF5]" />
+                          <span>Create New Role</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsRoleMenuOpen(false);
+                            loadData(true);
+                          }}
+                          className="w-full text-left px-3.5 py-2 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2.5 transition-colors cursor-pointer"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
+                          <span>Refresh Roles &amp; Stats</span>
+                        </button>
+                        <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsRoleMenuOpen(false);
+                            setShowUserMatrix(!showUserMatrix);
+                          }}
+                          className="w-full text-left px-3.5 py-2 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2.5 transition-colors cursor-pointer"
+                        >
+                          <Sliders className="w-3.5 h-3.5 text-slate-400" />
+                          <span>{showUserMatrix ? "Hide User Role Matrix" : "Show User Role Matrix"}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* 2. Roles 2-Column Cards Grid Matching Screenshot */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {roles.map((role) => {
+                    const assignedUsersCount =
+                      users.filter((u) =>
+                        (u.roles || [])
+                          .map((r) => r.toLowerCase())
+                          .includes(role.name.toLowerCase())
+                      ).length || role.user_count || 0;
+
+                    const countLabel = /admin/i.test(role.name)
+                      ? `${assignedUsersCount} Manager`
+                      : `${assignedUsersCount} Member${assignedUsersCount === 1 ? "" : "s"}`;
+
+                    const scopeLabel = role.is_system ? "Organization" : "Team";
+
+                    // Button label matching screenshot
+                    const addNewBtnLabel = /organization admin/i.test(role.name)
+                      ? "Add New Manager"
+                      : /admin/i.test(role.name)
+                      ? `Add New ${role.name}`
+                      : `Add New ${role.name}`;
+
+                    return (
                       <div
                         key={role.id}
-                        onClick={() => setSelectedRoleForDetail(role)}
-                        className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 hover:border-purple-300 dark:hover:border-purple-800 hover:shadow-md transition-all flex flex-col justify-between cursor-pointer group"
+                        className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-xs flex flex-col justify-between hover:border-[#674FF5]/30 hover:shadow-md transition-all group"
                       >
                         <div>
-                          <div className="flex items-center justify-between mb-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="font-extrabold text-sm capitalize text-slate-900 dark:text-white group-hover:text-[#674FF5] transition-colors truncate">
-                                {role.name}
-                              </span>
-                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider bg-slate-200/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
-                                {role.is_system ? "System" : "Custom"}
-                              </span>
-                            </div>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 dark:bg-purple-950/60 text-[#674FF5] dark:text-purple-300 flex-shrink-0">
-                              {role.user_count} users
+                          {/* Top row: Role Name & Count Pill Badge */}
+                          <div className="flex items-start justify-between gap-3 mb-1">
+                            <h3 className="font-heading font-extrabold text-base text-slate-900 dark:text-white capitalize tracking-tight group-hover:text-[#674FF5] transition-colors">
+                              {role.name}
+                            </h3>
+                            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex-shrink-0">
+                              {countLabel}
                             </span>
                           </div>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 min-h-[36px] line-clamp-2">
-                            {role.description || "System standard platform role."}
+
+                          {/* Second row: Scope */}
+                          <p className="text-xs font-medium text-slate-400">
+                            Scope: {scopeLabel}
+                          </p>
+
+                          {/* Third row: Description */}
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-3 mb-6 line-clamp-2 min-h-[36px]">
+                            {role.description || "Full access to manage role members, permissions, and scoped settings."}
                           </p>
                         </div>
 
-                        <div>
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
-                            Permissions ({role.permissions?.length || 0})
-                          </span>
-                          <div className="flex flex-wrap gap-1 mb-4">
-                            {role.permissions?.slice(0, 4).map((p) => (
-                              <span
-                                key={p.id}
-                                className="px-2 py-0.5 rounded text-[10px] font-mono bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
-                              >
-                                {p.code}
-                              </span>
-                            ))}
-                            {(role.permissions?.length || 0) > 4 && (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
-                                +{(role.permissions?.length || 0) - 4} more
-                              </span>
-                            )}
-                          </div>
+                        {/* Bottom row: Action Buttons */}
+                        <div className="flex items-center justify-between gap-3 pt-2">
+                          {/* Left: View Managers */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedRoleDetailTab("users");
+                              setSelectedRoleForDetail(role);
+                            }}
+                            className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+                          >
+                            View Managers
+                          </button>
 
-                          <div className="pt-3 border-t border-slate-200/60 dark:border-slate-800 flex items-center justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedRoleForDetail(role);
-                              }}
-                              className="text-xs font-bold text-[#674FF5] dark:text-purple-400 hover:underline flex items-center gap-1 cursor-pointer"
-                            >
-                              <span>View Details &rarr;</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setEditingRole(role);
-                                setIsRoleModalOpen(true);
-                              }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-[#674FF5] dark:hover:text-purple-300 hover:border-[#674FF5]/50 shadow-sm transition-all cursor-pointer"
-                            >
-                              <Sliders className="w-3.5 h-3.5 text-[#674FF5]" />
-                              <span>Edit Permissions</span>
-                            </button>
-                          </div>
+                          {/* Right: Add New ... */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedRoleDetailTab("institutions");
+                              setSelectedRoleForDetail(role);
+                            }}
+                            className="px-4 py-2 rounded-xl border border-[#674FF5]/30 text-[#674FF5] dark:text-purple-300 hover:bg-[#674FF5]/5 text-xs font-semibold transition-all cursor-pointer"
+                          >
+                            {addNewBtnLabel}
+                          </button>
                         </div>
                       </div>
-                    ))}
-                  </div>
+                    );
+                  })}
+
+                  {/* Dashed Create New Role Card */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingRole(null);
+                      setIsRoleModalOpen(true);
+                    }}
+                    className="border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-[#674FF5]/60 dark:hover:border-purple-600 rounded-2xl bg-white/40 dark:bg-slate-900/30 hover:bg-white dark:hover:bg-slate-900/70 transition-all flex flex-col items-center justify-center p-8 cursor-pointer group min-h-[190px] text-center"
+                  >
+                    <div className="w-10 h-10 rounded-full border border-slate-300 dark:border-slate-700 group-hover:border-[#674FF5] text-slate-400 group-hover:text-[#674FF5] flex items-center justify-center mb-3 transition-colors">
+                      <Plus className="w-4 h-4 stroke-[2.5]" />
+                    </div>
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300 group-hover:text-[#674FF5] transition-colors">
+                      Create New Role
+                    </span>
+                  </button>
                 </div>
 
-                {/* Direct User Permission Toggle Matrix */}
-                <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-sm">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-                    <div>
-                      <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                        User Role Activation & Management
-                      </h3>
-                      <p className="text-xs text-slate-400">
-                        Activate or deactivate platform roles for a user. All associated permissions apply automatically.
-                      </p>
-                    </div>
-
-                    {/* User Selector Dropdown */}
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-slate-400">Select User:</span>
-                      <select
-                        value={selectedMatrixUserId}
-                        onChange={(e) => setSelectedMatrixUserId(e.target.value)}
-                        className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#674FF5]/30"
-                      >
-                        {users.map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.email} ({u.roles?.join(", ") || "user"})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {selectedMatrixUser && (
-                    <div className="space-y-6">
-                      {/* Active Status & Effective Permissions Bar */}
-                      <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 space-y-3">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs text-slate-500 dark:text-slate-400">Managing user:</span>
-                            <span className="text-xs font-mono font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/60 px-2 py-0.5 rounded-lg border border-purple-200 dark:border-purple-800">
-                              {selectedMatrixUser.email}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2 text-xs">
-                            <span className="text-slate-400">Active Roles:</span>
-                            <span className="font-bold text-slate-900 dark:text-white">
-                              {selectedMatrixUser.roles?.length || 0}
-                            </span>
-                            <span className="text-slate-300 dark:text-slate-700">•</span>
-                            <span className="text-slate-400">Effective Permissions:</span>
-                            <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                              {selectedMatrixUser.permissions?.length || 0}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* List of active permissions the user currently holds from their active roles */}
-                        <div>
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
-                            Inherited Operational Permissions ({selectedMatrixUser.permissions?.length || 0})
-                          </span>
-                          <div className="flex flex-wrap gap-1">
-                            {(selectedMatrixUser.permissions || []).length === 0 ? (
-                              <span className="text-xs text-slate-400 italic">
-                                No permissions granted. Activate a role below to grant permissions.
-                              </span>
-                            ) : (
-                              selectedMatrixUser.permissions.map((code) => (
-                                <span
-                                  key={code}
-                                  className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60"
-                                >
-                                  {code}
-                                </span>
-                              ))
-                            )}
-                          </div>
-                        </div>
+                {/* Optional Expandable User Role Matrix */}
+                {showUserMatrix && (
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-xs space-y-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                          User Role Activation &amp; Management
+                        </h3>
+                        <p className="text-xs text-slate-400">
+                          Activate or deactivate platform roles for a user. All associated permissions apply automatically.
+                        </p>
                       </div>
 
-                      {/* Role Activation Cards Grid */}
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {roles.map((role) => {
-                          const isActive = (selectedMatrixUser.roles || []).includes(role.name);
-                          return (
-                            <div
-                              key={role.id}
-                              className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
-                                isActive
-                                  ? "bg-purple-50/60 dark:bg-purple-950/30 border-purple-300 dark:border-purple-800/80 shadow-sm"
-                                  : "bg-white dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 opacity-80 hover:opacity-100"
-                              }`}
-                            >
-                              <div>
-                                <div className="flex items-center justify-between mb-2">
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-extrabold text-sm capitalize text-slate-900 dark:text-white">
-                                      {role.name}
-                                    </span>
-                                    {role.is_system && (
-                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500">
-                                        System
+                      {/* User Selector Dropdown */}
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-slate-400">Select User:</span>
+                        <select
+                          value={selectedMatrixUserId}
+                          onChange={(e) => setSelectedMatrixUserId(e.target.value)}
+                          className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#674FF5]/30 cursor-pointer"
+                        >
+                          {users.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.email} ({u.roles?.join(", ") || "user"})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {selectedMatrixUser && (
+                      <div className="space-y-6">
+                        {/* Active Status & Effective Permissions Bar */}
+                        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 space-y-3">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-slate-500 dark:text-slate-400">Managing user:</span>
+                              <span className="text-xs font-mono font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/60 px-2 py-0.5 rounded-lg border border-purple-200 dark:border-purple-800">
+                                {selectedMatrixUser.email}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 text-xs">
+                              <span className="text-slate-400">Active Roles:</span>
+                              <span className="font-bold text-slate-900 dark:text-white">
+                                {selectedMatrixUser.roles?.length || 0}
+                              </span>
+                              <span className="text-slate-300 dark:text-slate-700">•</span>
+                              <span className="text-slate-400">Effective Permissions:</span>
+                              <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                                {selectedMatrixUser.permissions?.length || 0}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
+                              Inherited Operational Permissions ({selectedMatrixUser.permissions?.length || 0})
+                            </span>
+                            <div className="flex flex-wrap gap-1">
+                              {(selectedMatrixUser.permissions || []).length === 0 ? (
+                                <span className="text-xs text-slate-400 italic">
+                                  No permissions granted. Activate a role below to grant permissions.
+                                </span>
+                              ) : (
+                                selectedMatrixUser.permissions.map((code) => (
+                                  <span
+                                    key={code}
+                                    className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60"
+                                  >
+                                    {code}
+                                  </span>
+                                ))
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Role Activation Cards Grid */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                          {roles.map((role) => {
+                            const isActive = (selectedMatrixUser.roles || []).includes(role.name);
+                            return (
+                              <div
+                                key={role.id}
+                                className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
+                                  isActive
+                                    ? "bg-purple-50/60 dark:bg-purple-950/30 border-purple-300 dark:border-purple-800/80 shadow-sm"
+                                    : "bg-white dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 opacity-80 hover:opacity-100"
+                                }`}
+                              >
+                                <div>
+                                  <div className="flex items-center justify-between mb-2">
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-extrabold text-sm capitalize text-slate-900 dark:text-white">
+                                        {role.name}
                                       </span>
-                                    )}
+                                      {role.is_system && (
+                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500">
+                                          System
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                        isActive
+                                          ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60"
+                                          : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                                      }`}
+                                    >
+                                      {isActive ? "Active" : "Inactive"}
+                                    </span>
                                   </div>
 
-                                  <span
-                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                      isActive
-                                        ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60"
-                                        : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                                  <p className="text-xs text-slate-500 dark:text-slate-400 mb-3 min-h-[32px]">
+                                    {role.description || "Platform access role."}
+                                  </p>
+
+                                  <div className="mb-4">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                                      Grants {role.permissions?.length || 0} Permissions:
+                                    </span>
+                                    <div className="flex flex-wrap gap-1">
+                                      {role.permissions?.slice(0, 3).map((p) => (
+                                        <span
+                                          key={p.id}
+                                          className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+                                        >
+                                          {p.code}
+                                        </span>
+                                      ))}
+                                      {(role.permissions?.length || 0) > 3 && (
+                                        <span className="px-1.5 py-0.5 rounded text-[9px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                                          +{(role.permissions?.length || 0) - 3} more
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800/80 flex items-center justify-between">
+                                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                                    {isActive ? "Role Active" : "Role Inactive"}
+                                  </span>
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleToggleUserRole(
+                                        selectedMatrixUser.id,
+                                        role.id,
+                                        isActive,
+                                        role.name
+                                      )
+                                    }
+                                    className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 cursor-pointer ${
+                                      isActive ? "bg-[#674FF5]" : "bg-slate-300 dark:bg-slate-700"
                                     }`}
                                   >
-                                    {isActive ? "Active" : "Inactive"}
-                                  </span>
-                                </div>
-
-                                <p className="text-xs text-slate-500 dark:text-slate-400 mb-3 min-h-[32px]">
-                                  {role.description || "Platform access role."}
-                                </p>
-
-                                <div className="mb-4">
-                                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                                    Grants {role.permissions?.length || 0} Permissions:
-                                  </span>
-                                  <div className="flex flex-wrap gap-1">
-                                    {role.permissions?.slice(0, 3).map((p) => (
-                                      <span
-                                        key={p.id}
-                                        className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
-                                      >
-                                        {p.code}
-                                      </span>
-                                    ))}
-                                    {(role.permissions?.length || 0) > 3 && (
-                                      <span className="px-1.5 py-0.5 rounded text-[9px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
-                                        +{(role.permissions?.length || 0) - 3} more
-                                      </span>
-                                    )}
-                                  </div>
+                                    <span
+                                      className={`w-4 h-4 rounded-full bg-white block absolute top-1 transition-transform ${
+                                        isActive ? "right-1" : "left-1"
+                                      }`}
+                                    />
+                                  </button>
                                 </div>
                               </div>
-
-                              <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800/80 flex items-center justify-between">
-                                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                                  {isActive ? "Role Active" : "Role Inactive"}
-                                </span>
-
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleToggleUserRole(
-                                      selectedMatrixUser.id,
-                                      role.id,
-                                      isActive,
-                                      role.name
-                                    )
-                                  }
-                                  className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 cursor-pointer ${
-                                    isActive ? "bg-[#674FF5]" : "bg-slate-300 dark:bg-slate-700"
-                                  }`}
-                                >
-                                  <span
-                                    className={`w-4 h-4 rounded-full bg-white block absolute top-1 transition-transform ${
-                                      isActive ? "right-1" : "left-1"
-                                    }`}
-                                  />
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </main>
@@ -2133,6 +2224,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
               .map((r) => r.toLowerCase())
               .includes(selectedRoleForDetail.name.toLowerCase())
           )}
+          initialTab={selectedRoleDetailTab}
           isOpen={Boolean(selectedRoleForDetail)}
           onClose={() => setSelectedRoleForDetail(null)}
           onEditRole={(role) => {
