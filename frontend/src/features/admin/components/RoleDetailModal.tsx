@@ -36,6 +36,7 @@ interface RoleDetailModalProps {
   onClose: () => void;
   onEditRole?: (role: RoleItem) => void;
   onSelectUser?: (user: AdminUserListItem) => void;
+  initialTab?: "permissions" | "users" | "institutions";
 }
 
 export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
@@ -45,9 +46,19 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
   onClose,
   onEditRole,
   onSelectUser,
+  initialTab = "permissions",
 }) => {
-  const [activeTab, setActiveTab] = useState<"permissions" | "users" | "institutions">("permissions");
+  const [activeTab, setActiveTab] = useState<"permissions" | "users" | "institutions">(
+    initialTab || "permissions"
+  );
   const [userSearch, setUserSearch] = useState("");
+
+  // Sync activeTab when modal opens or initialTab changes
+  React.useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab || "permissions");
+    }
+  }, [isOpen, initialTab]);
 
   // Assign to Institutions state
   const [institutions, setInstitutions] = useState<AdminInstitutionListItem[]>([]);
