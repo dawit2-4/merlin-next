@@ -207,6 +207,38 @@ func (m *mockService) UpdateMemberStatus(ctx context.Context, authUserID uuid.UU
 	return nil
 }
 
+func (m *mockService) GetInstitutionPermissions(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID) ([]domain.Permission, error) {
+	return nil, nil
+}
+
+func (m *mockService) UpdateRolePermissions(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, roleID uuid.UUID, permissionIDs []int) (*domain.InstitutionRole, error) {
+	return &domain.InstitutionRole{ID: roleID, InstitutionID: institutionID}, nil
+}
+
+func (m *mockService) ToggleRolePermission(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, roleID uuid.UUID, permissionID int, granted bool) (*domain.InstitutionRole, error) {
+	return &domain.InstitutionRole{ID: roleID, InstitutionID: institutionID}, nil
+}
+
+func (m *mockService) GetRolesByInstitutionID(ctx context.Context, institutionID uuid.UUID) ([]domain.InstitutionRole, error) {
+	return nil, nil
+}
+
+func (m *mockService) AssignRoleToInstitution(ctx context.Context, institutionID uuid.UUID, name string, slug string, description string, permissionIDs []int) (*domain.InstitutionRole, error) {
+	return nil, nil
+}
+
+func (m *mockService) AssignPlatformRoleToInstitutions(ctx context.Context, platformRoleID int, institutionIDs []uuid.UUID) ([]*domain.InstitutionRole, error) {
+	return nil, nil
+}
+
+func (m *mockService) DeleteInstitutionRole(ctx context.Context, institutionID uuid.UUID, roleID uuid.UUID) error {
+	return nil
+}
+
+func (m *mockService) AssignMemberRole(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, memberID uuid.UUID, roleID uuid.UUID) (*domain.InstitutionMember, error) {
+	return nil, nil
+}
+
 
 func (m *mockService) SetMailer(mailer emailInfra.Mailer)               {}
 func (m *mockService) SetUserRepo(ur authDomain.UserRepository)        {}

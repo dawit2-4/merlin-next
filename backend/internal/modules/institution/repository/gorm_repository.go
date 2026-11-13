@@ -1339,6 +1339,107 @@ func (r *GormInstitutionRepository) GetRoleByID(ctx context.Context, roleID uuid
 	return &role, nil
 }
 
+// ListAvailablePermissions returns all available platform permissions.
+func (r *GormInstitutionRepository) ListAvailablePermissions(ctx context.Context) ([]domain.Permission, error) {
+	var perms []domain.Permission
+	err := r.db.WithContext(ctx).
+		Order("module ASC, code ASC").
+		Find(&perms).Error
+	if err != nil {
+		return nil, err
+	}
+	return perms, nil
+}
+
+// ListPermissionsByInstitutionRoles returns distinct permissions associated with the institution's supported roles in institution_roles.
+func (r *GormInstitutionRepository) ListPermissionsByInstitutionRoles(ctx context.Context, institutionID uuid.UUID) ([]domain.Permission, error) {
+	var perms []domain.Permission
+	err := r.db.WithContext(ctx).
+		Distinct("permissions.*").
+		Joins("JOIN institution_role_permissions irp ON irp.permission_id = permissions.id").
+		Joins("JOIN institution_roles ir ON ir.id = irp.institution_role_id").
+		Where("ir.institution_id = ?", institutionID).
+		Order("permissions.module ASC, permissions.code ASC").
+		Find(&perms).Error
+	if err != nil {
+		return nil, err
+	}
+	if len(perms) == 0 {
+		return r.ListAvailablePermissions(ctx)
+	}
+	return perms, nil
+}
+
+// GetPermissionByID retrieves a single permission by its integer ID.
+func (r *GormInstitutionRepository) GetPermissionByID(ctx context.Context, id int) (*domain.Permission, error) {
+	var perm domain.Permission
+	err := r.db.WithContext(ctx).
+		Where("id = ?", id).
+		First(&perm).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domain.ErrPermissionNotFound
+		}
+		return nil, err
+	}
+	return &perm, nil
+}
+
+// GetPermissionByCode retrieves a single permission by its unique code string.
+func (r *GormInstitutionRepository) GetPermissionByCode(ctx context.Context, code string) (*domain.Permission, error) {
+	var perm domain.Permission
+	err := r.db.WithContext(ctx).
+		Where("code = ?", strings.TrimSpace(code)).
+		First(&perm).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domain.ErrPermissionNotFound
+		}
+		return nil, err
+	}
+	return &perm, nil
+}
+
+// UpdateRolePermissions sets the exact list of permissions assigned to an institution role.
+func (r *GormInstitutionRepository) UpdateRolePermissions(ctx context.Context, roleID uuid.UUID, permissionIDs []int) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Delete existing associations
+		if err := tx.Where("institution_role_id = ?", roleID).Delete(&domain.InstitutionRolePermission{}).Error; err != nil {
+			return err
+		}
+		if len(permissionIDs) == 0 {
+			return nil
+		}
+		now := time.Now()
+		items := make([]domain.InstitutionRolePermission, len(permissionIDs))
+		for i, pid := range permissionIDs {
+			items[i] = domain.InstitutionRolePermission{
+				InstitutionRoleID: roleID,
+				PermissionID:      pid,
+				CreatedAt:         now,
+			}
+		}
+		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&items).Error
+	})
+}
+
+// ToggleRolePermission grants or revokes a single permission for an institution role.
+func (r *GormInstitutionRepository) ToggleRolePermission(ctx context.Context, roleID uuid.UUID, permissionID int, granted bool) error {
+	if granted {
+		item := domain.InstitutionRolePermission{
+			InstitutionRoleID: roleID,
+			PermissionID:      permissionID,
+			CreatedAt:         time.Now(),
+		}
+		return r.db.WithContext(ctx).
+			Clauses(clause.OnConflict{DoNothing: true}).
+			Create(&item).Error
+	}
+	return r.db.WithContext(ctx).
+		Where("institution_role_id = ? AND permission_id = ?", roleID, permissionID).
+		Delete(&domain.InstitutionRolePermission{}).Error
+}
+
 // IsUserMemberOfInstitution checks if a user with the specified email has an active membership in the institution.
 func (r *GormInstitutionRepository) IsUserMemberOfInstitution(ctx context.Context, institutionID uuid.UUID, email string) (bool, error) {
 	normalizedEmail := strings.ToLower(strings.TrimSpace(email))
@@ -1640,5 +1741,199 @@ func (r *GormInstitutionRepository) UpdateMemberStatus(ctx context.Context, inst
 	}
 	return nil
 }
+
+// AssignRoleToInstitution creates or updates an institution role and its assigned permissions.
+func (r *GormInstitutionRepository) AssignRoleToInstitution(ctx context.Context, institutionID uuid.UUID, name string, slug string, description string, permissionIDs []int) (*domain.InstitutionRole, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, domain.ErrRoleNameRequired
+	}
+	if slug == "" {
+		slug = domain.GenerateSlug(name)
+	}
+
+	var role domain.InstitutionRole
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. Check if role exists for institution by slug
+		var existing domain.InstitutionRole
+		findErr := tx.Where("institution_id = ? AND slug = ?", institutionID, slug).First(&existing).Error
+		if findErr == nil {
+			// Update existing
+			existing.Name = name
+			if description != "" {
+				existing.Description = &description
+			}
+			existing.UpdatedAt = time.Now().UTC()
+			if err := tx.Save(&existing).Error; err != nil {
+				return err
+			}
+			role = existing
+		} else if errors.Is(findErr, gorm.ErrRecordNotFound) {
+			// Create new
+			var descPtr *string
+			if description != "" {
+				descPtr = &description
+			}
+			newRole := domain.InstitutionRole{
+				ID:            uuid.New(),
+				InstitutionID: institutionID,
+				Name:          name,
+				Slug:          slug,
+				Description:   descPtr,
+				CreatedAt:     time.Now().UTC(),
+				UpdatedAt:     time.Now().UTC(),
+			}
+			if err := tx.Create(&newRole).Error; err != nil {
+				return err
+			}
+			role = newRole
+		} else {
+			return findErr
+		}
+
+		// 2. Sync permissions if permissionIDs provided
+		if len(permissionIDs) > 0 {
+			if err := tx.Where("institution_role_id = ?", role.ID).Delete(&domain.InstitutionRolePermission{}).Error; err != nil {
+				return err
+			}
+			for _, pid := range permissionIDs {
+				irp := domain.InstitutionRolePermission{
+					InstitutionRoleID: role.ID,
+					PermissionID:      pid,
+					CreatedAt:         time.Now().UTC(),
+				}
+				if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&irp).Error; err != nil {
+					return err
+				}
+			}
+		}
+
+		return nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	return r.GetRoleByID(ctx, role.ID)
+}
+
+// AssignPlatformRoleToInstitutions maps a platform role to multiple institutions and syncs its permissions.
+func (r *GormInstitutionRepository) AssignPlatformRoleToInstitutions(ctx context.Context, platformRoleID int, institutionIDs []uuid.UUID) ([]*domain.InstitutionRole, error) {
+	// 1. Fetch platform role
+	type PlatformRole struct {
+		ID          int
+		Name        string
+		Description string
+	}
+	var pr PlatformRole
+	if err := r.db.WithContext(ctx).Table("roles").Where("id = ?", platformRoleID).First(&pr).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domain.ErrPlatformRoleNotFound
+		}
+		return nil, err
+	}
+
+	// 2. Fetch permission IDs for this platform role
+	var permIDs []int
+	if err := r.db.WithContext(ctx).Table("role_permissions").Where("role_id = ?", platformRoleID).Pluck("permission_id", &permIDs).Error; err != nil {
+		return nil, err
+	}
+
+	// 3. For each institution, provision/assign the role
+	var assignedRoles []*domain.InstitutionRole
+	for _, instID := range institutionIDs {
+		slug := domain.GenerateSlug(pr.Name)
+		role, err := r.AssignRoleToInstitution(ctx, instID, pr.Name, slug, pr.Description, permIDs)
+		if err != nil {
+			return nil, err
+		}
+		assignedRoles = append(assignedRoles, role)
+	}
+
+	return assignedRoles, nil
+}
+
+// AssignMemberRole sets the educator's assigned role within the institution.
+func (r *GormInstitutionRepository) AssignMemberRole(ctx context.Context, institutionID uuid.UUID, memberID uuid.UUID, roleID uuid.UUID, assignedBy *uuid.UUID) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. Verify membership belongs to institution
+		var mem domain.EducatorInstitutionMembership
+		if err := tx.Where("id = ? AND institution_id = ?", memberID, institutionID).First(&mem).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domain.ErrInstitutionMembershipNotFound
+			}
+			return err
+		}
+
+		// 2. Verify role belongs to institution
+		var role domain.InstitutionRole
+		if err := tx.Where("id = ? AND institution_id = ?", roleID, institutionID).First(&role).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domain.ErrInstitutionRoleNotFound
+			}
+			return err
+		}
+
+		// 3. Replace current membership roles with the new role
+		if err := tx.Where("institution_id = ? AND membership_id = ?", institutionID, memberID).
+			Delete(&domain.EducatorMembershipRole{}).Error; err != nil {
+			return err
+		}
+
+		emr := domain.EducatorMembershipRole{
+			InstitutionID:     institutionID,
+			MembershipID:      memberID,
+			InstitutionRoleID: roleID,
+			AssignedBy:        assignedBy,
+			AssignedAt:        time.Now().UTC(),
+		}
+		if err := tx.Create(&emr).Error; err != nil {
+			return err
+		}
+
+		return nil
+	})
+}
+
+// DeleteInstitutionRole removes an institution role if it is not a standard system role and not currently in use.
+func (r *GormInstitutionRepository) DeleteInstitutionRole(ctx context.Context, institutionID uuid.UUID, roleID uuid.UUID) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var role domain.InstitutionRole
+		if err := tx.Where("id = ? AND institution_id = ?", roleID, institutionID).First(&role).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domain.ErrInstitutionRoleNotFound
+			}
+			return err
+		}
+
+		if role.Slug == domain.InstitutionRoleRepresentativeSlug || role.Slug == domain.InstitutionRoleEducatorSlug {
+			return domain.ErrCannotDeleteSystemRole
+		}
+
+		var count int64
+		if err := tx.Table("educator_membership_roles").
+			Where("institution_id = ? AND institution_role_id = ?", institutionID, roleID).
+			Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return domain.ErrRoleInUse
+		}
+
+		// Delete role permissions
+		if err := tx.Where("institution_role_id = ?", roleID).Delete(&domain.InstitutionRolePermission{}).Error; err != nil {
+			return err
+		}
+
+		// Delete role
+		if err := tx.Where("id = ? AND institution_id = ?", roleID, institutionID).Delete(&domain.InstitutionRole{}).Error; err != nil {
+			return err
+		}
+
+		return nil
+	})
+}
+
 
 

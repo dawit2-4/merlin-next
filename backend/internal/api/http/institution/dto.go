@@ -84,12 +84,31 @@ type InvitationResponseData struct {
 	InvitedByEmail string    `json:"invited_by_email,omitempty"`
 }
 
+// InstitutionPermissionItem represents a permission in API responses.
+type InstitutionPermissionItem struct {
+	ID          int    `json:"id"`
+	Code        string `json:"code"`
+	Module      string `json:"module"`
+	Description string `json:"description,omitempty"`
+}
+
 // InstitutionRoleItem represents role details in role listing responses.
 type InstitutionRoleItem struct {
-	ID          uuid.UUID `json:"id"`
-	Name        string    `json:"name"`
-	Slug        string    `json:"slug"`
-	Description string    `json:"description,omitempty"`
+	ID          uuid.UUID                   `json:"id"`
+	Name        string                      `json:"name"`
+	Slug        string                      `json:"slug"`
+	Description string                      `json:"description,omitempty"`
+	Permissions []InstitutionPermissionItem `json:"permissions,omitempty"`
+}
+
+// UpdateRolePermissionsRequest represents the payload for replacing role permissions.
+type UpdateRolePermissionsRequest struct {
+	PermissionIDs []int `json:"permission_ids" binding:"required"`
+}
+
+// ToggleRolePermissionRequest represents the payload for toggling a single permission.
+type ToggleRolePermissionRequest struct {
+	Granted bool `json:"granted"`
 }
 
 // InstitutionMemberResponse represents a single institution member in API responses.
@@ -131,4 +150,24 @@ type UpdateMemberStatusRequest struct {
 	Status string  `json:"status" binding:"required"`
 	Reason *string `json:"reason,omitempty"`
 }
+
+// AssignInstitutionRoleRequest represents the payload to provision or assign a role to an institution.
+type AssignInstitutionRoleRequest struct {
+	PlatformRoleID *int    `json:"platform_role_id"`
+	Name           string  `json:"name"`
+	Slug           string  `json:"slug"`
+	Description    *string `json:"description"`
+	PermissionIDs  []int   `json:"permission_ids"`
+}
+
+// BatchAssignPlatformRoleRequest represents payload to assign a platform role to multiple institutions.
+type BatchAssignPlatformRoleRequest struct {
+	InstitutionIDs []uuid.UUID `json:"institution_ids" binding:"required"`
+}
+
+// AssignMemberRoleRequest represents payload to change or assign an educator's institution role.
+type AssignMemberRoleRequest struct {
+	RoleID uuid.UUID `json:"role_id" binding:"required"`
+}
+
 

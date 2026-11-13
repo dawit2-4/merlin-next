@@ -43,7 +43,12 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	// Educator Invitations
 	rg.POST("/institutions/:institution_id/invitations", h.CreateInvitation)
 	rg.GET("/institutions/:institution_id/invitations", h.ListInvitations)
+	// Roles & Permissions Management
 	rg.GET("/institutions/:institution_id/roles", h.GetInstitutionRoles)
+	rg.GET("/institutions/:institution_id/permissions", h.GetInstitutionPermissions)
+	rg.PUT("/institutions/:institution_id/roles/:role_id/permissions", h.UpdateRolePermissions)
+	rg.PUT("/institutions/:institution_id/roles/:role_id/permissions/:permission_id", h.ToggleRolePermission)
+	rg.PATCH("/institutions/:institution_id/roles/:role_id/permissions/:permission_id", h.ToggleRolePermission)
 	rg.POST("/institutions/:institution_id/invitations/:invitation_id/resend", h.ResendInvitation)
 	rg.POST("/institutions/:institution_id/invitations/:invitation_id/revoke", h.RevokeInvitation)
 	rg.POST("/invitations/accept", h.AcceptInvitation)
@@ -52,6 +57,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	rg.GET("/institutions/:institution_id/members", h.ListMembers)
 	rg.GET("/institutions/:institution_id/members/:member_id", h.GetMemberByID)
 	rg.PATCH("/institutions/:institution_id/members/:member_id/status", h.UpdateMemberStatus)
+	rg.PUT("/institutions/:institution_id/members/:member_id/roles", h.AssignMemberRole)
 }
 
 // RegisterAdminRoutes registers institution review and verification administration endpoints.
@@ -66,6 +72,12 @@ func (h *Handler) RegisterAdminRoutes(rg *gin.RouterGroup) {
 		admin.GET("/institution-verification-documents/:document_id/download", h.DownloadVerificationDocument)
 		admin.PATCH("/institution-verification-documents/:document_id/review", h.ReviewVerificationDocument)
 		admin.PATCH("/institution-verification-requests/:request_id/decision", h.ApplyFinalDecision)
+
+		// Institution Role Provisioning & Platform Role Assignment
+		admin.GET("/institutions/:institution_id/roles", h.ListAdminInstitutionRoles)
+		admin.POST("/institutions/:institution_id/roles", h.AssignAdminInstitutionRole)
+		admin.DELETE("/institutions/:institution_id/roles/:role_id", h.DeleteAdminInstitutionRole)
+		admin.POST("/roles/:role_id/assign-institutions", h.AssignPlatformRoleToInstitutions)
 	}
 }
 
@@ -1004,19 +1016,243 @@ func (h *Handler) GetInstitutionRoles(c *gin.Context) {
 
 	items := make([]InstitutionRoleItem, 0, len(roles))
 	for _, r := range roles {
-		desc := ""
-		if r.Description != nil {
-			desc = *r.Description
-		}
-		items = append(items, InstitutionRoleItem{
-			ID:          r.ID,
-			Name:        r.Name,
-			Slug:        r.Slug,
-			Description: desc,
-		})
+		items = append(items, toRoleItem(&r))
 	}
 
 	response.Success(c, http.StatusOK, "Roles retrieved successfully", items)
+}
+
+// GetInstitutionPermissions godoc
+// @Summary      Get available permissions
+// @Description  List all platform permissions that can be assigned to institution roles.
+// @Tags         institutions
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institution_id path string true "Institution UUID"
+// @Success      200 {object} response.Response{data=[]InstitutionPermissionItem}
+// @Router       /institutions/{institution_id}/permissions [get]
+func (h *Handler) GetInstitutionPermissions(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID is invalid")
+		return
+	}
+
+	instIDStr := c.Param("institution_id")
+	institutionID, err := uuid.Parse(instIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", err.Error())
+		return
+	}
+
+	perms, err := h.service.GetInstitutionPermissions(c.Request.Context(), authUserID, institutionID)
+	if err != nil {
+		if errors.Is(err, domain.ErrUnauthorizedInstitutionAccess) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionNotFound) {
+			response.Error(c, http.StatusNotFound, "Institution not found", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to retrieve permissions", err.Error())
+		return
+	}
+
+	items := make([]InstitutionPermissionItem, 0, len(perms))
+	for _, p := range perms {
+		items = append(items, InstitutionPermissionItem{
+			ID:          p.ID,
+			Code:        p.Code,
+			Module:      p.Module,
+			Description: p.Description,
+		})
+	}
+
+	response.Success(c, http.StatusOK, "Permissions retrieved successfully", items)
+}
+
+// UpdateRolePermissions godoc
+// @Summary      Update role permissions
+// @Description  Replace the full set of permissions assigned to an institution role.
+// @Tags         institutions
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institution_id path string true "Institution UUID"
+// @Param        role_id        path string true "Role UUID"
+// @Param        request        body UpdateRolePermissionsRequest true "Role permissions"
+// @Success      200 {object} response.Response{data=InstitutionRoleItem}
+// @Router       /institutions/{institution_id}/roles/{role_id}/permissions [put]
+func (h *Handler) UpdateRolePermissions(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID is invalid")
+		return
+	}
+
+	instIDStr := c.Param("institution_id")
+	institutionID, err := uuid.Parse(instIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", err.Error())
+		return
+	}
+
+	roleIDStr := c.Param("role_id")
+	roleID, err := uuid.Parse(roleIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid role ID", err.Error())
+		return
+	}
+
+	var req UpdateRolePermissionsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid request payload", err.Error())
+		return
+	}
+
+	updatedRole, err := h.service.UpdateRolePermissions(c.Request.Context(), authUserID, institutionID, roleID, req.PermissionIDs)
+	if err != nil {
+		if errors.Is(err, domain.ErrUnauthorizedInstitutionAccess) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionRoleNotFound) {
+			response.Error(c, http.StatusNotFound, "Role not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionNotFound) {
+			response.Error(c, http.StatusNotFound, "Institution not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrCannotRevokeAdminPermission) {
+			response.Error(c, http.StatusBadRequest, "Operation not permitted", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to update role permissions", err.Error())
+		return
+	}
+
+	item := toRoleItem(updatedRole)
+	response.Success(c, http.StatusOK, "Role permissions updated successfully", item)
+}
+
+// ToggleRolePermission godoc
+// @Summary      Toggle role permission
+// @Description  Grant or revoke a specific permission for an institution role.
+// @Tags         institutions
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institution_id path string true "Institution UUID"
+// @Param        role_id        path string true "Role UUID"
+// @Param        permission_id  path int    true "Permission ID"
+// @Param        request        body ToggleRolePermissionRequest true "Toggle state"
+// @Success      200 {object} response.Response{data=InstitutionRoleItem}
+// @Router       /institutions/{institution_id}/roles/{role_id}/permissions/{permission_id} [put]
+func (h *Handler) ToggleRolePermission(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID is invalid")
+		return
+	}
+
+	instIDStr := c.Param("institution_id")
+	institutionID, err := uuid.Parse(instIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", err.Error())
+		return
+	}
+
+	roleIDStr := c.Param("role_id")
+	roleID, err := uuid.Parse(roleIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid role ID", err.Error())
+		return
+	}
+
+	permIDStr := c.Param("permission_id")
+	permID, err := strconv.Atoi(permIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid permission ID", err.Error())
+		return
+	}
+
+	var req ToggleRolePermissionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid request payload", err.Error())
+		return
+	}
+
+	updatedRole, err := h.service.ToggleRolePermission(c.Request.Context(), authUserID, institutionID, roleID, permID, req.Granted)
+	if err != nil {
+		if errors.Is(err, domain.ErrUnauthorizedInstitutionAccess) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionRoleNotFound) {
+			response.Error(c, http.StatusNotFound, "Role not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrPermissionNotFound) {
+			response.Error(c, http.StatusNotFound, "Permission not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionNotFound) {
+			response.Error(c, http.StatusNotFound, "Institution not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrCannotRevokeAdminPermission) {
+			response.Error(c, http.StatusBadRequest, "Operation not permitted", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to toggle role permission", err.Error())
+		return
+	}
+
+	item := toRoleItem(updatedRole)
+	response.Success(c, http.StatusOK, "Role permission updated successfully", item)
+}
+
+func toRoleItem(r *domain.InstitutionRole) InstitutionRoleItem {
+	if r == nil {
+		return InstitutionRoleItem{}
+	}
+	desc := ""
+	if r.Description != nil {
+		desc = *r.Description
+	}
+	perms := make([]InstitutionPermissionItem, 0, len(r.Permissions))
+	for _, p := range r.Permissions {
+		perms = append(perms, InstitutionPermissionItem{
+			ID:          p.ID,
+			Code:        p.Code,
+			Module:      p.Module,
+			Description: p.Description,
+		})
+	}
+	return InstitutionRoleItem{
+		ID:          r.ID,
+		Name:        r.Name,
+		Slug:        r.Slug,
+		Description: desc,
+		Permissions: perms,
+	}
 }
 
 // ValidateInvitation godoc
@@ -1475,56 +1711,7 @@ func (h *Handler) GetMemberByID(c *gin.Context) {
 		return
 	}
 
-	var joinedStr *string
-	if m.JoinedAt != nil {
-		s := m.JoinedAt.Format(time.RFC3339)
-		joinedStr = &s
-	}
-	var endedStr *string
-	if m.EndedAt != nil {
-		s := m.EndedAt.Format(time.RFC3339)
-		endedStr = &s
-	}
-
-	roles := make([]InstitutionRoleItem, len(m.Roles))
-	for ri, r := range m.Roles {
-		desc := ""
-		if r.Description != nil {
-			desc = *r.Description
-		}
-		roles[ri] = InstitutionRoleItem{
-			ID:          r.ID,
-			Name:        r.Name,
-			Slug:        r.Slug,
-			Description: desc,
-		}
-	}
-
-	resp := InstitutionMemberResponse{
-		ID:                   m.ID,
-		InstitutionID:        m.InstitutionID,
-		UserID:               m.UserID,
-		Email:                m.Email,
-		Name:                 m.Name,
-		AvatarURL:            m.AvatarURL,
-		Status:               m.Status,
-		MembershipType:       m.MembershipType,
-		Roles:                roles,
-		PrimaryRole:          m.PrimaryRole,
-		Department:           m.Department,
-		Phone:                m.Phone,
-		Bio:                  m.Bio,
-		Headline:             m.Headline,
-		YearsOfExperience:    m.YearsOfExperience,
-		QualificationSummary: m.QualificationSummary,
-		Reason:               m.Reason,
-		JoinedAt:             joinedStr,
-		EndedAt:              endedStr,
-		CreatedAt:            m.CreatedAt.Format(time.RFC3339),
-		UpdatedAt:            m.UpdatedAt.Format(time.RFC3339),
-	}
-
-	response.Success(c, http.StatusOK, "Member retrieved successfully", resp)
+	response.Success(c, http.StatusOK, "Member retrieved successfully", toMemberResponse(m))
 }
 
 // UpdateMemberStatus godoc
@@ -1604,5 +1791,361 @@ func (h *Handler) UpdateMemberStatus(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "Member status updated successfully", nil)
 }
+
+// toMemberResponse maps domain.InstitutionMember to InstitutionMemberResponse.
+func toMemberResponse(m *domain.InstitutionMember) InstitutionMemberResponse {
+	if m == nil {
+		return InstitutionMemberResponse{}
+	}
+	var joinedStr *string
+	if m.JoinedAt != nil {
+		s := m.JoinedAt.Format(time.RFC3339)
+		joinedStr = &s
+	}
+	var endedStr *string
+	if m.EndedAt != nil {
+		s := m.EndedAt.Format(time.RFC3339)
+		endedStr = &s
+	}
+
+	roles := make([]InstitutionRoleItem, len(m.Roles))
+	for ri, r := range m.Roles {
+		desc := ""
+		if r.Description != nil {
+			desc = *r.Description
+		}
+		roles[ri] = InstitutionRoleItem{
+			ID:          r.ID,
+			Name:        r.Name,
+			Slug:        r.Slug,
+			Description: desc,
+		}
+	}
+
+	return InstitutionMemberResponse{
+		ID:                   m.ID,
+		InstitutionID:        m.InstitutionID,
+		UserID:               m.UserID,
+		Email:                m.Email,
+		Name:                 m.Name,
+		AvatarURL:            m.AvatarURL,
+		Status:               m.Status,
+		MembershipType:       m.MembershipType,
+		Roles:                roles,
+		PrimaryRole:          m.PrimaryRole,
+		Department:           m.Department,
+		Phone:                m.Phone,
+		Bio:                  m.Bio,
+		Headline:             m.Headline,
+		YearsOfExperience:    m.YearsOfExperience,
+		QualificationSummary: m.QualificationSummary,
+		Reason:               m.Reason,
+		JoinedAt:             joinedStr,
+		EndedAt:              endedStr,
+		CreatedAt:            m.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:            m.UpdatedAt.Format(time.RFC3339),
+	}
+}
+
+// ListAdminInstitutionRoles godoc
+// @Summary      List roles provisioned for an institution (Admin)
+// @Description  Platform administrator retrieves all roles belonging to a specific institution.
+// @Tags         admin
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institution_id path string true "Institution UUID"
+// @Success      200 {object} response.Response{data=[]InstitutionRoleItem}
+// @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Failure      403 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Router       /admin/institutions/{institution_id}/roles [get]
+func (h *Handler) ListAdminInstitutionRoles(c *gin.Context) {
+	instIDStr := c.Param("institution_id")
+	institutionID, err := uuid.Parse(instIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", err.Error())
+		return
+	}
+
+	roles, err := h.service.GetRolesByInstitutionID(c.Request.Context(), institutionID)
+	if err != nil {
+		if errors.Is(err, domain.ErrInstitutionNotFound) {
+			response.Error(c, http.StatusNotFound, "Institution not found", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to retrieve roles", err.Error())
+		return
+	}
+
+	items := make([]InstitutionRoleItem, 0, len(roles))
+	for _, r := range roles {
+		items = append(items, toRoleItem(&r))
+	}
+
+	response.Success(c, http.StatusOK, "Institution roles retrieved successfully", items)
+}
+
+// AssignAdminInstitutionRole godoc
+// @Summary      Assign or provision role to an institution (Admin)
+// @Description  Platform administrator provisions a platform or custom role to a specific institution.
+// @Tags         admin
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institution_id path string true "Institution UUID"
+// @Param        request body AssignInstitutionRoleRequest true "Role assignment details"
+// @Success      200 {object} response.Response{data=InstitutionRoleItem}
+// @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Failure      403 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Router       /admin/institutions/{institution_id}/roles [post]
+func (h *Handler) AssignAdminInstitutionRole(c *gin.Context) {
+	instIDStr := c.Param("institution_id")
+	institutionID, err := uuid.Parse(instIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", err.Error())
+		return
+	}
+
+	var req AssignInstitutionRoleRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid request payload", err.Error())
+		return
+	}
+
+	if req.PlatformRoleID != nil && *req.PlatformRoleID > 0 {
+		assigned, err := h.service.AssignPlatformRoleToInstitutions(c.Request.Context(), *req.PlatformRoleID, []uuid.UUID{institutionID})
+		if err != nil {
+			if errors.Is(err, domain.ErrPlatformRoleNotFound) {
+				response.Error(c, http.StatusNotFound, "Platform role not found", err.Error())
+				return
+			}
+			if errors.Is(err, domain.ErrInstitutionNotFound) {
+				response.Error(c, http.StatusNotFound, "Institution not found", err.Error())
+				return
+			}
+			response.Error(c, http.StatusInternalServerError, "Failed to assign platform role to institution", err.Error())
+			return
+		}
+		if len(assigned) > 0 {
+			response.Success(c, http.StatusOK, "Role assigned to institution successfully", toRoleItem(assigned[0]))
+			return
+		}
+	}
+
+	desc := ""
+	if req.Description != nil {
+		desc = *req.Description
+	}
+
+	role, err := h.service.AssignRoleToInstitution(c.Request.Context(), institutionID, req.Name, req.Slug, desc, req.PermissionIDs)
+	if err != nil {
+		if errors.Is(err, domain.ErrInstitutionNotFound) {
+			response.Error(c, http.StatusNotFound, "Institution not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrRoleNameRequired) {
+			response.Error(c, http.StatusBadRequest, "Role name is required", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to assign role to institution", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Role assigned to institution successfully", toRoleItem(role))
+}
+
+// DeleteAdminInstitutionRole godoc
+// @Summary      Delete role from an institution (Admin)
+// @Description  Platform administrator removes an institution role if eligible.
+// @Tags         admin
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institution_id path string true "Institution UUID"
+// @Param        role_id path string true "Role UUID"
+// @Success      200 {object} response.Response
+// @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Failure      403 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      409 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Router       /admin/institutions/{institution_id}/roles/{role_id} [delete]
+func (h *Handler) DeleteAdminInstitutionRole(c *gin.Context) {
+	instIDStr := c.Param("institution_id")
+	institutionID, err := uuid.Parse(instIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", err.Error())
+		return
+	}
+
+	roleIDStr := c.Param("role_id")
+	roleID, err := uuid.Parse(roleIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid role ID", err.Error())
+		return
+	}
+
+	err = h.service.DeleteInstitutionRole(c.Request.Context(), institutionID, roleID)
+	if err != nil {
+		if errors.Is(err, domain.ErrInstitutionNotFound) {
+			response.Error(c, http.StatusNotFound, "Institution not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionRoleNotFound) {
+			response.Error(c, http.StatusNotFound, "Institution role not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrCannotDeleteSystemRole) {
+			response.Error(c, http.StatusBadRequest, "Cannot delete standard system role", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrRoleInUse) {
+			response.Error(c, http.StatusConflict, "Role is currently assigned to one or more members", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to delete institution role", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Institution role deleted successfully", nil)
+}
+
+// AssignPlatformRoleToInstitutions godoc
+// @Summary      Batch assign platform role to institutions (Admin)
+// @Description  Assign a platform role and sync its permissions across multiple institutions.
+// @Tags         admin
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        role_id path int true "Platform Role ID"
+// @Param        request body BatchAssignPlatformRoleRequest true "Target institutions"
+// @Success      200 {object} response.Response
+// @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Failure      403 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Router       /admin/roles/{role_id}/assign-institutions [post]
+func (h *Handler) AssignPlatformRoleToInstitutions(c *gin.Context) {
+	roleIDStr := c.Param("role_id")
+	roleID, err := strconv.Atoi(roleIDStr)
+	if err != nil || roleID <= 0 {
+		response.Error(c, http.StatusBadRequest, "Invalid platform role ID", "Role ID must be a positive integer")
+		return
+	}
+
+	var req BatchAssignPlatformRoleRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid request payload", err.Error())
+		return
+	}
+
+	if len(req.InstitutionIDs) == 0 {
+		response.Error(c, http.StatusBadRequest, "Invalid request payload", "At least one institution ID is required")
+		return
+	}
+
+	roles, err := h.service.AssignPlatformRoleToInstitutions(c.Request.Context(), roleID, req.InstitutionIDs)
+	if err != nil {
+		if errors.Is(err, domain.ErrPlatformRoleNotFound) {
+			response.Error(c, http.StatusNotFound, "Platform role not found", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to batch assign platform role to institutions", err.Error())
+		return
+	}
+
+	items := make([]InstitutionRoleItem, 0, len(roles))
+	for _, r := range roles {
+		if r != nil {
+			items = append(items, toRoleItem(r))
+		}
+	}
+
+	response.Success(c, http.StatusOK, "Platform role assigned to institutions successfully", gin.H{
+		"assigned_count": len(items),
+		"roles":          items,
+	})
+}
+
+// AssignMemberRole godoc
+// @Summary      Assign role to educator member
+// @Description  Institution representative assigns/changes an educator's role within the institution.
+// @Tags         institutions
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institution_id path string true "Institution UUID"
+// @Param        member_id path string true "Member UUID"
+// @Param        request body AssignMemberRoleRequest true "Role assignment"
+// @Success      200 {object} response.Response{data=InstitutionMemberResponse}
+// @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Failure      403 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Router       /institutions/{institution_id}/members/{member_id}/roles [put]
+func (h *Handler) AssignMemberRole(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID is invalid")
+		return
+	}
+
+	instIDStr := c.Param("institution_id")
+	institutionID, err := uuid.Parse(instIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", err.Error())
+		return
+	}
+
+	memberIDStr := c.Param("member_id")
+	memberID, err := uuid.Parse(memberIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid member ID", err.Error())
+		return
+	}
+
+	var req AssignMemberRoleRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid request payload", err.Error())
+		return
+	}
+
+	updatedMember, err := h.service.AssignMemberRole(c.Request.Context(), authUserID, institutionID, memberID, req.RoleID)
+	if err != nil {
+		if errors.Is(err, domain.ErrUnauthorizedInstitutionAccess) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionNotFound) {
+			response.Error(c, http.StatusNotFound, "Institution not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionMembershipNotFound) {
+			response.Error(c, http.StatusNotFound, "Member not found in this institution", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionRoleNotFound) {
+			response.Error(c, http.StatusNotFound, "Role not found in this institution", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to assign member role", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Member role assigned successfully", toMemberResponse(updatedMember))
+}
+
 
 

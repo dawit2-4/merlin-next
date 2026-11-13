@@ -38,10 +38,16 @@ var (
 	ErrVerificationRequestAlreadyFinalized  = errors.New("verification request is already finalized")
 
 	// Role and RBAC errors
-	ErrInstitutionRoleNotFound       = errors.New("institution role not found")
-	ErrInstitutionMembershipNotFound = errors.New("institution membership not found")
-	ErrInvalidMemberStatus           = errors.New("invalid member status, must be 'active', 'suspended', or 'revoked'")
-	ErrUnauthorizedInstitutionAccess = errors.New("user does not have required permissions within this institution")
+	ErrInstitutionRoleNotFound             = errors.New("institution role not found")
+	ErrInstitutionMembershipNotFound       = errors.New("institution membership not found")
+	ErrInvalidMemberStatus                 = errors.New("invalid member status, must be 'active', 'suspended', or 'revoked'")
+	ErrUnauthorizedInstitutionAccess       = errors.New("user does not have required permissions within this institution")
+	ErrPermissionNotFound                  = errors.New("permission not found")
+	ErrCannotRevokeAdminPermission         = errors.New("cannot remove core role-management permission from the institution representative role")
+	ErrRoleInUse                           = errors.New("cannot delete role that is currently assigned to members")
+	ErrCannotDeleteSystemRole              = errors.New("cannot delete standard system role")
+	ErrPlatformRoleNotFound                = errors.New("platform role not found")
+	ErrRoleNameRequired                    = errors.New("role name is required")
 
 	// Invitation errors
 	ErrInvitationNotFound          = errors.New("invitation not found")

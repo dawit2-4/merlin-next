@@ -2,6 +2,7 @@ export type InstitutionNavKey =
   | "dashboard"
   | "invitations"
   | "educator"
+  | "roles"
   | "learners"
   | "parent"
   | "applications"

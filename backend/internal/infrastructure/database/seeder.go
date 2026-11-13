@@ -205,7 +205,18 @@ func (s *SystemDataSeeder) Seed(ctx context.Context, db *gorm.DB, cfg *config.Co
 			('verifications:approve', 'verifications', 'Review and approve/reject verification requests', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
 			('content:create', 'content', 'Create educational content', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
 			('content:review', 'content', 'Review and publish educational content', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-			('analytics:view', 'analytics', 'View platform analytics and reports', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			('analytics:view', 'analytics', 'View platform analytics and reports', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+			('institution:profile:read', 'institution', 'View institution profile and basic information', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+			('institution:profile:write', 'institution', 'Update institution details, contact info, and branding', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+			('institution:members:read', 'institution', 'View institution educators, staff, and members', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+			('institution:members:manage', 'institution', 'Manage institution educators, staff, and membership status', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+			('institution:members:invite', 'institution', 'Invite educators and staff to the institution', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+			('institution:roles:manage', 'institution', 'Assign and manage roles and permissions within the institution', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+			('institution:learners:manage', 'institution', 'Manage learners associated with the institution', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+			('institution:programs:manage', 'institution', 'Manage academic programs, departments, and classes', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+			('institution:content:manage', 'institution', 'Manage institution curriculum, content, and resources', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+			('institution:analytics:view', 'institution', 'View institution analytics, reports, and dashboards', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+			('institution:settings:manage', 'institution', 'Manage institution preferences and security settings', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 		ON CONFLICT (code) DO NOTHING;
 	`
 	if err := db.WithContext(ctx).Exec(permsSQL).Error; err != nil {
