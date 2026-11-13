@@ -25,6 +25,9 @@ type mockInstitutionRepo struct {
 	activeReqs     map[uuid.UUID]*domain.InstitutionVerificationRequest
 	requestsByID   map[uuid.UUID]*domain.InstitutionVerificationRequest
 	roles          map[string]bool
+	instRoles      map[uuid.UUID]*domain.InstitutionRole
+	permissions    map[string]bool
+	members        map[uuid.UUID]*domain.InstitutionMember
 	failProfile    bool
 	failCreate     bool
 	failSubmission bool
@@ -39,6 +42,8 @@ func newMockInstitutionRepo() *mockInstitutionRepo {
 		activeReqs:   make(map[uuid.UUID]*domain.InstitutionVerificationRequest),
 		requestsByID: make(map[uuid.UUID]*domain.InstitutionVerificationRequest),
 		roles:        make(map[string]bool),
+		instRoles:    make(map[uuid.UUID]*domain.InstitutionRole),
+		members:      make(map[uuid.UUID]*domain.InstitutionMember),
 	}
 }
 
@@ -279,6 +284,10 @@ func (m *mockInstitutionRepo) GetAdminInstitutionDetail(ctx context.Context, ins
 }
 
 func (m *mockInstitutionRepo) HasInstitutionPermission(ctx context.Context, institutionID uuid.UUID, userID uuid.UUID, permissionCode string) (bool, error) {
+	if m.permissions != nil {
+		key := fmt.Sprintf("%s:%s:%s", institutionID, userID, permissionCode)
+		return m.permissions[key], nil
+	}
 	return true, nil
 }
 
@@ -340,7 +349,10 @@ func (m *mockInstitutionRepo) GetRolesByInstitutionID(ctx context.Context, insti
 }
 
 func (m *mockInstitutionRepo) GetRoleByID(ctx context.Context, roleID uuid.UUID) (*domain.InstitutionRole, error) {
-	return nil, nil
+	if r, ok := m.instRoles[roleID]; ok {
+		return r, nil
+	}
+	return nil, domain.ErrInstitutionRoleNotFound
 }
 
 func (m *mockInstitutionRepo) IsUserMemberOfInstitution(ctx context.Context, institutionID uuid.UUID, email string) (bool, error) {
@@ -352,10 +364,72 @@ func (m *mockInstitutionRepo) ListMembers(ctx context.Context, institutionID uui
 }
 
 func (m *mockInstitutionRepo) GetMemberByID(ctx context.Context, institutionID uuid.UUID, memberID uuid.UUID) (*domain.InstitutionMember, error) {
+	if mem, ok := m.members[memberID]; ok {
+		return mem, nil
+	}
 	return nil, nil
 }
 
 func (m *mockInstitutionRepo) UpdateMemberStatus(ctx context.Context, institutionID uuid.UUID, memberID uuid.UUID, status string, reason ...string) error {
+	return nil
+}
+
+func (m *mockInstitutionRepo) ListAvailablePermissions(ctx context.Context) ([]domain.Permission, error) {
+	return []domain.Permission{
+		{ID: 1, Code: "institution:profile:read", Module: "institution", Description: "View profile"},
+		{ID: 2, Code: "institution:roles:manage", Module: "institution", Description: "Manage roles"},
+	}, nil
+}
+
+func (m *mockInstitutionRepo) ListPermissionsByInstitutionRoles(ctx context.Context, institutionID uuid.UUID) ([]domain.Permission, error) {
+	return m.ListAvailablePermissions(ctx)
+}
+
+func (m *mockInstitutionRepo) GetPermissionByID(ctx context.Context, id int) (*domain.Permission, error) {
+	return &domain.Permission{ID: id, Code: "institution:roles:manage", Module: "institution"}, nil
+}
+
+func (m *mockInstitutionRepo) GetPermissionByCode(ctx context.Context, code string) (*domain.Permission, error) {
+	return &domain.Permission{ID: 2, Code: code, Module: "institution"}, nil
+}
+
+func (m *mockInstitutionRepo) UpdateRolePermissions(ctx context.Context, roleID uuid.UUID, permissionIDs []int) error {
+	return nil
+}
+
+func (m *mockInstitutionRepo) ToggleRolePermission(ctx context.Context, roleID uuid.UUID, permissionID int, granted bool) error {
+	return nil
+}
+
+func (m *mockInstitutionRepo) AssignRoleToInstitution(ctx context.Context, institutionID uuid.UUID, name string, slug string, description string, permissionIDs []int) (*domain.InstitutionRole, error) {
+	descPtr := &description
+	return &domain.InstitutionRole{
+		ID:            uuid.New(),
+		InstitutionID: institutionID,
+		Name:          name,
+		Slug:          slug,
+		Description:   descPtr,
+	}, nil
+}
+
+func (m *mockInstitutionRepo) AssignPlatformRoleToInstitutions(ctx context.Context, platformRoleID int, institutionIDs []uuid.UUID) ([]*domain.InstitutionRole, error) {
+	var roles []*domain.InstitutionRole
+	for _, instID := range institutionIDs {
+		roles = append(roles, &domain.InstitutionRole{
+			ID:            uuid.New(),
+			InstitutionID: instID,
+			Name:          "Platform Role",
+			Slug:          "platform-role",
+		})
+	}
+	return roles, nil
+}
+
+func (m *mockInstitutionRepo) AssignMemberRole(ctx context.Context, institutionID uuid.UUID, memberID uuid.UUID, roleID uuid.UUID, assignedBy *uuid.UUID) error {
+	return nil
+}
+
+func (m *mockInstitutionRepo) DeleteInstitutionRole(ctx context.Context, institutionID uuid.UUID, roleID uuid.UUID) error {
 	return nil
 }
 

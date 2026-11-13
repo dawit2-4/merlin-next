@@ -86,6 +86,38 @@ func (m *mockInvitationHttpService) GetInstitutionRoles(ctx context.Context, aut
 	return nil, nil
 }
 
+func (m *mockInvitationHttpService) GetInstitutionPermissions(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID) ([]domain.Permission, error) {
+	return nil, nil
+}
+
+func (m *mockInvitationHttpService) UpdateRolePermissions(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, roleID uuid.UUID, permissionIDs []int) (*domain.InstitutionRole, error) {
+	return &domain.InstitutionRole{ID: roleID, InstitutionID: institutionID}, nil
+}
+
+func (m *mockInvitationHttpService) ToggleRolePermission(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, roleID uuid.UUID, permissionID int, granted bool) (*domain.InstitutionRole, error) {
+	return &domain.InstitutionRole{ID: roleID, InstitutionID: institutionID}, nil
+}
+
+func (m *mockInvitationHttpService) GetRolesByInstitutionID(ctx context.Context, institutionID uuid.UUID) ([]domain.InstitutionRole, error) {
+	return nil, nil
+}
+
+func (m *mockInvitationHttpService) AssignRoleToInstitution(ctx context.Context, institutionID uuid.UUID, name string, slug string, description string, permissionIDs []int) (*domain.InstitutionRole, error) {
+	return nil, nil
+}
+
+func (m *mockInvitationHttpService) AssignPlatformRoleToInstitutions(ctx context.Context, platformRoleID int, institutionIDs []uuid.UUID) ([]*domain.InstitutionRole, error) {
+	return nil, nil
+}
+
+func (m *mockInvitationHttpService) DeleteInstitutionRole(ctx context.Context, institutionID uuid.UUID, roleID uuid.UUID) error {
+	return nil
+}
+
+func (m *mockInvitationHttpService) AssignMemberRole(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, memberID uuid.UUID, roleID uuid.UUID) (*domain.InstitutionMember, error) {
+	return nil, nil
+}
+
 func setupInvitationRouter(svc instService.Service, jwtManager *security.JWTManager) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()

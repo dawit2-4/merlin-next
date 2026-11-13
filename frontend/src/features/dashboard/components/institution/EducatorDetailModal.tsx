@@ -17,9 +17,11 @@ import {
   Loader2,
   FileText,
   AlertCircle,
+  ChevronDown,
 } from "lucide-react";
 import {
   InstitutionMember,
+  InstitutionRole,
   institutionService,
 } from "@/features/institution/services/institutionService";
 
@@ -29,6 +31,8 @@ interface EducatorDetailModalProps {
   onClose: () => void;
   onMemberUpdated?: (updatedMember: InstitutionMember) => void;
   showToast?: (msg: string, type?: "success" | "info") => void;
+  initialConfirmAction?: "suspend" | "revoke" | "reactivate" | null;
+  initialChangeRole?: boolean;
 }
 
 export const EducatorDetailModal: React.FC<EducatorDetailModalProps> = ({
@@ -37,21 +41,53 @@ export const EducatorDetailModal: React.FC<EducatorDetailModalProps> = ({
   onClose,
   onMemberUpdated,
   showToast,
+  initialConfirmAction = null,
+  initialChangeRole = false,
 }) => {
   const [currentMember, setCurrentMember] = useState<InstitutionMember | null>(member);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Active confirmation dialog: null | "suspend" | "revoke" | "reactivate"
-  const [confirmAction, setConfirmAction] = useState<"suspend" | "revoke" | "reactivate" | null>(null);
+  const [confirmAction, setConfirmAction] = useState<"suspend" | "revoke" | "reactivate" | null>(
+    initialConfirmAction
+  );
   const [actionReason, setActionReason] = useState<string>("");
+  const [selectedModule, setSelectedModule] = useState<string>("all");
+  const [institutionRoles, setInstitutionRoles] = useState<InstitutionRole[]>([]);
+  const [isChangingRole, setIsChangingRole] = useState(initialChangeRole);
+  const [selectedRoleId, setSelectedRoleId] = useState<string>("");
+  const [isSubmittingRole, setIsSubmittingRole] = useState(false);
+  const [roleError, setRoleError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!institutionId) return;
+    institutionService
+      .getInstitutionRoles(institutionId)
+      .then((roles) => setInstitutionRoles(roles))
+      .catch(() => {});
+  }, [institutionId]);
 
   useEffect(() => {
     setCurrentMember(member);
-    setConfirmAction(null);
+    setConfirmAction(initialConfirmAction || null);
+    setIsChangingRole(Boolean(initialChangeRole));
     setActionReason("");
     setActionError(null);
-  }, [member]);
+  }, [member, initialConfirmAction, initialChangeRole]);
+
+  // When changing role is initialized, pick current member role
+  useEffect(() => {
+    if (isChangingRole && currentMember && institutionRoles.length > 0 && !selectedRoleId) {
+      const memberRoleIds = new Set(currentMember.roles?.map((r) => r.id) || []);
+      const matched =
+        institutionRoles.find((r) => memberRoleIds.has(r.id)) ||
+        institutionRoles.find((r) => r.slug === "institution_educator");
+      if (matched) {
+        setSelectedRoleId(matched.id);
+      }
+    }
+  }, [isChangingRole, currentMember, institutionRoles, selectedRoleId]);
 
   // Handle ESC key to close
   useEffect(() => {
@@ -67,6 +103,34 @@ export const EducatorDetailModal: React.FC<EducatorDetailModalProps> = ({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [confirmAction, onClose]);
+
+  // Find educator role and permissions from institution_roles model
+  const educatorRole = React.useMemo(() => {
+    if (!currentMember) return null;
+    const memberRoleIds = new Set(currentMember.roles?.map((r) => r.id) || []);
+    return (
+      institutionRoles.find((r) => memberRoleIds.has(r.id)) ||
+      institutionRoles.find((r) => r.slug === "institution_educator") ||
+      null
+    );
+  }, [currentMember, institutionRoles]);
+
+  const educatorPermissions = React.useMemo(() => {
+    return educatorRole?.permissions || [];
+  }, [educatorRole]);
+
+  const educatorModules = React.useMemo(() => {
+    const set = new Set<string>();
+    educatorPermissions.forEach((p) => {
+      if (p.module) set.add(p.module);
+    });
+    return Array.from(set).sort();
+  }, [educatorPermissions]);
+
+  const filteredEducatorPermissions = React.useMemo(() => {
+    if (selectedModule === "all") return educatorPermissions;
+    return educatorPermissions.filter((p) => p.module === selectedModule);
+  }, [educatorPermissions, selectedModule]);
 
   if (!currentMember) return null;
 
@@ -174,6 +238,30 @@ export const EducatorDetailModal: React.FC<EducatorDetailModalProps> = ({
     }
   };
 
+  const handleAssignRole = async () => {
+    if (!institutionId || !currentMember || !selectedRoleId) return;
+    setIsSubmittingRole(true);
+    setRoleError(null);
+    try {
+      const updated = await institutionService.assignMemberRole(
+        institutionId,
+        currentMember.id,
+        selectedRoleId
+      );
+      setCurrentMember(updated);
+      onMemberUpdated?.(updated);
+      setIsChangingRole(false);
+      showToast?.(
+        `Role updated to "${updated.primary_role}" successfully.`,
+        "success"
+      );
+    } catch (err: unknown) {
+      setRoleError(err instanceof Error ? err.message : "Failed to update role");
+    } finally {
+      setIsSubmittingRole(false);
+    }
+  };
+
   return (
     <div
       role="dialog"
@@ -275,23 +363,89 @@ export const EducatorDetailModal: React.FC<EducatorDetailModalProps> = ({
             <div className="p-2 rounded-xl bg-orange-100/60 text-brand-orange">
               <Award className="w-4 h-4" />
             </div>
-            <div className="min-w-0">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Institution Role
-              </span>
-              <p className="text-xs font-bold text-slate-800 mt-0.5 truncate">
-                {currentMember.primary_role}
-              </p>
-              {currentMember.roles?.length > 1 && (
-                <div className="flex flex-wrap gap-1 mt-1.5">
-                  {currentMember.roles.map((r) => (
-                    <span
-                      key={r.id || r.slug}
-                      className="px-2 py-0.5 text-[10px] font-medium bg-white rounded-md border border-slate-200 text-slate-600"
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Institution Role
+                </span>
+                {!isRepresentative && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsChangingRole(!isChangingRole);
+                      setSelectedRoleId(educatorRole?.id || "");
+                      setRoleError(null);
+                    }}
+                    className="text-[11px] font-bold text-brand-orange hover:text-[#e05500] hover:underline cursor-pointer"
+                  >
+                    {isChangingRole ? "Cancel" : "Change Role"}
+                  </button>
+                )}
+              </div>
+
+              {!isChangingRole ? (
+                <>
+                  <p className="text-xs font-bold text-slate-800 mt-0.5 truncate">
+                    {currentMember.primary_role}
+                  </p>
+                  {currentMember.roles?.length > 1 && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {currentMember.roles.map((r) => (
+                        <span
+                          key={r.id || r.slug}
+                          className="px-2 py-0.5 text-[10px] font-medium bg-white rounded-md border border-slate-200 text-slate-600"
+                        >
+                          {r.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="mt-2 space-y-2">
+                  <div className="relative">
+                    <select
+                      value={selectedRoleId}
+                      onChange={(e) => setSelectedRoleId(e.target.value)}
+                      className="w-full appearance-none pl-3 pr-8 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-orange/20 focus:border-brand-orange cursor-pointer shadow-2xs"
                     >
-                      {r.name}
-                    </span>
-                  ))}
+                      <option value="" disabled>Select Role</option>
+                      {institutionRoles
+                        .filter((r) => r.slug !== "institution_representative")
+                        .map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.name} ({r.permissions?.length || 0} permissions)
+                          </option>
+                        ))}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+
+                  {roleError && (
+                    <p className="text-[11px] text-rose-600 font-medium">{roleError}</p>
+                  )}
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleAssignRole}
+                      disabled={isSubmittingRole || !selectedRoleId}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-brand-orange hover:bg-[#e05500] text-white text-xs font-bold transition-all disabled:opacity-50 cursor-pointer shadow-2xs"
+                    >
+                      {isSubmittingRole && <Loader2 className="w-3 h-3 animate-spin" />}
+                      <span>Save Role</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsChangingRole(false);
+                        setRoleError(null);
+                      }}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition-all cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -411,6 +565,57 @@ export const EducatorDetailModal: React.FC<EducatorDetailModalProps> = ({
                 </p>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Role Permissions Section (from institution_roles model) */}
+        {educatorPermissions.length > 0 && (
+          <div className="mt-5 p-4 rounded-2xl bg-slate-50 border border-slate-100 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-slate-800 text-xs font-bold">
+                <ShieldCheck className="w-4 h-4 text-blue-600" />
+                <span>Role Permissions ({educatorRole?.name || currentMember.primary_role})</span>
+              </div>
+
+              {/* Module Selection Drop Down Menu */}
+              <div className="relative min-w-[200px]">
+                <select
+                  value={selectedModule}
+                  onChange={(e) => setSelectedModule(e.target.value)}
+                  className="w-full appearance-none pl-3 pr-8 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all cursor-pointer shadow-2xs"
+                >
+                  <option value="all">All Modules ({educatorPermissions.length})</option>
+                  {educatorModules.map((mod) => (
+                    <option key={mod} value={mod}>
+                      {mod.charAt(0).toUpperCase() + mod.slice(1)} (
+                      {educatorPermissions.filter((p) => p.module === mod).length})
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              {filteredEducatorPermissions.map((perm) => (
+                <div
+                  key={perm.id}
+                  className="p-2.5 rounded-xl bg-white border border-slate-200/80 flex items-center justify-between gap-2 shadow-2xs"
+                >
+                  <div className="min-w-0">
+                    <span className="font-mono text-[11px] font-semibold text-slate-800 block truncate">
+                      {perm.code}
+                    </span>
+                    <span className="text-[10px] text-slate-400 truncate block">
+                      {perm.description || perm.module}
+                    </span>
+                  </div>
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                    Active
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

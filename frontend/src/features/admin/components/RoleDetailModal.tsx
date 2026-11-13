@@ -17,8 +17,17 @@ import {
   Lock,
   CheckCircle2,
   ExternalLink,
+  Building2,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
-import { RoleItem, AdminUserListItem, PermissionItem } from "@/features/admin/services/adminService";
+import {
+  RoleItem,
+  AdminUserListItem,
+  PermissionItem,
+  AdminInstitutionListItem,
+  adminService,
+} from "@/features/admin/services/adminService";
 
 interface RoleDetailModalProps {
   role: RoleItem | null;
@@ -37,8 +46,58 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
   onEditRole,
   onSelectUser,
 }) => {
-  const [activeTab, setActiveTab] = useState<"permissions" | "users">("permissions");
+  const [activeTab, setActiveTab] = useState<"permissions" | "users" | "institutions">("permissions");
   const [userSearch, setUserSearch] = useState("");
+
+  // Assign to Institutions state
+  const [institutions, setInstitutions] = useState<AdminInstitutionListItem[]>([]);
+  const [selectedInstIds, setSelectedInstIds] = useState<Set<string>>(new Set());
+  const [instLoading, setInstLoading] = useState(false);
+  const [instSearch, setInstSearch] = useState("");
+  const [isAssigningInsts, setIsAssigningInsts] = useState(false);
+  const [assignSuccessMsg, setAssignSuccessMsg] = useState<string | null>(null);
+  const [assignErrorMsg, setAssignErrorMsg] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (isOpen && activeTab === "institutions") {
+      setInstLoading(true);
+      adminService
+        .getAdminInstitutions({ limit: 100 })
+        .then((res) => setInstitutions(res.institutions || []))
+        .catch(() => {})
+        .finally(() => setInstLoading(false));
+    }
+  }, [isOpen, activeTab]);
+
+  const handleAssignToInstitutions = async () => {
+    if (!role || selectedInstIds.size === 0) return;
+    setIsAssigningInsts(true);
+    setAssignSuccessMsg(null);
+    setAssignErrorMsg(null);
+    try {
+      const res = await adminService.assignPlatformRoleToInstitutions(
+        role.id,
+        Array.from(selectedInstIds)
+      );
+      setAssignSuccessMsg(`Role "${role.name}" successfully assigned to ${res.assigned_count} institution(s)!`);
+      setSelectedInstIds(new Set());
+    } catch (err: unknown) {
+      setAssignErrorMsg(err instanceof Error ? err.message : "Failed to assign role to institutions");
+    } finally {
+      setIsAssigningInsts(false);
+    }
+  };
+
+  const filteredInstitutions = useMemo(() => {
+    if (!instSearch.trim()) return institutions;
+    const term = instSearch.toLowerCase();
+    return institutions.filter(
+      (inst) =>
+        inst.name.toLowerCase().includes(term) ||
+        inst.slug.toLowerCase().includes(term) ||
+        inst.contact_email?.toLowerCase().includes(term)
+    );
+  }, [institutions, instSearch]);
 
   const filteredUsers = useMemo(() => {
     if (!userSearch.trim()) return assignedUsers;
@@ -195,6 +254,19 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
             <Users className="w-3.5 h-3.5" />
             <span>Assigned Users ({assignedUsers.length})</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("institutions")}
+            className={`pb-3 px-4 text-xs font-bold transition-all border-b-2 cursor-pointer flex items-center gap-2 ${
+              activeTab === "institutions"
+                ? "border-[#674FF5] text-[#674FF5] dark:text-purple-300"
+                : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+            }`}
+          >
+            <Building2 className="w-3.5 h-3.5" />
+            <span>Assign to Institutions</span>
+          </button>
         </div>
 
         {/* Tab 1: Permissions Details */}
@@ -336,6 +408,133 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
                         <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#674FF5] transition-colors ml-1" />
                       </div>
                     </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 3: Assign to Institutions */}
+        {activeTab === "institutions" && (
+          <div className="space-y-4 flex-1 overflow-y-auto pr-1">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div>
+                <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                  Batch Assign &quot;{role.name}&quot; to Institutions
+                </h4>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Select institutions that should receive this role. Their representatives will be able to assign it to educators.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleAssignToInstitutions}
+                disabled={isAssigningInsts || selectedInstIds.size === 0}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#674FF5] hover:bg-[#583fdf] shadow-md shadow-purple-500/20 disabled:opacity-50 transition-all cursor-pointer whitespace-nowrap self-stretch sm:self-auto justify-center"
+              >
+                {isAssigningInsts && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Assign to Selected ({selectedInstIds.size})</span>
+              </button>
+            </div>
+
+            {assignSuccessMsg && (
+              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+                <span>{assignSuccessMsg}</span>
+              </div>
+            )}
+
+            {assignErrorMsg && (
+              <div className="p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 rounded-xl text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                <span>{assignErrorMsg}</span>
+              </div>
+            )}
+
+            {/* Institution Search Filter */}
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={instSearch}
+                onChange={(e) => setInstSearch(e.target.value)}
+                placeholder="Search registered institutions by name, slug, email..."
+                className="w-full pl-9 pr-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#674FF5]/20 focus:border-[#674FF5]"
+              />
+            </div>
+
+            {instLoading ? (
+              <div className="py-12 text-center text-slate-400">
+                <Loader2 className="w-6 h-6 animate-spin mx-auto text-[#674FF5] mb-2" />
+                <p className="text-xs">Loading institutions...</p>
+              </div>
+            ) : filteredInstitutions.length === 0 ? (
+              <div className="py-10 text-center text-slate-400 text-xs border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
+                <Building2 className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                <p>No institutions found.</p>
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+                <div className="flex items-center justify-between px-2 text-[11px] text-slate-400">
+                  <span>Available Institutions ({filteredInstitutions.length})</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (selectedInstIds.size === filteredInstitutions.length) {
+                        setSelectedInstIds(new Set());
+                      } else {
+                        setSelectedInstIds(new Set(filteredInstitutions.map((i) => i.id)));
+                      }
+                    }}
+                    className="text-[#674FF5] hover:underline font-semibold cursor-pointer"
+                  >
+                    {selectedInstIds.size === filteredInstitutions.length ? "Deselect All" : "Select All"}
+                  </button>
+                </div>
+
+                {filteredInstitutions.map((inst) => {
+                  const isChecked = selectedInstIds.has(inst.id);
+                  return (
+                    <label
+                      key={inst.id}
+                      className={`flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer ${
+                        isChecked
+                          ? "bg-purple-50/60 dark:bg-purple-950/30 border-[#674FF5]"
+                          : "bg-white dark:bg-slate-800/40 border-slate-200/80 dark:border-slate-700/80 hover:border-slate-300"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => {
+                            const next = new Set(selectedInstIds);
+                            if (isChecked) {
+                              next.delete(inst.id);
+                            } else {
+                              next.add(inst.id);
+                            }
+                            setSelectedInstIds(next);
+                          }}
+                          className="w-4 h-4 rounded text-[#674FF5] focus:ring-[#674FF5] border-slate-300 cursor-pointer"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {inst.name}
+                          </p>
+                          <p className="text-[10px] text-slate-400 truncate">
+                            <span className="font-mono">{inst.slug}</span>
+                            {inst.contact_email && ` • ${inst.contact_email}`}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                        {inst.institution_type?.replace(/_/g, " ")}
+                      </span>
+                    </label>
                   );
                 })}
               </div>

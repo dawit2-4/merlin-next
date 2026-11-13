@@ -18,10 +18,16 @@ import {
   Eye,
   RefreshCw,
   ArrowRight,
+  Plus,
+  Trash2,
+  Shield,
+  Loader2,
 } from "lucide-react";
 import {
   adminService,
   AdminInstitutionDetail,
+  AdminInstitutionRole,
+  RoleItem,
 } from "@/features/admin/services/adminService";
 
 interface InstitutionDetailModalProps {
@@ -38,7 +44,73 @@ export const InstitutionDetailModal: React.FC<InstitutionDetailModalProps> = ({
   const [detail, setDetail] = useState<AdminInstitutionDetail | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"overview" | "representative" | "verifications">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "representative" | "verifications" | "roles">("overview");
+
+  // Institution Roles state
+  const [roles, setRoles] = useState<AdminInstitutionRole[]>([]);
+  const [rolesLoading, setRolesLoading] = useState(false);
+  const [rolesError, setRolesError] = useState<string | null>(null);
+  const [platformRoles, setPlatformRoles] = useState<RoleItem[]>([]);
+  const [showAssignModal, setShowAssignModal] = useState(false);
+  const [selectedPlatformRoleId, setSelectedPlatformRoleId] = useState<number | "">("");
+  const [isAssigning, setIsAssigning] = useState(false);
+  const [assignError, setAssignError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletingRoleId, setDeletingRoleId] = useState<string | null>(null);
+
+  const fetchRoles = useCallback(async () => {
+    try {
+      setRolesLoading(true);
+      setRolesError(null);
+      const data = await adminService.getInstitutionRoles(institutionId);
+      setRoles(data);
+    } catch (err: unknown) {
+      setRolesError(err instanceof Error ? err.message : "Failed to load institution roles");
+    } finally {
+      setRolesLoading(false);
+    }
+  }, [institutionId]);
+
+  useEffect(() => {
+    if (activeTab === "roles") {
+      fetchRoles();
+      adminService.getRoles().then(setPlatformRoles).catch(() => {});
+    }
+  }, [activeTab, fetchRoles]);
+
+  const handleAssignRole = async () => {
+    if (!selectedPlatformRoleId) return;
+    setIsAssigning(true);
+    setAssignError(null);
+    try {
+      await adminService.assignRoleToInstitution(institutionId, {
+        platform_role_id: Number(selectedPlatformRoleId),
+      });
+      setShowAssignModal(false);
+      setSelectedPlatformRoleId("");
+      await fetchRoles();
+    } catch (err: unknown) {
+      setAssignError(err instanceof Error ? err.message : "Failed to assign role");
+    } finally {
+      setIsAssigning(false);
+    }
+  };
+
+  const handleDeleteRole = async (roleId: string) => {
+    if (!window.confirm("Are you sure you want to remove this role from the institution? Educators assigned this role will prevent deletion.")) {
+      return;
+    }
+    setDeletingRoleId(roleId);
+    setDeleteError(null);
+    try {
+      await adminService.deleteInstitutionRole(institutionId, roleId);
+      await fetchRoles();
+    } catch (err: unknown) {
+      setDeleteError(err instanceof Error ? err.message : "Failed to delete role");
+    } finally {
+      setDeletingRoleId(null);
+    }
+  };
 
   const fetchDetail = useCallback(async () => {
     try {
@@ -226,6 +298,21 @@ export const InstitutionDetailModal: React.FC<InstitutionDetailModalProps> = ({
             {detail?.verification_requests && detail.verification_requests.length > 0 && (
               <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
                 {detail.verification_requests.length}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => setActiveTab("roles")}
+            className={`py-3 px-4 border-b-2 transition-colors flex items-center gap-2 ${
+              activeTab === "roles"
+                ? "border-[#FF6000] text-[#FF6000] dark:text-orange-400 font-bold"
+                : "border-transparent hover:text-slate-900 dark:hover:text-white"
+            }`}
+          >
+            <span>Roles & Permissions</span>
+            {roles.length > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                {roles.length}
               </span>
             )}
           </button>
@@ -482,9 +569,232 @@ export const InstitutionDetailModal: React.FC<InstitutionDetailModalProps> = ({
                   )}
                 </div>
               )}
+
+              {/* TAB 4: ROLES & PERMISSIONS */}
+              {activeTab === "roles" && (
+                <div className="space-y-4">
+                  {/* Roles Header */}
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-2">
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <Shield className="w-4 h-4 text-[#FF6000]" />
+                        Provisioned Institution Roles ({roles.length})
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Roles assigned to this institution. Representatives can assign these roles to their educators.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAssignModal(true);
+                        setSelectedPlatformRoleId("");
+                        setAssignError(null);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#FF6000] hover:bg-[#e05500] text-white shadow-xs transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Assign Platform Role</span>
+                    </button>
+                  </div>
+
+                  {deleteError && (
+                    <div className="p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 rounded-xl text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                      <span>{deleteError}</span>
+                    </div>
+                  )}
+
+                  {rolesLoading ? (
+                    <div className="py-12 text-center text-slate-400">
+                      <RefreshCw className="w-6 h-6 animate-spin mx-auto text-[#FF6000] mb-2" />
+                      <p className="text-xs font-medium">Loading institution roles...</p>
+                    </div>
+                  ) : rolesError ? (
+                    <div className="p-4 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 rounded-xl text-xs text-rose-700 text-center">
+                      <p>{rolesError}</p>
+                      <button
+                        onClick={fetchRoles}
+                        className="mt-2 text-xs font-bold underline"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  ) : roles.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-3">
+                      {roles.map((r) => {
+                        const isSystem =
+                          r.slug === "institution_representative" ||
+                          r.slug === "institution_educator";
+                        return (
+                          <div
+                            key={r.id}
+                            className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/40 hover:border-slate-300 dark:hover:border-slate-700 transition-all space-y-2.5"
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <h5 className="font-bold text-xs text-slate-900 dark:text-white">
+                                    {r.name}
+                                  </h5>
+                                  <code className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                                    {r.slug}
+                                  </code>
+                                  {isSystem && (
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                                      System Role
+                                    </span>
+                                  )}
+                                </div>
+                                {r.description && (
+                                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                                    {r.description}
+                                  </p>
+                                )}
+                              </div>
+
+                              {!isSystem && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteRole(r.id)}
+                                  disabled={deletingRoleId === r.id}
+                                  title="Remove role from institution"
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors disabled:opacity-50 cursor-pointer"
+                                >
+                                  {deletingRoleId === r.id ? (
+                                    <Loader2 className="w-4 h-4 animate-spin text-rose-600" />
+                                  ) : (
+                                    <Trash2 className="w-4 h-4" />
+                                  )}
+                                </button>
+                              )}
+                            </div>
+
+                            {/* Permissions Pill Badges */}
+                            <div className="pt-1 border-t border-slate-100 dark:border-slate-800/80">
+                              <div className="flex items-center justify-between gap-2 mb-1.5">
+                                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                  Assigned Permissions ({r.permissions?.length || 0})
+                                </span>
+                              </div>
+                              {r.permissions && r.permissions.length > 0 ? (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {r.permissions.map((p) => (
+                                    <span
+                                      key={p.id}
+                                      className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-50 dark:bg-slate-700/60 text-slate-700 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700"
+                                    >
+                                      {p.code}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="text-[11px] text-slate-400 italic">
+                                  No permissions assigned
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="py-12 text-center text-slate-400 text-xs">
+                      <Shield className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-700 mb-2" />
+                      <p className="font-semibold text-slate-600 dark:text-slate-400">
+                        No roles provisioned yet
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
             </>
           ) : null}
         </div>
+
+        {/* Assign Platform Role Modal Dialog */}
+        {showAssignModal && (
+          <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-xs">
+            <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                <h4 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#FF6000]" />
+                  Assign Platform Role to Institution
+                </h4>
+                <button
+                  onClick={() => setShowAssignModal(false)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Select an existing platform role to provision for <strong>{detail?.institution.name}</strong>. Its name, description, and permissions will be automatically synced.
+              </p>
+
+              {assignError && (
+                <div className="p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 rounded-xl text-xs text-rose-700 dark:text-rose-300">
+                  {assignError}
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Platform Role
+                </label>
+                <select
+                  value={selectedPlatformRoleId}
+                  onChange={(e) => setSelectedPlatformRoleId(Number(e.target.value))}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#FF6000]/20 focus:border-[#FF6000]"
+                >
+                  <option value="" disabled>Choose a role...</option>
+                  {platformRoles.map((pr) => (
+                    <option key={pr.id} value={pr.id}>
+                      {pr.name} ({pr.permissions?.length || 0} permissions)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {selectedPlatformRoleId && (
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 text-xs text-slate-600 dark:text-slate-400 space-y-1">
+                  {(() => {
+                    const found = platformRoles.find((r) => r.id === Number(selectedPlatformRoleId));
+                    if (!found) return null;
+                    return (
+                      <>
+                        <p className="font-semibold text-slate-800 dark:text-slate-200">{found.name}</p>
+                        <p className="text-[11px]">{found.description || "No description provided."}</p>
+                        <p className="text-[10px] text-slate-400 mt-1">Includes {found.permissions?.length || 0} permissions.</p>
+                      </>
+                    );
+                  })()}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowAssignModal(false)}
+                  disabled={isAssigning}
+                  className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAssignRole}
+                  disabled={isAssigning || !selectedPlatformRoleId}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#FF6000] hover:bg-[#e05500] text-white text-xs font-bold transition-all disabled:opacity-50 cursor-pointer shadow-xs"
+                >
+                  {isAssigning && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Assign Role</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Modal Footer */}
         <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 flex items-center justify-between">

@@ -20,6 +20,7 @@ import {
 import { InviteEducatorModal } from "./InviteEducatorModal";
 import { InstitutionInvitationsSection } from "./InstitutionInvitationsSection";
 import { InstitutionEmployeesSection } from "./InstitutionEmployeesSection";
+import { InstitutionRolesSection } from "./InstitutionRolesSection";
 import {
   InstitutionNavKey,
 
@@ -671,6 +672,14 @@ export const InstitutionDashboardScreen: React.FC<
               institutionId={instData?.id}
               onOpenInviteModal={handleOpenSendInvite}
               showToast={(msg) => showToast(msg, "info")}
+            />
+          )}
+
+          {/* Dedicated Tab View: Roles & Permissions */}
+          {activeNav === "roles" && (
+            <InstitutionRolesSection
+              institutionId={instData?.id}
+              showToast={(msg, type) => showToast(msg, type === "success" ? "success" : "info")}
             />
           )}
 
