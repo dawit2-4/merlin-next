@@ -76,6 +76,8 @@ export interface AdminUserListItem {
   educator_profile?: EducatorSummary;
   parent_profile?: ParentSummary;
   permissions: string[];
+  institution_id?: string;
+  institution_name?: string;
 }
 
 export interface UserFilter {

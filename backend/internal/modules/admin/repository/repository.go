@@ -228,6 +228,36 @@ func (r *GormAdminRepository) ListUsers(ctx context.Context, filter domain.UserF
 		userPermsMap[row.UserID] = append(userPermsMap[row.UserID], row.Code)
 	}
 
+	// Batch fetch institution affiliations
+	type userInstRow struct {
+		UserID          uuid.UUID `gorm:"column:user_id"`
+		InstitutionID   uuid.UUID `gorm:"column:institution_id"`
+		InstitutionName string    `gorm:"column:name"`
+	}
+	var instRows []userInstRow
+	_ = r.db.WithContext(ctx).Table("educator_institution_memberships eim").
+		Select("eim.user_id, eim.institution_id, i.name").
+		Joins("JOIN institutions i ON i.id = eim.institution_id").
+		Where("eim.user_id IN ? AND eim.deleted_at IS NULL", userIDs).
+		Find(&instRows).Error
+
+	var repRows []userInstRow
+	_ = r.db.WithContext(ctx).Table("institution_representative_profiles irp").
+		Select("irp.user_id, i.id as institution_id, i.name").
+		Joins("JOIN institutions i ON i.representative_id = irp.id").
+		Where("irp.user_id IN ? AND i.deleted_at IS NULL", userIDs).
+		Find(&repRows).Error
+
+	userInstMap := make(map[uuid.UUID]userInstRow)
+	for _, row := range instRows {
+		userInstMap[row.UserID] = row
+	}
+	for _, row := range repRows {
+		if _, exists := userInstMap[row.UserID]; !exists {
+			userInstMap[row.UserID] = row
+		}
+	}
+
 	items := make([]domain.AdminUserListItem, len(users))
 	for i, u := range users {
 		roles := userRolesMap[u.ID]
@@ -238,7 +268,13 @@ func (r *GormAdminRepository) ListUsers(ctx context.Context, filter domain.UserF
 		if perms == nil {
 			perms = []string{}
 		}
-		items[i] = r.mapUserWithRolesAndPerms(&u, roles, perms)
+		var instID *uuid.UUID
+		var instName string
+		if aff, ok := userInstMap[u.ID]; ok {
+			instID = &aff.InstitutionID
+			instName = aff.InstitutionName
+		}
+		items[i] = r.mapUserWithRolesAndPerms(&u, roles, perms, instID, instName)
 	}
 
 	return items, total, nil
@@ -280,11 +316,36 @@ func (r *GormAdminRepository) GetUser(ctx context.Context, id uuid.UUID) (*domai
 		perms = []string{}
 	}
 
-	item := r.mapUserWithRolesAndPerms(&user, dedupedRoles, perms)
+	type singleInstRow struct {
+		InstitutionID   uuid.UUID `gorm:"column:institution_id"`
+		InstitutionName string    `gorm:"column:name"`
+	}
+	var sInst singleInstRow
+	errInst := r.db.WithContext(ctx).Table("educator_institution_memberships eim").
+		Select("eim.institution_id, i.name").
+		Joins("JOIN institutions i ON i.id = eim.institution_id").
+		Where("eim.user_id = ? AND eim.deleted_at IS NULL", user.ID).
+		First(&sInst).Error
+	if errInst != nil {
+		_ = r.db.WithContext(ctx).Table("institution_representative_profiles irp").
+			Select("i.id as institution_id, i.name").
+			Joins("JOIN institutions i ON i.representative_id = irp.id").
+			Where("irp.user_id = ? AND i.deleted_at IS NULL", user.ID).
+			First(&sInst).Error
+	}
+
+	var instID *uuid.UUID
+	var instName string
+	if sInst.InstitutionID != uuid.Nil {
+		instID = &sInst.InstitutionID
+		instName = sInst.InstitutionName
+	}
+
+	item := r.mapUserWithRolesAndPerms(&user, dedupedRoles, perms, instID, instName)
 	return &item, nil
 }
 
-func (r *GormAdminRepository) mapUserWithRolesAndPerms(u *authDomain.User, roles []string, perms []string) domain.AdminUserListItem {
+func (r *GormAdminRepository) mapUserWithRolesAndPerms(u *authDomain.User, roles []string, perms []string, instID *uuid.UUID, instName string) domain.AdminUserListItem {
 	item := domain.AdminUserListItem{
 		ID:                                  u.ID,
 		Email:                               u.Email,
@@ -301,6 +362,8 @@ func (r *GormAdminRepository) mapUserWithRolesAndPerms(u *authDomain.User, roles
 		HasInstitutionRepresentativeProfile: u.InstitutionRepresentativeProfile != nil,
 		Roles:                               roles,
 		Permissions:                         perms,
+		InstitutionID:                       instID,
+		InstitutionName:                     instName,
 	}
 
 	if item.Roles == nil {
