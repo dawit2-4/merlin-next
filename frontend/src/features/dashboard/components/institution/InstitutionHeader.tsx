@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import {
   Search,
   Bell,
@@ -49,6 +49,7 @@ interface InstitutionHeaderProps {
   institutionName?: string;
   adminName?: string;
   adminEmail?: string;
+  avatarUrl?: string;
   onLogout?: () => void;
 }
 
@@ -60,15 +61,30 @@ export const InstitutionHeader: React.FC<InstitutionHeaderProps> = ({
   institutionName = "Adadi Academy",
   adminName = "Dr. Abebe Bekele",
   adminEmail = "admin@adadiacademy.edu",
+  avatarUrl,
   onLogout,
 }) => {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [imgError, setImgError] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
 
   const notificationsRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [avatarUrl]);
+
+  const initials = useMemo(() => {
+    if (!adminName) return "IR";
+    const parts = adminName.trim().split(/\s+/);
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+    return adminName.slice(0, 2).toUpperCase();
+  }, [adminName]);
 
   // Fetch notifications from API
   const fetchNotifications = useCallback(async () => {
@@ -303,12 +319,19 @@ export const InstitutionHeader: React.FC<InstitutionHeaderProps> = ({
             className="flex items-center gap-2.5 p-1 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
             aria-label="User menu"
           >
-            <div className="relative w-9 h-9 rounded-full overflow-hidden border-2 border-slate-200">
-              <img
-                src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&h=100&fit=crop&crop=faces"
-                alt={adminName}
-                className="w-full h-full object-cover"
-              />
+            <div className="relative w-9 h-9 rounded-full overflow-hidden border-2 border-slate-200 bg-purple-100 flex items-center justify-center flex-shrink-0">
+              {!imgError && avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={adminName}
+                  onError={() => setImgError(true)}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full bg-gradient-to-tr from-[#674FF5] to-indigo-500 text-white font-bold text-xs flex items-center justify-center">
+                  {initials}
+                </div>
+              )}
             </div>
           </button>
 
@@ -316,15 +339,30 @@ export const InstitutionHeader: React.FC<InstitutionHeaderProps> = ({
             <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white shadow-card border border-slate-200/80 p-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
               {/* Account summary */}
               <div className="px-3 py-2.5 border-b border-slate-100">
-                <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">
-                  Signed in as
-                </p>
-                <p className="text-sm font-bold text-slate-900 truncate mt-0.5">
-                  {adminName}
-                </p>
-                <p className="text-xs text-slate-500 truncate">{adminEmail}</p>
+                <div className="flex items-center gap-2.5 mb-2">
+                  <div className="relative w-9 h-9 rounded-full overflow-hidden border border-slate-200 bg-purple-100 flex items-center justify-center flex-shrink-0">
+                    {!imgError && avatarUrl ? (
+                      <img
+                        src={avatarUrl}
+                        alt={adminName}
+                        onError={() => setImgError(true)}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-gradient-to-tr from-[#674FF5] to-indigo-500 text-white font-bold text-xs flex items-center justify-center">
+                        {initials}
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-slate-900 truncate">
+                      {adminName}
+                    </p>
+                    <p className="text-xs text-slate-500 truncate">{adminEmail}</p>
+                  </div>
+                </div>
 
-                <div className="mt-2.5 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold">
+                <div className="mt-1 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold">
                   <ShieldCheck className="w-3.5 h-3.5" />
                   <span>Verified Representative</span>
                 </div>

@@ -114,10 +114,6 @@ func (m *mockInvitationHttpService) DeleteInstitutionRole(ctx context.Context, i
 	return nil
 }
 
-func (m *mockInvitationHttpService) CreateInstitutionRole(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, name string, slug string, description string, permissionIDs []int) (*domain.InstitutionRole, error) {
-	return nil, nil
-}
-
 func (m *mockInvitationHttpService) AssignMemberRole(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, memberID uuid.UUID, roleID uuid.UUID) (*domain.InstitutionMember, error) {
 	return nil, nil
 }

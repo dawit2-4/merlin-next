@@ -121,7 +121,6 @@ type Service interface {
 	AssignRoleToInstitution(ctx context.Context, institutionID uuid.UUID, name string, slug string, description string, permissionIDs []int) (*domain.InstitutionRole, error)
 	AssignPlatformRoleToInstitutions(ctx context.Context, platformRoleID int, institutionIDs []uuid.UUID) ([]*domain.InstitutionRole, error)
 	DeleteInstitutionRole(ctx context.Context, institutionID uuid.UUID, roleID uuid.UUID) error
-	CreateInstitutionRole(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, name string, slug string, description string, permissionIDs []int) (*domain.InstitutionRole, error)
 	AssignMemberRole(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, memberID uuid.UUID, roleID uuid.UUID) (*domain.InstitutionMember, error)
 
 	// Dependency configuration
@@ -1418,14 +1417,6 @@ func (s *institutionService) AssignRoleToInstitution(ctx context.Context, instit
 	}
 
 	return s.repo.AssignRoleToInstitution(ctx, institutionID, name, slug, description, permissionIDs)
-}
-
-// CreateInstitutionRole creates a custom role scoped to an institution on behalf of an authorized representative.
-func (s *institutionService) CreateInstitutionRole(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, name string, slug string, description string, permissionIDs []int) (*domain.InstitutionRole, error) {
-	if err := s.checkCanManageRoles(ctx, authUserID, institutionID); err != nil {
-		return nil, err
-	}
-	return s.AssignRoleToInstitution(ctx, institutionID, name, slug, description, permissionIDs)
 }
 
 // AssignPlatformRoleToInstitutions provisions a platform role across multiple target institutions.
