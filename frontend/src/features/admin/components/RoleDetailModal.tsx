@@ -1,15 +1,15 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   X,
   Shield,
   ShieldCheck,
   Users,
+  UserMinus,
   Key,
   Check,
   Calendar,
-  Sliders,
   Search,
   GraduationCap,
   BookOpen,
@@ -31,21 +31,22 @@ import {
 
 interface RoleDetailModalProps {
   role: RoleItem | null;
-  assignedUsers: AdminUserListItem[];
+  assignedUsers?: AdminUserListItem[];
   isOpen: boolean;
   onClose: () => void;
   onEditRole?: (role: RoleItem) => void;
   onSelectUser?: (user: AdminUserListItem) => void;
+  onUserRemoved?: (updatedUser: AdminUserListItem, roleId: number) => void;
   initialTab?: "permissions" | "users" | "institutions";
 }
 
 export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
   role,
-  assignedUsers,
+  assignedUsers = [],
   isOpen,
   onClose,
-  onEditRole,
   onSelectUser,
+  onUserRemoved,
   initialTab = "permissions",
 }) => {
   const [activeTab, setActiveTab] = useState<"permissions" | "users" | "institutions">(
@@ -54,12 +55,45 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
   const [userSearch, setUserSearch] = useState("");
   const [userInstFilter, setUserInstFilter] = useState<string>("all");
 
+  // Users for this role
+  const [usersList, setUsersList] = useState<AdminUserListItem[]>(assignedUsers);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [removingUserId, setRemovingUserId] = useState<string | null>(null);
+  const [confirmingUserId, setConfirmingUserId] = useState<string | null>(null);
+  const [removeSuccessMsg, setRemoveSuccessMsg] = useState<string | null>(null);
+  const [removeErrorMsg, setRemoveErrorMsg] = useState<string | null>(null);
+
   // Sync activeTab when modal opens or initialTab changes
-  React.useEffect(() => {
+  useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab || "permissions");
     }
   }, [isOpen, initialTab]);
+
+  // Load complete list of users assigned to this role
+  useEffect(() => {
+    if (isOpen && role) {
+      setUsersLoading(true);
+      setConfirmingUserId(null);
+      setRemovingUserId(null);
+      setRemoveSuccessMsg(null);
+      setRemoveErrorMsg(null);
+      adminService
+        .getUsers({ role: role.name, limit: 100 })
+        .then((res) => {
+          setUsersList(res.users || []);
+        })
+        .catch(() => {
+          setUsersList(assignedUsers || []);
+        })
+        .finally(() => {
+          setUsersLoading(false);
+        });
+    } else if (!isOpen) {
+      setUsersList([]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, role?.id, role?.name]);
 
   // Assign to Institutions state
   const [institutions, setInstitutions] = useState<AdminInstitutionListItem[]>([]);
@@ -71,7 +105,7 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
   const [assignErrorMsg, setAssignErrorMsg] = useState<string | null>(null);
 
   // Load institutions whenever modal is open
-  React.useEffect(() => {
+  useEffect(() => {
     if (isOpen) {
       setInstLoading(true);
       adminService
@@ -81,6 +115,41 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
         .finally(() => setInstLoading(false));
     }
   }, [isOpen]);
+
+  const handleRemoveUserFromRole = async (user: AdminUserListItem, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    if (!role) return;
+
+    setRemovingUserId(user.id);
+    setRemoveSuccessMsg(null);
+    setRemoveErrorMsg(null);
+
+    try {
+      const updatedUser = await adminService.toggleUserRole(user.id, role.id, false);
+
+      // Immediately remove from local list
+      setUsersList((prev) => prev.filter((u) => u.id !== user.id));
+      setConfirmingUserId(null);
+
+      const userName = user.learner_profile
+        ? `${user.learner_profile.first_name} ${user.learner_profile.last_name}`
+        : user.educator_profile
+        ? user.educator_profile.display_name
+        : user.email;
+
+      setRemoveSuccessMsg(`Removed "${userName}" from role "${role.name}".`);
+      setTimeout(() => setRemoveSuccessMsg(null), 3500);
+
+      if (onUserRemoved) {
+        onUserRemoved(updatedUser, role.id);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to remove user from role";
+      setRemoveErrorMsg(msg);
+    } finally {
+      setRemovingUserId(null);
+    }
+  };
 
   const handleAssignToInstitutions = async () => {
     if (!role || selectedInstIds.size === 0) return;
@@ -113,7 +182,7 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
   }, [institutions, instSearch]);
 
   const filteredUsers = useMemo(() => {
-    let list = assignedUsers;
+    let list = usersList;
     if (userInstFilter !== "all") {
       if (userInstFilter === "unaffiliated") {
         list = list.filter((u) => !u.institution_id && !u.institution_name);
@@ -140,7 +209,7 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
       );
     }
     return list;
-  }, [assignedUsers, userInstFilter, userSearch]);
+  }, [usersList, userInstFilter, userSearch]);
 
   // Group role permissions by module
   const groupedPermissions = useMemo(() => {
@@ -234,7 +303,11 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
               <span>Assigned Users</span>
             </div>
             <span className="text-xl font-black text-slate-900 dark:text-white">
-              {role.user_count}
+              {usersLoading ? (
+                <Loader2 className="w-4 h-4 animate-spin inline text-slate-400" />
+              ) : (
+                usersList.length
+              )}
             </span>
             <span className="text-[10px] text-slate-400 block mt-0.5">Active holders</span>
           </div>
@@ -280,7 +353,7 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            <span>Assigned Users ({assignedUsers.length})</span>
+            <span>Assigned Users ({usersLoading ? "..." : usersList.length})</span>
           </button>
 
           <button
@@ -307,7 +380,7 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
                   No permissions currently assigned to this role.
                 </p>
                 <p className="text-[11px] text-slate-400 mt-1">
-                  Click &ldquo;Edit Role Permissions&rdquo; below to assign functional access privileges.
+                  Use the Roles &amp; Permissions matrix to allocate functional access privileges.
                 </p>
               </div>
             ) : (
@@ -356,6 +429,39 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
         {/* Tab 2: Assigned Users */}
         {activeTab === "users" && (
           <div className="space-y-3 flex-1 overflow-y-auto pr-1">
+            {/* Feedback Banners */}
+            {removeSuccessMsg && (
+              <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center justify-between animate-in fade-in">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-600" />
+                  <span>{removeSuccessMsg}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRemoveSuccessMsg(null)}
+                  className="p-1 hover:bg-emerald-100 dark:hover:bg-emerald-900 rounded-lg text-emerald-600 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {removeErrorMsg && (
+              <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs font-semibold text-red-700 dark:text-red-300 flex items-center justify-between animate-in fade-in">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0 text-red-600" />
+                  <span>{removeErrorMsg}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRemoveErrorMsg(null)}
+                  className="p-1 hover:bg-red-100 dark:hover:bg-red-900 rounded-lg text-red-600 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <div className="relative flex-1">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -376,9 +482,9 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
                   onChange={(e) => setUserInstFilter(e.target.value)}
                   className="text-xs font-semibold px-2.5 py-2 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#674FF5]/20 cursor-pointer"
                 >
-                  <option value="all">All Institutions ({assignedUsers.length})</option>
+                  <option value="all">All Institutions ({usersList.length})</option>
                   {institutions.map((inst) => {
-                    const count = assignedUsers.filter(
+                    const count = usersList.filter(
                       (u) =>
                         u.institution_id === inst.id ||
                         u.institution_name?.toLowerCase() === inst.name.toLowerCase()
@@ -394,7 +500,12 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
               </div>
             </div>
 
-            {filteredUsers.length === 0 ? (
+            {usersLoading ? (
+              <div className="p-12 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col items-center justify-center">
+                <Loader2 className="w-6 h-6 animate-spin text-[#674FF5] mb-2" />
+                <p className="text-xs text-slate-500 font-semibold">Loading assigned users...</p>
+              </div>
+            ) : filteredUsers.length === 0 ? (
               <div className="p-8 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
                 <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                 <p className="text-xs font-bold text-slate-600 dark:text-slate-400">
@@ -402,6 +513,18 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
                     ? "No users match your filter criteria."
                     : "No users currently assigned to this role."}
                 </p>
+                {(userSearch || userInstFilter !== "all") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserSearch("");
+                      setUserInstFilter("all");
+                    }}
+                    className="mt-2 text-xs text-[#674FF5] font-semibold hover:underline cursor-pointer"
+                  >
+                    Clear filters
+                  </button>
+                )}
               </div>
             ) : (
               <div className="space-y-2">
@@ -416,10 +539,13 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
                   return (
                     <div
                       key={u.id}
-                      onClick={() => onSelectUser && onSelectUser(u)}
-                      className="p-3 rounded-2xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 hover:border-purple-300 dark:hover:border-purple-800 transition-all flex items-center justify-between gap-3 cursor-pointer group"
+                      className="p-3 rounded-2xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 hover:border-purple-300 dark:hover:border-purple-800 transition-all flex items-center justify-between gap-3 group"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
+                      {/* Left: User info (clickable to view details) */}
+                      <div
+                        onClick={() => onSelectUser && onSelectUser(u)}
+                        className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
+                      >
                         <div className="w-9 h-9 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-[#674FF5] dark:text-purple-300 font-bold text-xs flex items-center justify-center flex-shrink-0">
                           {initial}
                         </div>
@@ -454,6 +580,7 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
                         </div>
                       </div>
 
+                      {/* Right: Profile icons + Remove Action + Details */}
                       <div className="flex items-center gap-2 flex-shrink-0">
                         {u.has_learner_profile && (
                           <span className="p-1 rounded-md bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400" title="Student">
@@ -470,7 +597,66 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
                             <Heart className="w-3.5 h-3.5" />
                           </span>
                         )}
-                        <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#674FF5] transition-colors ml-1" />
+
+                        {/* Remove from Role action */}
+                        {confirmingUserId === u.id ? (
+                          <div
+                            className="flex items-center gap-1.5 bg-rose-50 dark:bg-rose-950/60 p-1 rounded-xl border border-rose-200 dark:border-rose-800 animate-in fade-in"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <span className="text-[10px] font-semibold text-rose-700 dark:text-rose-300 pl-1">
+                              Remove?
+                            </span>
+                            <button
+                              type="button"
+                              disabled={removingUserId === u.id}
+                              onClick={(e) => handleRemoveUserFromRole(u, e)}
+                              className="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            >
+                              {removingUserId === u.id ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <span>Yes</span>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={removingUserId === u.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setConfirmingUserId(null);
+                              }}
+                              className="px-1.5 py-0.5 rounded-lg text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            >
+                              No
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={removingUserId === u.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConfirmingUserId(u.id);
+                            }}
+                            title={`Remove user from role "${role.name}"`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50/70 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200/70 dark:border-rose-900/50 transition-colors cursor-pointer"
+                          >
+                            <UserMinus className="w-3.5 h-3.5 text-rose-500" />
+                            <span className="hidden sm:inline">Remove</span>
+                          </button>
+                        )}
+
+                        {onSelectUser && (
+                          <button
+                            type="button"
+                            onClick={() => onSelectUser(u)}
+                            title="View user details"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-[#674FF5] hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -616,20 +802,6 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
           >
             Close
           </button>
-
-          {onEditRole && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onEditRole(role);
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-[#674FF5] hover:bg-[#583fdf] shadow-md shadow-purple-500/25 transition-all cursor-pointer"
-            >
-              <Sliders className="w-3.5 h-3.5" />
-              <span>Edit Role & Permissions</span>
-            </button>
-          )}
         </div>
       </div>
     </div>
