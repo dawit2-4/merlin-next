@@ -12,6 +12,10 @@ export * from "./InviteEducatorModal";
 export * from "./InstitutionInvitationsSection";
 export * from "./InstitutionEmployeesSection";
 export * from "./InstitutionRolesSection";
+export * from "./InstitutionRolesPermissionsMatrix";
+export * from "./InstitutionRoleDetailModal";
+export * from "./InstitutionAssignMemberRoleModal";
+export * from "./InstitutionCreateRoleModal";
 export * from "./EducatorDetailModal";
 export * from "./InstitutionDashboardScreen";
 

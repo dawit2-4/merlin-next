@@ -45,6 +45,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	rg.GET("/institutions/:institution_id/invitations", h.ListInvitations)
 	// Roles & Permissions Management
 	rg.GET("/institutions/:institution_id/roles", h.GetInstitutionRoles)
+	rg.POST("/institutions/:institution_id/roles", h.CreateInstitutionRole)
 	rg.GET("/institutions/:institution_id/permissions", h.GetInstitutionPermissions)
 	rg.PUT("/institutions/:institution_id/roles/:role_id/permissions", h.UpdateRolePermissions)
 	rg.PUT("/institutions/:institution_id/roles/:role_id/permissions/:permission_id", h.ToggleRolePermission)
@@ -1020,6 +1021,73 @@ func (h *Handler) GetInstitutionRoles(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, "Roles retrieved successfully", items)
+}
+
+// CreateInstitutionRole godoc
+// @Summary      Create role scoped to institution
+// @Description  Institution representative creates a new role with specific permissions.
+// @Tags         institutions
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institution_id path string true "Institution UUID"
+// @Param        request body AssignInstitutionRoleRequest true "Role details"
+// @Success      201 {object} response.Response{data=InstitutionRoleItem}
+// @Router       /institutions/{institution_id}/roles [post]
+func (h *Handler) CreateInstitutionRole(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID is invalid")
+		return
+	}
+
+	instIDStr := c.Param("institution_id")
+	institutionID, err := uuid.Parse(instIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", err.Error())
+		return
+	}
+
+	var req AssignInstitutionRoleRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid request payload", err.Error())
+		return
+	}
+
+	desc := ""
+	if req.Description != nil {
+		desc = *req.Description
+	}
+
+	slug := req.Slug
+	if slug == "" {
+		slug = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(req.Name), " ", "-"))
+	}
+
+	role, err := h.service.CreateInstitutionRole(c.Request.Context(), authUserID, institutionID, req.Name, slug, desc, req.PermissionIDs)
+	if err != nil {
+		if errors.Is(err, domain.ErrUnauthorizedInstitutionAccess) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInstitutionNotFound) {
+			response.Error(c, http.StatusNotFound, "Institution not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrRoleNameRequired) {
+			response.Error(c, http.StatusBadRequest, "Role name is required", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to create institution role", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusCreated, "Role created successfully", toRoleItem(role))
 }
 
 // GetInstitutionPermissions godoc
