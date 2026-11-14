@@ -426,6 +426,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
     [users, selectedMatrixUserId]
   );
 
+  // Computed stats for Roles & Permissions view
+  const roleStats = useMemo(() => {
+    const totalRoles = roles.length;
+    const totalPerms = permissions.length;
+    const activeRoles = roles.filter(
+      (r) =>
+        (r.user_count || 0) > 0 ||
+        users.some((u) =>
+          (u.roles || []).map((x) => x.toLowerCase()).includes(r.name.toLowerCase())
+        )
+    ).length;
+    const assignedPerms = new Set(
+      roles.flatMap((r) => r.permissions?.map((p) => p.id) || [])
+    ).size;
+    const systemRoles = roles.filter((r) => r.is_system).length;
+    const customRoles = roles.filter((r) => !r.is_system).length;
+
+    return {
+      totalRoles,
+      totalPerms,
+      activeRoles,
+      assignedPerms,
+      systemRoles,
+      customRoles,
+    };
+  }, [roles, permissions, users]);
+
   const totalPages = Math.max(1, Math.ceil(totalUsers / pageSize));
 
   return (
@@ -851,7 +878,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
             <div className="p-6 sm:p-8 pb-4">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Quick Stats
+                  {activeTab === "roles" ? "Role & Permission Stats" : "Quick Stats"}
                 </span>
                 <button
                   onClick={() => loadData(true)}
@@ -861,116 +888,216 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-                {/* CARD 1: Total Users */}
-                <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
-                  <div className="flex items-center justify-between text-slate-400 mb-2">
-                    <span className="text-[11px] font-semibold">Total Users</span>
-                    <div className="w-6 h-6 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-[#674FF5] flex items-center justify-center">
-                      <Users className="w-3.5 h-3.5" />
+              {activeTab === "roles" ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+                  {/* CARD 1: Total Roles */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">Total Roles</span>
+                      <div className="w-6 h-6 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-[#674FF5] flex items-center justify-center">
+                        <Shield className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {roleStats.totalRoles}
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-[10px] font-bold text-[#674FF5] bg-purple-50 dark:bg-purple-950/40 px-2 py-0.5 rounded-full">
+                      <span>Platform & Custom</span>
                     </div>
                   </div>
-                  <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
-                    {stats?.total_users ?? "0"}
-                  </div>
-                  <div className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full">
-                    <span>↑ +8.4%</span>
-                    <span className="text-slate-400 font-normal">vs last week</span>
-                  </div>
-                </div>
 
-                {/* CARD 2: Student Profiles */}
-                <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
-                  <div className="flex items-center justify-between text-slate-400 mb-2">
-                    <span className="text-[11px] font-semibold">Learners</span>
-                    <div className="w-6 h-6 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center">
-                      <GraduationCap className="w-3.5 h-3.5" />
+                  {/* CARD 2: Total Permissions */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">Total Permissions</span>
+                      <div className="w-6 h-6 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center">
+                        <Lock className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {roleStats.totalPerms}
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-full">
+                      <span>Granular actions</span>
                     </div>
                   </div>
-                  <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
-                    {stats?.active_students ?? "0"}
-                  </div>
-                  <div className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-full">
-                    <span>{stats?.verified_students ?? 0}</span>
-                    <span className="font-normal">verified</span>
-                  </div>
-                </div>
 
-                {/* CARD 3: Pending Verifications */}
-                <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
-                  <div className="flex items-center justify-between text-slate-400 mb-2">
-                    <span className="text-[11px] font-semibold">Pending Approvals</span>
-                    <div className="w-6 h-6 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center">
-                      <Clock className="w-3.5 h-3.5" />
+                  {/* CARD 3: Active Roles */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">Active Roles</span>
+                      <div className="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {roleStats.activeRoles}
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full">
+                      <span>In active use</span>
                     </div>
                   </div>
-                  <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
-                    {stats?.pending_student_verifications ?? "0"}
-                  </div>
-                  <div
-                    className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      (stats?.pending_student_verifications || 0) > 0
-                        ? "text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40"
-                        : "text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40"
-                    }`}
-                  >
-                    <span>
-                      {(stats?.pending_student_verifications || 0) > 0 ? "⚡ needs review" : "✓ all clear"}
-                    </span>
-                  </div>
-                </div>
 
-                {/* CARD 4: Educators */}
-                <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
-                  <div className="flex items-center justify-between text-slate-400 mb-2">
-                    <span className="text-[11px] font-semibold">Educators</span>
-                    <div className="w-6 h-6 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-600 flex items-center justify-center">
-                      <BookOpen className="w-3.5 h-3.5" />
+                  {/* CARD 4: Assigned Permissions */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">Assigned Perms</span>
+                      <div className="w-6 h-6 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center">
+                        <Sliders className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {roleStats.assignedPerms}
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-full">
+                      <span>Active in roles</span>
                     </div>
                   </div>
-                  <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
-                    {stats?.educator_profiles ?? "0"}
-                  </div>
-                  <div className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/40 px-2 py-0.5 rounded-full">
-                    <span>{stats?.verified_educators ?? 0}</span>
-                    <span className="font-normal">verified</span>
-                  </div>
-                </div>
 
-                {/* CARD 5: Parents */}
-                <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
-                  <div className="flex items-center justify-between text-slate-400 mb-2">
-                    <span className="text-[11px] font-semibold">Parents</span>
-                    <div className="w-6 h-6 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 flex items-center justify-center">
-                      <Heart className="w-3.5 h-3.5" />
+                  {/* CARD 5: System Roles */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">System Roles</span>
+                      <div className="w-6 h-6 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center">
+                        <Layers className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {roleStats.systemRoles}
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full">
+                      <span>Core built-in</span>
                     </div>
                   </div>
-                  <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
-                    {stats?.parent_profiles ?? "0"}
-                  </div>
-                  <div className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded-full">
-                    <span>Active</span>
-                    <span className="font-normal">guardians</span>
-                  </div>
-                </div>
 
-                {/* CARD 6: Multi-Profile Users */}
-                <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
-                  <div className="flex items-center justify-between text-slate-400 mb-2">
-                    <span className="text-[11px] font-semibold">Multi-Profile</span>
-                    <div className="w-6 h-6 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center">
-                      <Layers className="w-3.5 h-3.5" />
+                  {/* CARD 6: Scoped Roles */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">Scoped Roles</span>
+                      <div className="w-6 h-6 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 flex items-center justify-center">
+                        <Building2 className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {roleStats.customRoles}
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded-full">
+                      <span>Custom / Scoped</span>
                     </div>
                   </div>
-                  <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
-                    {stats?.multi_profile_users ?? "0"}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+                  {/* CARD 1: Total Users */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">Total Users</span>
+                      <div className="w-6 h-6 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-[#674FF5] flex items-center justify-center">
+                        <Users className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {stats?.total_users ?? "0"}
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full">
+                      <span>↑ +8.4%</span>
+                      <span className="text-slate-400 font-normal">vs last week</span>
+                    </div>
                   </div>
-                  <div className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-full">
-                    <span>Composite</span>
-                    <span className="font-normal">users</span>
+
+                  {/* CARD 2: Student Profiles */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">Learners</span>
+                      <div className="w-6 h-6 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center">
+                        <GraduationCap className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {stats?.active_students ?? "0"}
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-full">
+                      <span>{stats?.verified_students ?? 0}</span>
+                      <span className="font-normal">verified</span>
+                    </div>
+                  </div>
+
+                  {/* CARD 3: Pending Verifications */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">Pending Approvals</span>
+                      <div className="w-6 h-6 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center">
+                        <Clock className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {stats?.pending_student_verifications ?? "0"}
+                    </div>
+                    <div
+                      className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        (stats?.pending_student_verifications || 0) > 0
+                          ? "text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40"
+                          : "text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40"
+                      }`}
+                    >
+                      <span>
+                        {(stats?.pending_student_verifications || 0) > 0 ? "⚡ needs review" : "✓ all clear"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* CARD 4: Educators */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">Educators</span>
+                      <div className="w-6 h-6 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-600 flex items-center justify-center">
+                        <BookOpen className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {stats?.educator_profiles ?? "0"}
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/40 px-2 py-0.5 rounded-full">
+                      <span>{stats?.verified_educators ?? 0}</span>
+                      <span className="font-normal">verified</span>
+                    </div>
+                  </div>
+
+                  {/* CARD 5: Parents */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">Parents</span>
+                      <div className="w-6 h-6 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 flex items-center justify-center">
+                        <Heart className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {stats?.parent_profiles ?? "0"}
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded-full">
+                      <span>Active</span>
+                      <span className="font-normal">guardians</span>
+                    </div>
+                  </div>
+
+                  {/* CARD 6: Multi-Profile Users */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">Multi-Profile</span>
+                      <div className="w-6 h-6 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center">
+                        <Layers className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {stats?.multi_profile_users ?? "0"}
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-full">
+                      <span>Composite</span>
+                      <span className="font-normal">users</span>
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
             </div>
 
             {/* ============================================================== */}
@@ -2258,10 +2385,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
           initialTab={selectedRoleDetailTab}
           isOpen={Boolean(selectedRoleForDetail)}
           onClose={() => setSelectedRoleForDetail(null)}
-          onEditRole={(role) => {
-            setSelectedRoleForDetail(null);
-            setEditingRole(role);
-            setIsRoleModalOpen(true);
+          onUserRemoved={(updatedUser, roleId) => {
+            // Update user in local state
+            setUsers((prev) =>
+              prev.map((u) =>
+                u.id === updatedUser.id
+                  ? { ...u, roles: updatedUser.roles, permissions: updatedUser.permissions }
+                  : u
+              )
+            );
+            // Decrement user_count in roles state
+            setRoles((prev) =>
+              prev.map((r) =>
+                r.id === roleId
+                  ? { ...r, user_count: Math.max(0, (r.user_count || 1) - 1) }
+                  : r
+              )
+            );
+            // Decrement user_count in currently selected role
+            setSelectedRoleForDetail((prev) =>
+              prev && prev.id === roleId
+                ? { ...prev, user_count: Math.max(0, (prev.user_count || 1) - 1) }
+                : prev
+            );
+            // Background reload data & user list
+            loadData(true);
+            loadUsers();
           }}
           onSelectUser={(user) => {
             setSelectedRoleForDetail(null);
