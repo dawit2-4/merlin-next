@@ -52,6 +52,7 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
     initialTab || "permissions"
   );
   const [userSearch, setUserSearch] = useState("");
+  const [userInstFilter, setUserInstFilter] = useState<string>("all");
 
   // Sync activeTab when modal opens or initialTab changes
   React.useEffect(() => {
@@ -69,8 +70,9 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
   const [assignSuccessMsg, setAssignSuccessMsg] = useState<string | null>(null);
   const [assignErrorMsg, setAssignErrorMsg] = useState<string | null>(null);
 
+  // Load institutions whenever modal is open
   React.useEffect(() => {
-    if (isOpen && activeTab === "institutions") {
+    if (isOpen) {
       setInstLoading(true);
       adminService
         .getAdminInstitutions({ limit: 100 })
@@ -78,7 +80,7 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
         .catch(() => {})
         .finally(() => setInstLoading(false));
     }
-  }, [isOpen, activeTab]);
+  }, [isOpen]);
 
   const handleAssignToInstitutions = async () => {
     if (!role || selectedInstIds.size === 0) return;
@@ -111,19 +113,34 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
   }, [institutions, instSearch]);
 
   const filteredUsers = useMemo(() => {
-    if (!userSearch.trim()) return assignedUsers;
-    const term = userSearch.toLowerCase();
-    return assignedUsers.filter(
-      (u) =>
-        u.email.toLowerCase().includes(term) ||
-        (u.learner_profile &&
-          `${u.learner_profile.first_name} ${u.learner_profile.last_name}`
-            .toLowerCase()
-            .includes(term)) ||
-        (u.educator_profile &&
-          u.educator_profile.display_name.toLowerCase().includes(term))
-    );
-  }, [assignedUsers, userSearch]);
+    let list = assignedUsers;
+    if (userInstFilter !== "all") {
+      if (userInstFilter === "unaffiliated") {
+        list = list.filter((u) => !u.institution_id && !u.institution_name);
+      } else {
+        list = list.filter(
+          (u) =>
+            u.institution_id === userInstFilter ||
+            u.institution_name?.toLowerCase() === userInstFilter.toLowerCase()
+        );
+      }
+    }
+    if (userSearch.trim()) {
+      const term = userSearch.toLowerCase();
+      list = list.filter(
+        (u) =>
+          u.email.toLowerCase().includes(term) ||
+          (u.learner_profile &&
+            `${u.learner_profile.first_name} ${u.learner_profile.last_name}`
+              .toLowerCase()
+              .includes(term)) ||
+          (u.educator_profile &&
+            u.educator_profile.display_name.toLowerCase().includes(term)) ||
+          (u.institution_name && u.institution_name.toLowerCase().includes(term))
+      );
+    }
+    return list;
+  }, [assignedUsers, userInstFilter, userSearch]);
 
   // Group role permissions by module
   const groupedPermissions = useMemo(() => {
@@ -339,22 +356,51 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
         {/* Tab 2: Assigned Users */}
         {activeTab === "users" && (
           <div className="space-y-3 flex-1 overflow-y-auto pr-1">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Search assigned users by email or name..."
-                value={userSearch}
-                onChange={(e) => setUserSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-[#674FF5]"
-              />
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search assigned users by email or name..."
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  className="w-full pl-8 pr-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-[#674FF5]"
+                />
+              </div>
+
+              {/* Institution Filter Dropdown */}
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <Building2 className="w-3.5 h-3.5 text-slate-400" />
+                <select
+                  value={userInstFilter}
+                  onChange={(e) => setUserInstFilter(e.target.value)}
+                  className="text-xs font-semibold px-2.5 py-2 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#674FF5]/20 cursor-pointer"
+                >
+                  <option value="all">All Institutions ({assignedUsers.length})</option>
+                  {institutions.map((inst) => {
+                    const count = assignedUsers.filter(
+                      (u) =>
+                        u.institution_id === inst.id ||
+                        u.institution_name?.toLowerCase() === inst.name.toLowerCase()
+                    ).length;
+                    return (
+                      <option key={inst.id} value={inst.id}>
+                        {inst.name} ({count})
+                      </option>
+                    );
+                  })}
+                  <option value="unaffiliated">Unaffiliated / Independent</option>
+                </select>
+              </div>
             </div>
 
             {filteredUsers.length === 0 ? (
               <div className="p-8 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
                 <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                 <p className="text-xs font-bold text-slate-600 dark:text-slate-400">
-                  {userSearch ? "No users match your search." : "No users currently assigned to this role."}
+                  {userSearch || userInstFilter !== "all"
+                    ? "No users match your filter criteria."
+                    : "No users currently assigned to this role."}
                 </p>
               </div>
             ) : (
@@ -394,9 +440,17 @@ export const RoleDetailModal: React.FC<RoleDetailModalProps> = ({
                               </span>
                             )}
                           </div>
-                          <span className="text-[11px] text-slate-400 block truncate">
-                            {u.email}
-                          </span>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            <span className="text-[11px] text-slate-400 truncate">
+                              {u.email}
+                            </span>
+                            {u.institution_name && (
+                              <span className="text-[10px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 px-1.5 py-0.2 rounded border border-blue-200/60 dark:border-blue-800/50 inline-flex items-center gap-1 flex-shrink-0">
+                                <Building2 className="w-2.5 h-2.5" />
+                                <span className="truncate max-w-[140px]">{u.institution_name}</span>
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
 

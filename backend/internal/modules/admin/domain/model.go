@@ -75,7 +75,9 @@ type AdminUserListItem struct {
 	LearnerProfile                      *LearnerSummary  `json:"learner_profile,omitempty"`
 	EducatorProfile     *EducatorSummary `json:"educator_profile,omitempty"`
 	ParentProfile       *ParentSummary   `json:"parent_profile,omitempty"`
-	Permissions         []string         `json:"permissions"`
+	Permissions                         []string         `json:"permissions"`
+	InstitutionID                       *uuid.UUID       `json:"institution_id,omitempty"`
+	InstitutionName                     string           `json:"institution_name,omitempty"`
 }
 
 // UserFilter represents criteria for filtering users in admin directory.
