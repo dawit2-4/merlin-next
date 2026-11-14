@@ -81,8 +81,9 @@ export const InstitutionDashboardScreen: React.FC<
   };
 
   // Profile data from auth session / backend
-  const adminName = "Dr. Abebe Bekele";
+  const [adminName, setAdminName] = useState("Dr. Abebe Bekele");
   const [adminEmail, setAdminEmail] = useState("admin@adadiacademy.edu");
+  const [adminAvatar] = useState<string | undefined>(undefined);
   const [instData, setInstData] = useState<Institution | null>(null);
   const [showResubmitModal, setShowResubmitModal] = useState(false);
 
@@ -213,10 +214,24 @@ export const InstitutionDashboardScreen: React.FC<
     const session = authService.getStoredSession();
     if (session.user) {
       if (session.user.email) setAdminEmail(session.user.email);
+      if (session.user.educator_profile?.display_name) {
+        setAdminName(session.user.educator_profile.display_name);
+      } else if (session.user.learner_profile?.first_name) {
+        setAdminName(
+          `${session.user.learner_profile.first_name} ${session.user.learner_profile.last_name || ""}`.trim()
+        );
+      }
       authService
         .getUser(session.user.id)
         .then((u) => {
           if (u.email) setAdminEmail(u.email);
+          if (u.educator_profile?.display_name) {
+            setAdminName(u.educator_profile.display_name);
+          } else if (u.learner_profile?.first_name) {
+            setAdminName(
+              `${u.learner_profile.first_name} ${u.learner_profile.last_name || ""}`.trim()
+            );
+          }
         })
         .catch(() => {});
     }
@@ -347,6 +362,7 @@ export const InstitutionDashboardScreen: React.FC<
           institutionName={institutionName}
           adminName={adminName}
           adminEmail={adminEmail}
+          avatarUrl={adminAvatar}
           onLogout={handleLogout}
         />
 

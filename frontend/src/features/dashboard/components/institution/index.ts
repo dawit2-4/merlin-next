@@ -15,7 +15,6 @@ export * from "./InstitutionRolesSection";
 export * from "./InstitutionRolesPermissionsMatrix";
 export * from "./InstitutionRoleDetailModal";
 export * from "./InstitutionAssignMemberRoleModal";
-export * from "./InstitutionCreateRoleModal";
 export * from "./EducatorDetailModal";
 export * from "./InstitutionDashboardScreen";
 

@@ -10,7 +10,6 @@ import {
   AlertCircle,
   Layers,
   Building2,
-  Plus,
   Sliders,
   MoreHorizontal,
 } from "lucide-react";
@@ -23,7 +22,6 @@ import {
 import { InstitutionRolesPermissionsMatrix } from "./InstitutionRolesPermissionsMatrix";
 import { InstitutionRoleDetailModal } from "./InstitutionRoleDetailModal";
 import { InstitutionAssignMemberRoleModal } from "./InstitutionAssignMemberRoleModal";
-import { InstitutionCreateRoleModal } from "./InstitutionCreateRoleModal";
 
 interface InstitutionRolesSectionProps {
   institutionId?: string;
@@ -47,7 +45,6 @@ export const InstitutionRolesSection: React.FC<InstitutionRolesSectionProps> = (
   const [selectedRoleForDetail, setSelectedRoleForDetail] = useState<InstitutionRole | null>(null);
   const [selectedRoleDetailTab, setSelectedRoleDetailTab] = useState<"permissions" | "members">("members");
   const [roleForMemberAssignment, setRoleForMemberAssignment] = useState<InstitutionRole | null>(null);
-  const [isCreateRoleModalOpen, setIsCreateRoleModalOpen] = useState<boolean>(false);
 
   // Close role menu on outside click
   useEffect(() => {
@@ -357,17 +354,6 @@ export const InstitutionRolesSection: React.FC<InstitutionRolesSectionProps> = (
                         type="button"
                         onClick={() => {
                           setIsRoleMenuOpen(false);
-                          setIsCreateRoleModalOpen(true);
-                        }}
-                        className="w-full text-left px-3.5 py-2 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2.5 transition-colors cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5 text-[#674FF5]" />
-                        <span>Create New Role</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsRoleMenuOpen(false);
                           loadData(true);
                         }}
                         className="w-full text-left px-3.5 py-2 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2.5 transition-colors cursor-pointer"
@@ -463,23 +449,6 @@ export const InstitutionRolesSection: React.FC<InstitutionRolesSectionProps> = (
                     </div>
                   );
                 })}
-
-                {/* Dashed Create New Role Card */}
-                <button
-                  type="button"
-                  onClick={() => setIsCreateRoleModalOpen(true)}
-                  className="border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-[#674FF5]/60 dark:hover:border-purple-600 rounded-2xl bg-white/40 dark:bg-slate-900/30 hover:bg-white dark:hover:bg-slate-900/70 transition-all flex flex-col items-center justify-center p-8 cursor-pointer group min-h-[190px] text-center"
-                >
-                  <div className="w-12 h-12 rounded-2xl bg-purple-50 dark:bg-purple-950/50 text-[#674FF5] flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-                    <Plus className="w-6 h-6" />
-                  </div>
-                  <span className="font-heading font-extrabold text-sm text-slate-900 dark:text-white group-hover:text-[#674FF5] transition-colors">
-                    Create New Institution Role
-                  </span>
-                  <span className="text-xs text-slate-400 mt-1">
-                    Set up custom roles scoped specifically to your institution
-                  </span>
-                </button>
               </div>
             </div>
           )}
@@ -536,21 +505,6 @@ export const InstitutionRolesSection: React.FC<InstitutionRolesSectionProps> = (
                   : r
               )
             );
-            loadData(true);
-          }}
-          showToast={showToast}
-        />
-      )}
-
-      {/* Create Role Modal */}
-      {institutionId && (
-        <InstitutionCreateRoleModal
-          institutionId={institutionId}
-          permissions={allPermissions}
-          isOpen={isCreateRoleModalOpen}
-          onClose={() => setIsCreateRoleModalOpen(false)}
-          onRoleCreated={(newRole) => {
-            setRoles((prev) => [...prev, newRole]);
             loadData(true);
           }}
           showToast={showToast}
