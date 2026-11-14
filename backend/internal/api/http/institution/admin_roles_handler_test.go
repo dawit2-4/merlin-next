@@ -71,6 +71,10 @@ func (m *mockAdminRolesService) DeleteInstitutionRole(ctx context.Context, instI
 	return nil
 }
 
+func (m *mockAdminRolesService) CreateInstitutionRole(ctx context.Context, authUserID uuid.UUID, instID uuid.UUID, name string, slug string, description string, perms []int) (*domain.InstitutionRole, error) {
+	return nil, nil
+}
+
 func (m *mockAdminRolesService) AssignMemberRole(ctx context.Context, authUserID uuid.UUID, instID uuid.UUID, memberID uuid.UUID, roleID uuid.UUID) (*domain.InstitutionMember, error) {
 	if m.assignMemberRoleFn != nil {
 		return m.assignMemberRoleFn(ctx, authUserID, instID, memberID, roleID)

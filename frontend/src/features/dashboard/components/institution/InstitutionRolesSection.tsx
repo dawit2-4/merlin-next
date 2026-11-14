@@ -2,76 +2,33 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
-  ShieldCheck,
-  ShieldAlert,
-  Search,
+  Shield,
   RefreshCw,
   Loader2,
   Lock,
   CheckCircle2,
   AlertCircle,
   Layers,
-  Sparkles,
-  Info,
   Building2,
-  BookOpen,
-  BarChart3,
-  Users,
-  ChevronDown,
-  Filter,
+  Plus,
+  Sliders,
+  MoreHorizontal,
 } from "lucide-react";
 import {
   institutionService,
   InstitutionRole,
   InstitutionPermission,
+  InstitutionMember,
 } from "@/features/institution/services/institutionService";
+import { InstitutionRolesPermissionsMatrix } from "./InstitutionRolesPermissionsMatrix";
+import { InstitutionRoleDetailModal } from "./InstitutionRoleDetailModal";
+import { InstitutionAssignMemberRoleModal } from "./InstitutionAssignMemberRoleModal";
+import { InstitutionCreateRoleModal } from "./InstitutionCreateRoleModal";
 
 interface InstitutionRolesSectionProps {
   institutionId?: string;
   showToast?: (msg: string, type?: "success" | "info" | "error") => void;
 }
-
-// Module display metadata
-const MODULE_CONFIG: Record<
-  string,
-  { label: string; icon: React.FC<{ className?: string }>; color: string }
-> = {
-  institution: {
-    label: "Institution Administration",
-    icon: Building2,
-    color: "bg-blue-50 text-blue-700 border-blue-200",
-  },
-  content: {
-    label: "Content & Curriculum",
-    icon: BookOpen,
-    color: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  },
-  grade_levels: {
-    label: "Grade Levels & Programs",
-    icon: Layers,
-    color: "bg-indigo-50 text-indigo-700 border-indigo-200",
-  },
-  analytics: {
-    label: "Analytics & Reports",
-    icon: BarChart3,
-    color: "bg-amber-50 text-amber-700 border-amber-200",
-  },
-  users: {
-    label: "User Management",
-    icon: Users,
-    color: "bg-purple-50 text-purple-700 border-purple-200",
-  },
-  rbac: {
-    label: "Access Control & RBAC",
-    icon: ShieldCheck,
-    color: "bg-rose-50 text-rose-700 border-rose-200",
-  },
-  verifications: {
-    label: "Verification Processing",
-    icon: ShieldAlert,
-    color: "bg-teal-50 text-teal-700 border-teal-200",
-  },
-};
 
 export const InstitutionRolesSection: React.FC<InstitutionRolesSectionProps> = ({
   institutionId,
@@ -79,44 +36,52 @@ export const InstitutionRolesSection: React.FC<InstitutionRolesSectionProps> = (
 }) => {
   const [roles, setRoles] = useState<InstitutionRole[]>([]);
   const [allPermissions, setAllPermissions] = useState<InstitutionPermission[]>([]);
-  const [selectedRoleId, setSelectedRoleId] = useState<string>("");
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [selectedModule, setSelectedModule] = useState<string>("all");
+  const [members, setMembers] = useState<InstitutionMember[]>([]);
 
+  const [rolesViewMode, setRolesViewMode] = useState<"cards" | "matrix">("cards");
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [isRoleMenuOpen, setIsRoleMenuOpen] = useState<boolean>(false);
 
-  // Tracks permission IDs currently in flight for toggle
-  const [pendingToggles, setPendingToggles] = useState<Record<number, boolean>>({});
-  const [isBatchUpdating, setIsBatchUpdating] = useState<boolean>(false);
+  // Modals state
+  const [selectedRoleForDetail, setSelectedRoleForDetail] = useState<InstitutionRole | null>(null);
+  const [selectedRoleDetailTab, setSelectedRoleDetailTab] = useState<"permissions" | "members">("members");
+  const [roleForMemberAssignment, setRoleForMemberAssignment] = useState<InstitutionRole | null>(null);
+  const [isCreateRoleModalOpen, setIsCreateRoleModalOpen] = useState<boolean>(false);
 
-  // Fetch roles and available permissions
-  const loadData = useCallback(async () => {
+  // Close role menu on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest("[data-role-menu]")) {
+        setIsRoleMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // Fetch roles, permissions, and members for this institution
+  const loadData = useCallback(async (isBackground = false) => {
     if (!institutionId) return;
-    setIsLoading(true);
+    if (!isBackground) setIsLoading(true);
     setError(null);
     try {
-      const [fetchedRoles, fetchedPerms] = await Promise.all([
+      const [fetchedRoles, fetchedPerms, fetchedMembers] = await Promise.all([
         institutionService.getInstitutionRoles(institutionId),
         institutionService.getInstitutionPermissions(institutionId),
+        institutionService.listMembers(institutionId, { limit: 100 }),
       ]);
 
       setRoles(fetchedRoles);
       setAllPermissions(fetchedPerms);
-
-      // Select first role by default if none selected or not present
-      if (fetchedRoles.length > 0) {
-        setSelectedRoleId((prev) => {
-          const exists = fetchedRoles.some((r) => r.id === prev);
-          return exists ? prev : fetchedRoles[0].id;
-        });
-      }
+      setMembers(fetchedMembers.items || []);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load roles and permissions";
       setError(msg);
       if (showToast) showToast(msg, "error");
     } finally {
-      setIsLoading(false);
+      if (!isBackground) setIsLoading(false);
     }
   }, [institutionId, showToast]);
 
@@ -124,273 +89,191 @@ export const InstitutionRolesSection: React.FC<InstitutionRolesSectionProps> = (
     loadData();
   }, [loadData]);
 
-  // Current active role object
-  const activeRole = useMemo(() => {
-    return roles.find((r) => r.id === selectedRoleId) || null;
-  }, [roles, selectedRoleId]);
-
-  // Set of granted permission IDs for the active role
-  const activeRolePermissionIds = useMemo(() => {
-    if (!activeRole?.permissions) return new Set<number>();
-    return new Set(activeRole.permissions.map((p) => p.id));
-  }, [activeRole]);
-
-  // Supported permissions strictly from institution_roles model
-  const institutionSupportedPermissions = useMemo(() => {
-    const permMap = new Map<number, InstitutionPermission>();
-    // Gather permissions present across institution-supported roles
-    roles.forEach((r) => {
-      r.permissions?.forEach((p) => {
-        if (!permMap.has(p.id)) {
-          permMap.set(p.id, p);
-        }
-      });
-    });
-    // Supplement with permissions fetched from backend for this institution
-    allPermissions.forEach((p) => {
-      if (!permMap.has(p.id)) {
-        permMap.set(p.id, p);
-      }
-    });
-    return Array.from(permMap.values()).sort((a, b) => {
-      if (a.module !== b.module) return a.module.localeCompare(b.module);
-      return a.code.localeCompare(b.code);
-    });
-  }, [roles, allPermissions]);
-
-  // Available modules extracted strictly from institution supported role permissions
-  const availableModules = useMemo(() => {
-    const set = new Set<string>();
-    institutionSupportedPermissions.forEach((p) => {
-      if (p.module) set.add(p.module);
-    });
-    return Array.from(set).sort();
-  }, [institutionSupportedPermissions]);
-
-  // Filtered permissions by search and selected module
-  const filteredPermissions = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    return institutionSupportedPermissions.filter((perm) => {
-      const matchesSearch =
-        !q ||
-        perm.code.toLowerCase().includes(q) ||
-        (perm.description && perm.description.toLowerCase().includes(q)) ||
-        perm.module.toLowerCase().includes(q);
-
-      const matchesModule = selectedModule === "all" || perm.module === selectedModule;
-
-      return matchesSearch && matchesModule;
-    });
-  }, [institutionSupportedPermissions, searchQuery, selectedModule]);
-
-  // Group filtered permissions by module
-  const groupedPermissions = useMemo(() => {
-    const groups: Record<string, InstitutionPermission[]> = {};
-    filteredPermissions.forEach((perm) => {
-      const mod = perm.module || "other";
-      if (!groups[mod]) groups[mod] = [];
-      groups[mod].push(perm);
-    });
-    return groups;
-  }, [filteredPermissions]);
-
-  // Handle single permission toggle
-  const handleToggle = async (permission: InstitutionPermission) => {
-    if (!institutionId || !activeRole) return;
-
-    // Check safeguard: representative cannot disable roles:manage
-    const isRep = activeRole.slug === "institution_representative";
-    const isManageRoles = permission.code === "institution:roles:manage";
-    const isCurrentlyGranted = activeRolePermissionIds.has(permission.id);
-
-    if (isRep && isManageRoles && isCurrentlyGranted) {
-      if (showToast) {
-        showToast("Cannot remove core role-management permission from the representative role", "error");
-      }
-      return;
-    }
-
-    const nextState = !isCurrentlyGranted;
-
-    // Set pending state
-    setPendingToggles((prev) => ({ ...prev, [permission.id]: true }));
-
-    // Optimistic UI update
-    setRoles((prevRoles) =>
-      prevRoles.map((r) => {
-        if (r.id !== activeRole.id) return r;
-        const currentPerms = r.permissions || [];
-        const nextPerms = nextState
-          ? [...currentPerms, permission]
-          : currentPerms.filter((p) => p.id !== permission.id);
-        return { ...r, permissions: nextPerms };
-      })
+  // Base educator role id for fallback demotion
+  const baseEducatorRole = useMemo(() => {
+    return (
+      roles.find((r) => r.slug === "institution_educator") ||
+      roles.find((r) => r.slug?.includes("educator")) ||
+      roles[roles.length - 1]
     );
+  }, [roles]);
 
-    try {
-      const updated = await institutionService.toggleRolePermission(
-        institutionId,
-        activeRole.id,
-        permission.id,
-        nextState
-      );
-      // Synchronize with server response
-      setRoles((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-      if (showToast) {
-        showToast(
-          `${permission.code} ${nextState ? "granted to" : "revoked from"} ${activeRole.name}`,
-          "success"
+  // Helper to count members holding a role
+  const getRoleMemberCount = useCallback(
+    (role: InstitutionRole) => {
+      const matched = members.filter((m) => {
+        const inRoles = (m.roles || []).some(
+          (r) =>
+            r.id === role.id ||
+            r.slug === role.slug ||
+            r.name.toLowerCase() === role.name.toLowerCase()
         );
-      }
-    } catch (err: unknown) {
-      // Revert optimistic update
-      setRoles((prevRoles) =>
-        prevRoles.map((r) => {
-          if (r.id !== activeRole.id) return r;
-          const currentPerms = r.permissions || [];
-          const revertedPerms = isCurrentlyGranted
-            ? [...currentPerms, permission]
-            : currentPerms.filter((p) => p.id !== permission.id);
-          return { ...r, permissions: revertedPerms };
-        })
-      );
-      const msg = err instanceof Error ? err.message : "Failed to toggle permission";
-      if (showToast) showToast(msg, "error");
-    } finally {
-      setPendingToggles((prev) => {
-        const next = { ...prev };
-        delete next[permission.id];
-        return next;
+        const inPrimary =
+          m.primary_role?.toLowerCase() === role.name.toLowerCase() ||
+          m.primary_role?.toLowerCase() === role.slug.toLowerCase();
+        return inRoles || inPrimary;
       });
-    }
-  };
+      return matched.length || role.user_count || 0;
+    },
+    [members]
+  );
 
-  // Grant or Revoke all permissions in a module for the active role
-  const handleModuleBatch = async (moduleKey: string, grant: boolean) => {
-    if (!institutionId || !activeRole || isBatchUpdating) return;
+  // Computed Quick Stats matching Admin Roles & Permissions
+  const roleStats = useMemo(() => {
+    const totalRoles = roles.length;
+    const totalPerms = allPermissions.length;
+    const activeRoles = roles.filter((r) => getRoleMemberCount(r) > 0).length;
+    const assignedPerms = new Set(
+      roles.flatMap((r) => r.permissions?.map((p) => p.id) || [])
+    ).size;
+    const coreRoles = roles.filter(
+      (r) =>
+        r.slug === "institution_representative" ||
+        r.slug === "institution_educator" ||
+        r.slug?.startsWith("system")
+    ).length;
+    const customRoles = Math.max(0, totalRoles - coreRoles);
 
-    const modulePerms = allPermissions.filter((p) => p.module === moduleKey);
-    const modulePermIds = new Set(modulePerms.map((p) => p.id));
-
-    let updatedPermIds: number[];
-    if (grant) {
-      const combined = new Set([...Array.from(activeRolePermissionIds), ...Array.from(modulePermIds)]);
-      updatedPermIds = Array.from(combined);
-    } else {
-      updatedPermIds = Array.from(activeRolePermissionIds).filter((id) => !modulePermIds.has(id));
-      // Safeguard: keep roles:manage for representative
-      if (activeRole.slug === "institution_representative") {
-        const managePerm = allPermissions.find((p) => p.code === "institution:roles:manage");
-        if (managePerm && !updatedPermIds.includes(managePerm.id)) {
-          updatedPermIds.push(managePerm.id);
-        }
-      }
-    }
-
-    setIsBatchUpdating(true);
-    try {
-      const updated = await institutionService.updateRolePermissions(
-        institutionId,
-        activeRole.id,
-        updatedPermIds
-      );
-      setRoles((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-      if (showToast) {
-        showToast(
-          `${grant ? "Granted" : "Revoked"} all ${MODULE_CONFIG[moduleKey]?.label || moduleKey} permissions for ${activeRole.name}`,
-          "success"
-        );
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to batch update permissions";
-      if (showToast) showToast(msg, "error");
-    } finally {
-      setIsBatchUpdating(false);
-    }
-  };
+    return {
+      totalRoles,
+      totalPerms,
+      activeRoles,
+      assignedPerms,
+      coreRoles,
+      customRoles,
+    };
+  }, [roles, allPermissions, getRoleMemberCount]);
 
   return (
     <div className="space-y-6">
-      {/* Top Banner / Header */}
-      <div className="p-6 md:p-8 rounded-3xl bg-white border border-slate-200/80 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-blue-50 text-[#2563EB] border border-blue-100">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <h2 className="font-heading font-extrabold text-xl text-slate-900">
-                Roles & Permissions
-              </h2>
-            </div>
-            <p className="text-xs text-slate-500 max-w-2xl">
-              Configure fine-grained role-based access control (RBAC). Toggle permissions on or off
-              for each role associated with your institution. Changes take effect immediately.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={loadData}
-              disabled={isLoading}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors disabled:opacity-50"
-              title="Refresh roles and permissions"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
-              <span>Refresh</span>
-            </button>
-          </div>
+      {/* ============================================================== */}
+      {/* 6 QUICK STATS CARDS matching platform admin                    */}
+      {/* ============================================================== */}
+      <div>
+        <div className="flex items-center justify-between mb-3 px-1">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            Institution Role &amp; Permission Stats
+          </span>
+          <button
+            type="button"
+            onClick={() => loadData(true)}
+            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+            title="Refresh statistics"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+          </button>
         </div>
 
-        {/* Roles Quick Summary Badges */}
-        <div className="mt-6 pt-6 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="p-3 rounded-2xl bg-slate-50/80 border border-slate-100">
-            <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider block">
-              Institution Roles
-            </span>
-            <span className="font-heading font-extrabold text-lg text-slate-800">
-              {roles.length}
-            </span>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+          {/* CARD 1: Total Roles */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs hover:shadow-md transition-shadow">
+            <div className="flex items-center justify-between text-slate-400 mb-2">
+              <span className="text-[11px] font-semibold">Total Roles</span>
+              <div className="w-6 h-6 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-[#674FF5] flex items-center justify-center">
+                <Shield className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+              {roleStats.totalRoles}
+            </div>
+            <div className="inline-flex items-center gap-1 text-[10px] font-bold text-[#674FF5] bg-purple-50 dark:bg-purple-950/40 px-2 py-0.5 rounded-full">
+              <span>Institution Scoped</span>
+            </div>
           </div>
-          <div className="p-3 rounded-2xl bg-slate-50/80 border border-slate-100">
-            <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider block">
-              Total Permissions
-            </span>
-            <span className="font-heading font-extrabold text-lg text-slate-800">
-              {allPermissions.length}
-            </span>
+
+          {/* CARD 2: Total Permissions */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs hover:shadow-md transition-shadow">
+            <div className="flex items-center justify-between text-slate-400 mb-2">
+              <span className="text-[11px] font-semibold">Total Perms</span>
+              <div className="w-6 h-6 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center">
+                <Lock className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+              {roleStats.totalPerms}
+            </div>
+            <div className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-full">
+              <span>Granular actions</span>
+            </div>
           </div>
-          <div className="p-3 rounded-2xl bg-slate-50/80 border border-slate-100">
-            <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider block">
-              Configured Modules
-            </span>
-            <span className="font-heading font-extrabold text-lg text-slate-800">
-              {availableModules.length}
-            </span>
+
+          {/* CARD 3: Active Roles */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs hover:shadow-md transition-shadow">
+            <div className="flex items-center justify-between text-slate-400 mb-2">
+              <span className="text-[11px] font-semibold">Active Roles</span>
+              <div className="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+              {roleStats.activeRoles}
+            </div>
+            <div className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full">
+              <span>In active use</span>
+            </div>
           </div>
-          <div className="p-3 rounded-2xl bg-slate-50/80 border border-slate-100">
-            <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider block">
-              Current Role Active
-            </span>
-            <span className="font-heading font-extrabold text-lg text-blue-600">
-              {activeRolePermissionIds.size} / {allPermissions.length}
-            </span>
+
+          {/* CARD 4: Assigned Perms */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs hover:shadow-md transition-shadow">
+            <div className="flex items-center justify-between text-slate-400 mb-2">
+              <span className="text-[11px] font-semibold">Assigned Perms</span>
+              <div className="w-6 h-6 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center">
+                <Sliders className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+              {roleStats.assignedPerms}
+            </div>
+            <div className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-full">
+              <span>Active in roles</span>
+            </div>
+          </div>
+
+          {/* CARD 5: Core Roles */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs hover:shadow-md transition-shadow">
+            <div className="flex items-center justify-between text-slate-400 mb-2">
+              <span className="text-[11px] font-semibold">Core Roles</span>
+              <div className="w-6 h-6 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center">
+                <Layers className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+              {roleStats.coreRoles}
+            </div>
+            <div className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full">
+              <span>Platform base</span>
+            </div>
+          </div>
+
+          {/* CARD 6: Scoped Roles */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs hover:shadow-md transition-shadow">
+            <div className="flex items-center justify-between text-slate-400 mb-2">
+              <span className="text-[11px] font-semibold">Scoped Roles</span>
+              <div className="w-6 h-6 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 flex items-center justify-center">
+                <Building2 className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+              {roleStats.customRoles}
+            </div>
+            <div className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded-full">
+              <span>Custom / Scoped</span>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Error Banner */}
+      {/* Error alert */}
       {error && (
         <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-3">
           <AlertCircle className="w-5 h-5 flex-shrink-0 text-rose-600 mt-0.5" />
           <div className="flex-1 text-xs space-y-1">
-            <p className="font-semibold">Unable to load roles & permissions</p>
+            <p className="font-semibold">Unable to load institution roles</p>
             <p className="text-rose-700">{error}</p>
           </div>
           <button
             type="button"
-            onClick={loadData}
+            onClick={() => loadData()}
             className="text-xs font-semibold text-rose-800 underline hover:text-rose-900"
           >
             Retry
@@ -398,346 +281,280 @@ export const InstitutionRolesSection: React.FC<InstitutionRolesSectionProps> = (
         </div>
       )}
 
-      {/* Loading State */}
+      {/* Loading indicator */}
       {isLoading ? (
-        <div className="p-12 rounded-3xl bg-white border border-slate-200/80 shadow-xs flex flex-col items-center justify-center space-y-3">
-          <Loader2 className="w-8 h-8 text-[#2563EB] animate-spin" />
-          <p className="text-xs text-slate-500 font-medium">Loading institution roles and permissions...</p>
+        <div className="p-16 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col items-center justify-center space-y-3">
+          <Loader2 className="w-8 h-8 text-[#674FF5] animate-spin" />
+          <p className="text-xs text-slate-500 font-semibold">Loading institution roles &amp; permissions...</p>
         </div>
       ) : (
         <>
-          {/* Role Selection Tabs / Cards */}
-          <div className="space-y-2">
-            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block px-1">
-              Select Role to Configure
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {roles.map((role) => {
-                const isSelected = role.id === selectedRoleId;
-                const grantedCount = role.permissions?.length || 0;
-                const totalCount = allPermissions.length;
-                const isRep = role.slug === "institution_representative";
-
-                return (
-                  <button
-                    key={role.id}
-                    type="button"
-                    onClick={() => setSelectedRoleId(role.id)}
-                    className={`p-4 rounded-2xl text-left border transition-all relative overflow-hidden group ${
-                      isSelected
-                        ? "bg-white border-[#2563EB] ring-2 ring-blue-500/20 shadow-sm"
-                        : "bg-white border-slate-200/80 hover:border-slate-300 hover:shadow-xs"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3 mb-2">
-                      <div className="flex items-center gap-2">
-                        <div
-                          className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs ${
-                            isSelected
-                              ? "bg-blue-600 text-white"
-                              : "bg-slate-100 text-slate-600 group-hover:bg-slate-200"
-                          }`}
-                        >
-                          {role.name.charAt(0)}
-                        </div>
-                        <div>
-                          <h3 className="font-heading font-bold text-sm text-slate-900 leading-tight">
-                            {role.name}
-                          </h3>
-                          <span className="text-[11px] font-mono text-slate-400">
-                            {role.slug}
-                          </span>
-                        </div>
-                      </div>
-                      {isRep && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                          <Sparkles className="w-2.5 h-2.5 text-amber-600" />
-                          Admin
-                        </span>
-                      )}
-                    </div>
-
-                    <p className="text-xs text-slate-500 line-clamp-2 mb-3 min-h-[32px]">
-                      {role.description || "Institution scoped access role."}
-                    </p>
-
-                    <div className="flex items-center justify-between text-[11px] pt-2 border-t border-slate-100">
-                      <span className="text-slate-400">Permissions</span>
-                      <span
-                        className={`font-semibold ${
-                          isSelected ? "text-blue-600" : "text-slate-700"
-                        }`}
-                      >
-                        {grantedCount} / {totalCount} enabled
-                      </span>
-                    </div>
-
-                    {/* Active role indicator stripe */}
-                    {isSelected && (
-                      <div className="absolute top-0 left-0 right-0 h-1 bg-[#2563EB]" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Permissions Matrix for Active Role */}
-          {activeRole && (
-            <div className="rounded-3xl bg-white border border-slate-200/80 shadow-xs overflow-hidden">
-              {/* Controls Header */}
-              <div className="p-6 border-b border-slate-100 space-y-4">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div>
-                    <h3 className="font-heading font-extrabold text-base text-slate-900 flex items-center gap-2">
-                      <span>Permissions for {activeRole.name}</span>
-                      <span className="text-xs font-normal text-slate-400 font-mono">
-                        ({activeRole.slug})
-                      </span>
-                    </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Toggle specific permission switches below to dynamically update this role&apos;s capabilities.
-                    </p>
-                  </div>
-
-                  {/* Search Input */}
-                  <div className="relative w-full md:w-72">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      placeholder="Search permissions or code..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
-                    />
-                    {searchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setSearchQuery("")}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs"
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
+          {rolesViewMode === "matrix" ? (
+            /* Matrix View */
+            institutionId && (
+              <InstitutionRolesPermissionsMatrix
+                institutionId={institutionId}
+                roles={roles}
+                permissions={allPermissions}
+                onBackToCards={() => setRolesViewMode("cards")}
+                onRoleUpdated={(updated) => {
+                  setRoles((prev) =>
+                    prev.map((r) => (r.id === updated.id ? updated : r))
+                  );
+                  loadData(true);
+                }}
+                showToast={showToast}
+              />
+            )
+          ) : (
+            /* Cards View */
+            <div className="space-y-6">
+              {/* 1. Header Card matching admin view */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="font-heading font-extrabold text-xl text-slate-900 dark:text-white tracking-tight">
+                    Roles &amp; Permissions
+                  </h2>
+                  <p className="text-xs text-slate-400 dark:text-slate-400 mt-1">
+                    Review your members roles and allocate permissions
+                  </p>
                 </div>
 
-                {/* Module Selection Drop Down Menu */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-slate-100">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-                      <Filter className="w-3.5 h-3.5 text-slate-500" />
-                      <span>Select Module:</span>
-                    </div>
-                    <div className="relative min-w-[240px] sm:min-w-[280px]">
-                      <select
-                        value={selectedModule}
-                        onChange={(e) => setSelectedModule(e.target.value)}
-                        className="w-full appearance-none pl-3.5 pr-9 py-2 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all cursor-pointer shadow-2xs"
-                      >
-                        <option value="all">
-                          All Modules ({institutionSupportedPermissions.length} permissions)
-                        </option>
-                        {availableModules.map((mod) => {
-                          const count = institutionSupportedPermissions.filter((p) => p.module === mod).length;
-                          const meta = MODULE_CONFIG[mod] || {
-                            label: mod.charAt(0).toUpperCase() + mod.slice(1),
-                          };
-                          return (
-                            <option key={mod} value={mod}>
-                              {meta.label} ({count} {count === 1 ? "permission" : "permissions"})
-                            </option>
-                          );
-                        })}
-                      </select>
-                      <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-                  </div>
+                <div className="flex items-center gap-2.5 relative" data-role-menu>
+                  <button
+                    type="button"
+                    onClick={() => setRolesViewMode("matrix")}
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#674FF5] hover:bg-[#583fdf] shadow-sm transition-all flex items-center gap-2 cursor-pointer"
+                  >
+                    <span>Manage Roles</span>
+                  </button>
 
-                  {selectedModule !== "all" && (
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-semibold text-blue-600 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-lg">
-                        Selected: {MODULE_CONFIG[selectedModule]?.label || selectedModule}
-                      </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsRoleMenuOpen(!isRoleMenuOpen)}
+                    className={`p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer ${
+                      isRoleMenuOpen ? "border-[#674FF5]/50 text-[#674FF5]" : ""
+                    }`}
+                    title="More options"
+                  >
+                    <MoreHorizontal className="w-4 h-4" />
+                  </button>
+
+                  {isRoleMenuOpen && (
+                    <div className="absolute right-0 top-full mt-2 w-56 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 shadow-xl py-1.5 z-40 text-xs animate-in fade-in zoom-in-95 duration-100">
                       <button
                         type="button"
-                        onClick={() => setSelectedModule("all")}
-                        className="text-[11px] font-semibold text-slate-400 hover:text-slate-600 underline"
+                        onClick={() => {
+                          setIsRoleMenuOpen(false);
+                          setRolesViewMode("matrix");
+                        }}
+                        className="w-full text-left px-3.5 py-2 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2.5 transition-colors cursor-pointer"
                       >
-                        Show All
+                        <Layers className="w-3.5 h-3.5 text-[#674FF5]" />
+                        <span>View Roles Matrix</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsRoleMenuOpen(false);
+                          setIsCreateRoleModalOpen(true);
+                        }}
+                        className="w-full text-left px-3.5 py-2 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2.5 transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5 text-[#674FF5]" />
+                        <span>Create New Role</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsRoleMenuOpen(false);
+                          loadData(true);
+                        }}
+                        className="w-full text-left px-3.5 py-2 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2.5 transition-colors cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
+                        <span>Refresh Roles &amp; Stats</span>
                       </button>
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* Notice for Representative role safeguard */}
-              {activeRole.slug === "institution_representative" && (
-                <div className="mx-6 mt-6 p-3.5 rounded-2xl bg-blue-50/70 border border-blue-100 flex items-start gap-2.5 text-xs text-blue-900">
-                  <Info className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-semibold">Security Safeguard:</span> As the primary
-                    institution representative role, the core role-management permission (
-                    <code className="px-1 py-0.5 rounded bg-blue-100 text-blue-800 font-mono text-[11px]">
-                      institution:roles:manage
-                    </code>
-                    ) cannot be disabled to prevent accidental lockout from your administration panel.
-                  </div>
-                </div>
-              )}
+              {/* 2. Roles 2-Column Cards Grid Matching Reference */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {roles.map((role) => {
+                  const assignedMembersCount = getRoleMemberCount(role);
 
-              {/* Grouped Permissions Content */}
-              <div className="p-6 space-y-6">
-                {Object.keys(groupedPermissions).length === 0 ? (
-                  <div className="py-12 text-center space-y-2">
-                    <ShieldAlert className="w-8 h-8 text-slate-300 mx-auto" />
-                    <p className="text-sm font-semibold text-slate-700">No permissions match your filter</p>
-                    <p className="text-xs text-slate-400">
-                      Try clearing your search query or selecting another module.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchQuery("");
-                        setSelectedModule("all");
-                      }}
-                      className="mt-2 inline-flex px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 transition-colors"
+                  const countLabel =
+                    /admin|representative|lead/i.test(role.name) ||
+                    /representative|admin/i.test(role.slug)
+                      ? `${assignedMembersCount} Manager${assignedMembersCount === 1 ? "" : "s"}`
+                      : `${assignedMembersCount} Member${assignedMembersCount === 1 ? "" : "s"}`;
+
+                  const scopeMatch = role.description?.match(/\[Scope:\s*([^\]]+)\]/i);
+                  const scopeLabel =
+                    scopeMatch && scopeMatch[1]
+                      ? scopeMatch[1].trim()
+                      : role.slug === "institution_representative"
+                      ? "Institution"
+                      : "Department";
+
+                  const cleanDescription =
+                    (role.description || "")
+                      .replace(/\[Scope:\s*[^\]]+\]\s*/i, "")
+                      .trim() ||
+                    "Full access to manage role members, curriculum permissions, and scoped institution settings.";
+
+                  const addNewBtnLabel =
+                    /representative/i.test(role.name) || /admin/i.test(role.name)
+                      ? "Add New Manager"
+                      : `Add New ${role.name}`;
+
+                  return (
+                    <div
+                      key={role.id}
+                      className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-xs flex flex-col justify-between hover:border-[#674FF5]/30 hover:shadow-md transition-all group"
                     >
-                      Clear Filters
-                    </button>
-                  </div>
-                ) : (
-                  Object.entries(groupedPermissions).map(([modKey, perms]) => {
-                    const meta = MODULE_CONFIG[modKey] || {
-                      label: modKey.charAt(0).toUpperCase() + modKey.slice(1),
-                      icon: Layers,
-                      color: "bg-slate-100 text-slate-700 border-slate-200",
-                    };
-                    const Icon = meta.icon;
-
-                    const grantedInGroup = perms.filter((p) => activeRolePermissionIds.has(p.id)).length;
-                    const allGrantedInGroup = grantedInGroup === perms.length;
-
-                    return (
-                      <div
-                        key={modKey}
-                        className="rounded-2xl border border-slate-200/70 overflow-hidden bg-slate-50/40"
-                      >
-                        {/* Module Sub-Header */}
-                        <div className="px-5 py-3.5 bg-white border-b border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <div className="flex items-center gap-2.5">
-                            <div className="p-1.5 rounded-lg bg-slate-100 text-slate-700">
-                              <Icon className="w-4 h-4" />
-                            </div>
-                            <h4 className="font-heading font-bold text-sm text-slate-900">
-                              {meta.label}
-                            </h4>
-                            <span className="text-[11px] font-semibold text-slate-400">
-                              ({grantedInGroup}/{perms.length} active)
-                            </span>
-                          </div>
-
-                          {/* Module Quick Batch Actions */}
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleModuleBatch(modKey, true)}
-                              disabled={isBatchUpdating || allGrantedInGroup}
-                              className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 hover:underline disabled:opacity-40 disabled:no-underline"
-                            >
-                              Grant All
-                            </button>
-                            <span className="text-slate-300">|</span>
-                            <button
-                              type="button"
-                              onClick={() => handleModuleBatch(modKey, false)}
-                              disabled={isBatchUpdating || grantedInGroup === 0}
-                              className="text-[11px] font-semibold text-slate-500 hover:text-slate-700 hover:underline disabled:opacity-40 disabled:no-underline"
-                            >
-                              Revoke All
-                            </button>
-                          </div>
+                      <div>
+                        {/* Top row: Role Name & Count Pill Badge */}
+                        <div className="flex items-start justify-between gap-3 mb-1">
+                          <h3 className="font-heading font-extrabold text-base text-slate-900 dark:text-white capitalize tracking-tight group-hover:text-[#674FF5] transition-colors">
+                            {role.name}
+                          </h3>
+                          <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex-shrink-0">
+                            {countLabel}
+                          </span>
                         </div>
 
-                        {/* Module Permissions Grid */}
-                        <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
-                          {perms.map((permission) => {
-                            const isGranted = activeRolePermissionIds.has(permission.id);
-                            const isPending = !!pendingToggles[permission.id];
-                            const isRep = activeRole.slug === "institution_representative";
-                            const isLocked = isRep && permission.code === "institution:roles:manage";
+                        {/* Second row: Scope */}
+                        <p className="text-xs font-medium text-slate-400">
+                          Scope: {scopeLabel}
+                        </p>
 
-                            return (
-                              <div
-                                key={permission.id}
-                                className={`p-3.5 rounded-xl border transition-all flex items-start justify-between gap-3 ${
-                                  isGranted
-                                    ? "bg-white border-blue-200 shadow-xs"
-                                    : "bg-white/70 border-slate-200/70 opacity-80"
-                                }`}
-                              >
-                                <div className="space-y-1 min-w-0 flex-1">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="font-mono text-xs font-semibold text-slate-900">
-                                      {permission.code}
-                                    </span>
-                                    {isGranted && (
-                                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                        <CheckCircle2 className="w-2.5 h-2.5" />
-                                        Granted
-                                      </span>
-                                    )}
-                                  </div>
-                                  <p className="text-xs text-slate-500 leading-relaxed">
-                                    {permission.description || "No description provided."}
-                                  </p>
-                                </div>
-
-                                {/* Toggle Switch */}
-                                <div className="flex-shrink-0 pt-0.5">
-                                  {isLocked ? (
-                                    <div
-                                      className="p-1 text-slate-400"
-                                      title="This essential administrative permission cannot be revoked from the representative role."
-                                    >
-                                      <Lock className="w-4 h-4 text-slate-400" />
-                                    </div>
-                                  ) : isPending ? (
-                                    <div className="w-11 h-6 flex items-center justify-center">
-                                      <Loader2 className="w-4 h-4 text-[#2563EB] animate-spin" />
-                                    </div>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      role="switch"
-                                      aria-checked={isGranted}
-                                      onClick={() => handleToggle(permission)}
-                                      disabled={isBatchUpdating}
-                                      className={`w-11 h-6 rounded-full transition-colors relative flex items-center px-0.5 focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
-                                        isGranted ? "bg-[#2563EB]" : "bg-slate-200"
-                                      }`}
-                                      title={`Click to ${isGranted ? "revoke" : "grant"} ${permission.code}`}
-                                    >
-                                      <span
-                                        className={`w-5 h-5 rounded-full bg-white shadow-xs transition-transform transform ${
-                                          isGranted ? "translate-x-5" : "translate-x-0"
-                                        }`}
-                                      />
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
+                        {/* Third row: Description */}
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-3 mb-6 line-clamp-2 min-h-[36px]">
+                          {cleanDescription}
+                        </p>
                       </div>
-                    );
-                  })
-                )}
+
+                      {/* Bottom row: Action Buttons */}
+                      <div className="flex items-center justify-between gap-3 pt-2">
+                        {/* Left: View Managers */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedRoleDetailTab("members");
+                            setSelectedRoleForDetail(role);
+                          }}
+                          className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+                        >
+                          View Managers
+                        </button>
+
+                        {/* Right: Add New ... */}
+                        <button
+                          type="button"
+                          onClick={() => setRoleForMemberAssignment(role)}
+                          className="px-4 py-2 rounded-xl border border-[#674FF5]/30 text-[#674FF5] dark:text-purple-300 hover:bg-[#674FF5]/5 text-xs font-semibold transition-all cursor-pointer"
+                        >
+                          {addNewBtnLabel}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {/* Dashed Create New Role Card */}
+                <button
+                  type="button"
+                  onClick={() => setIsCreateRoleModalOpen(true)}
+                  className="border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-[#674FF5]/60 dark:hover:border-purple-600 rounded-2xl bg-white/40 dark:bg-slate-900/30 hover:bg-white dark:hover:bg-slate-900/70 transition-all flex flex-col items-center justify-center p-8 cursor-pointer group min-h-[190px] text-center"
+                >
+                  <div className="w-12 h-12 rounded-2xl bg-purple-50 dark:bg-purple-950/50 text-[#674FF5] flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                    <Plus className="w-6 h-6" />
+                  </div>
+                  <span className="font-heading font-extrabold text-sm text-slate-900 dark:text-white group-hover:text-[#674FF5] transition-colors">
+                    Create New Institution Role
+                  </span>
+                  <span className="text-xs text-slate-400 mt-1">
+                    Set up custom roles scoped specifically to your institution
+                  </span>
+                </button>
               </div>
             </div>
           )}
         </>
+      )}
+
+      {/* ============================================================== */}
+      {/* MODALS                                                         */}
+      {/* ============================================================== */}
+
+      {/* Role Detail Modal */}
+      {selectedRoleForDetail && institutionId && (
+        <InstitutionRoleDetailModal
+          institutionId={institutionId}
+          role={selectedRoleForDetail}
+          allMembers={members}
+          baseEducatorRoleId={baseEducatorRole?.id}
+          initialTab={selectedRoleDetailTab}
+          isOpen={Boolean(selectedRoleForDetail)}
+          onClose={() => setSelectedRoleForDetail(null)}
+          onMemberRemoved={(updatedMember, roleId) => {
+            setMembers((prev) =>
+              prev.map((m) => (m.id === updatedMember.id ? updatedMember : m))
+            );
+            setRoles((prev) =>
+              prev.map((r) =>
+                r.id === roleId
+                  ? { ...r, user_count: Math.max(0, (r.user_count || 1) - 1) }
+                  : r
+              )
+            );
+            loadData(true);
+          }}
+          showToast={showToast}
+        />
+      )}
+
+      {/* Assign Member to Role Modal */}
+      {roleForMemberAssignment && institutionId && (
+        <InstitutionAssignMemberRoleModal
+          institutionId={institutionId}
+          role={roleForMemberAssignment}
+          members={members}
+          isOpen={Boolean(roleForMemberAssignment)}
+          onClose={() => setRoleForMemberAssignment(null)}
+          onMemberAssigned={(updatedMember) => {
+            setMembers((prev) =>
+              prev.map((m) => (m.id === updatedMember.id ? updatedMember : m))
+            );
+            setRoles((prev) =>
+              prev.map((r) =>
+                r.id === roleForMemberAssignment.id
+                  ? { ...r, user_count: (r.user_count || 0) + 1 }
+                  : r
+              )
+            );
+            loadData(true);
+          }}
+          showToast={showToast}
+        />
+      )}
+
+      {/* Create Role Modal */}
+      {institutionId && (
+        <InstitutionCreateRoleModal
+          institutionId={institutionId}
+          permissions={allPermissions}
+          isOpen={isCreateRoleModalOpen}
+          onClose={() => setIsCreateRoleModalOpen(false)}
+          onRoleCreated={(newRole) => {
+            setRoles((prev) => [...prev, newRole]);
+            loadData(true);
+          }}
+          showToast={showToast}
+        />
       )}
     </div>
   );

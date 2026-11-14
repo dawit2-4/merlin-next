@@ -101,6 +101,7 @@ export interface InstitutionRole {
   slug: string;
   description?: string;
   permissions?: InstitutionPermission[];
+  user_count?: number;
 }
 
 export interface InstitutionMember {
@@ -388,6 +389,26 @@ export const institutionService = {
       }
     );
     if (!res.data) throw new Error(res.error || "Failed to toggle role permission");
+    return res.data;
+  },
+
+  async createInstitutionRole(
+    institutionId: string,
+    payload: {
+      name: string;
+      slug?: string;
+      description?: string;
+      permission_ids: number[];
+    }
+  ): Promise<InstitutionRole> {
+    const res = await apiRequest<InstitutionRole>(
+      `/institutions/${institutionId}/roles`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
+    if (!res.data) throw new Error(res.error || "Failed to create institution role");
     return res.data;
   },
 
