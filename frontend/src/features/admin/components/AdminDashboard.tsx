@@ -904,18 +904,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
                 >
                   {theme === "light" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4 text-amber-400" />}
                 </button>
-
-                {/* Primary CTA Button */}
-                <button
-                  onClick={() => {
-                    setEditingRole(null);
-                    setIsRoleModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#674FF5] hover:bg-[#583fdf] shadow-md shadow-purple-500/25 transition-all"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>New Role</span>
-                </button>
               </div>
             </header>
 
