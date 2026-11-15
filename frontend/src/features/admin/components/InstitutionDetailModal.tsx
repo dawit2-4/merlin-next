@@ -288,33 +288,23 @@ export const InstitutionDetailModal: React.FC<InstitutionDetailModalProps> = ({
           </button>
           <button
             onClick={() => setActiveTab("verifications")}
-            className={`py-3 px-4 border-b-2 transition-colors flex items-center gap-2 ${
+            className={`py-3 px-4 border-b-2 transition-colors ${
               activeTab === "verifications"
                 ? "border-[#FF6000] text-[#FF6000] dark:text-orange-400 font-bold"
                 : "border-transparent hover:text-slate-900 dark:hover:text-white"
             }`}
           >
-            <span>Verification Requests</span>
-            {detail?.verification_requests && detail.verification_requests.length > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
-                {detail.verification_requests.length}
-              </span>
-            )}
+            Verification Requests
           </button>
           <button
             onClick={() => setActiveTab("roles")}
-            className={`py-3 px-4 border-b-2 transition-colors flex items-center gap-2 ${
+            className={`py-3 px-4 border-b-2 transition-colors ${
               activeTab === "roles"
                 ? "border-[#FF6000] text-[#FF6000] dark:text-orange-400 font-bold"
                 : "border-transparent hover:text-slate-900 dark:hover:text-white"
             }`}
           >
-            <span>Roles & Permissions</span>
-            {roles.length > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
-                {roles.length}
-              </span>
-            )}
+            Roles & Permissions
           </button>
         </div>
 
