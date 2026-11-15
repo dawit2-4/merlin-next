@@ -31,6 +31,7 @@ import {
   FileCheck,
   X,
   Building2,
+  XCircle,
 } from "lucide-react";
 import {
   adminService,
@@ -40,6 +41,7 @@ import {
   PermissionItem,
   StudentVerificationItem,
   AdminInstitutionListItem,
+  InstitutionVerificationSummary,
 } from "@/features/admin/services/adminService";
 import { UserDetailModal } from "./UserDetailModal";
 import { CreateRoleModal } from "./CreateRoleModal";
@@ -95,6 +97,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
   const [rolesViewMode, setRolesViewMode] = useState<"cards" | "matrix">("cards");
   const [roleForUserAssignment, setRoleForUserAssignment] = useState<RoleItem | null>(null);
   const [adminInstitutions, setAdminInstitutions] = useState<AdminInstitutionListItem[]>([]);
+  const [totalInstitutionsCount, setTotalInstitutionsCount] = useState<number>(0);
+  const [instVerificationSummary, setInstVerificationSummary] = useState<InstitutionVerificationSummary | null>(null);
   const [viewerDoc, setViewerDoc] = useState<{
     url: string;
     name: string;
@@ -158,12 +162,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
     else setRefreshing(true);
 
     try {
-      const [statsData, rolesData, permsData, verifData, instsData] = await Promise.all([
+      const [statsData, rolesData, permsData, verifData, instsData, instVerifSummaryData] = await Promise.all([
         adminService.getStats(),
         adminService.getRoles(),
         adminService.getPermissions(),
         adminService.getStudentVerifications("pending"),
-        adminService.getAdminInstitutions({ limit: 100 }).catch(() => ({ institutions: [] })),
+        adminService.getAdminInstitutions({ limit: 200 }).catch(() => ({ institutions: [], total: 0 })),
+        adminService.getInstitutionVerificationSummary().catch(() => null),
       ]);
 
       setStats(statsData);
@@ -171,6 +176,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
       setPermissions(permsData);
       setVerifications(verifData);
       setAdminInstitutions(instsData.institutions || []);
+      setTotalInstitutionsCount(instsData.total || (instsData.institutions ? instsData.institutions.length : 0));
+      setInstVerificationSummary(instVerifSummaryData);
     } catch (err: unknown) {
       console.error("Failed to load admin stats/meta:", err);
       const msg = err instanceof Error ? err.message : "Failed to load dashboard data";
@@ -452,6 +459,46 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
       customRoles,
     };
   }, [roles, permissions, users]);
+
+  // Computed stats for Institutions view
+  const institutionStats = useMemo(() => {
+    const total = totalInstitutionsCount || adminInstitutions.length;
+    const active = adminInstitutions.filter(
+      (i) => i.operational_status === "active"
+    ).length;
+    const pendingVerification =
+      instVerificationSummary?.pending_review ??
+      instVerificationSummary?.pending ??
+      (stats?.pending_institution_verifications ||
+        adminInstitutions.filter(
+          (i) =>
+            i.verification_status === "pending" ||
+            i.verification_status === "under_review" ||
+            i.verification_status === "requires_information"
+        ).length);
+    const verified =
+      instVerificationSummary?.approved ??
+      adminInstitutions.filter(
+        (i) =>
+          i.verification_status === "verified" ||
+          i.verification_status === "approved"
+      ).length;
+    const pendingActivation = adminInstitutions.filter(
+      (i) => i.operational_status === "pending"
+    ).length;
+    const suspended = adminInstitutions.filter(
+      (i) => i.operational_status === "suspended"
+    ).length;
+
+    return {
+      total,
+      active,
+      pendingVerification,
+      verified,
+      pendingActivation,
+      suspended,
+    };
+  }, [adminInstitutions, totalInstitutionsCount, instVerificationSummary, stats]);
 
   const totalPages = Math.max(1, Math.ceil(totalUsers / pageSize));
 
@@ -878,7 +925,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
             <div className="p-6 sm:p-8 pb-4">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  {activeTab === "roles" ? "Role & Permission Stats" : "Quick Stats"}
+                  {activeTab === "roles"
+                    ? "Role & Permission Stats"
+                    : activeTab === "institutions" || activeTab === "institution_verifications"
+                    ? "Institution Stats"
+                    : "Quick Stats"}
                 </span>
                 <button
                   onClick={() => loadData(true)}
@@ -983,6 +1034,116 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
                     </div>
                     <div className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded-full">
                       <span>Custom / Scoped</span>
+                    </div>
+                  </div>
+                </div>
+              ) : activeTab === "institutions" || activeTab === "institution_verifications" ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+                  {/* CARD 1: Total Institutions */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">Total Institutions</span>
+                      <div className="w-6 h-6 rounded-lg bg-orange-50 dark:bg-orange-950/60 text-[#FF6000] flex items-center justify-center">
+                        <Building2 className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {institutionStats.total}
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-[10px] font-bold text-[#FF6000] bg-orange-50 dark:bg-orange-950/40 px-2 py-0.5 rounded-full">
+                      <span>Registered</span>
+                      <span className="text-slate-400 font-normal">entities</span>
+                    </div>
+                  </div>
+
+                  {/* CARD 2: Active Institutions */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">Active</span>
+                      <div className="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {institutionStats.active}
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full">
+                      <span>Operational</span>
+                      <span className="text-slate-400 font-normal">status</span>
+                    </div>
+                  </div>
+
+                  {/* CARD 3: Pending Verification */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">Pending Review</span>
+                      <div className="w-6 h-6 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center">
+                        <Clock className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {institutionStats.pendingVerification}
+                    </div>
+                    <div
+                      className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        institutionStats.pendingVerification > 0
+                          ? "text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40"
+                          : "text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40"
+                      }`}
+                    >
+                      <span>
+                        {institutionStats.pendingVerification > 0 ? "⚡ Needs review" : "✓ All clear"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* CARD 4: Verified Institutions */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">Verified</span>
+                      <div className="w-6 h-6 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center">
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {institutionStats.verified}
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-full">
+                      <span>Accredited</span>
+                      <span className="text-slate-400 font-normal">status</span>
+                    </div>
+                  </div>
+
+                  {/* CARD 5: Pending Activation */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">Pending Activation</span>
+                      <div className="w-6 h-6 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-600 flex items-center justify-center">
+                        <AlertCircle className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {institutionStats.pendingActivation}
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/40 px-2 py-0.5 rounded-full">
+                      <span>Onboarding</span>
+                      <span className="text-slate-400 font-normal">stage</span>
+                    </div>
+                  </div>
+
+                  {/* CARD 6: Suspended */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+                    <div className="flex items-center justify-between text-slate-400 mb-2">
+                      <span className="text-[11px] font-semibold">Suspended</span>
+                      <div className="w-6 h-6 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 flex items-center justify-center">
+                        <XCircle className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
+                      {institutionStats.suspended}
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded-full">
+                      <span>{institutionStats.suspended > 0 ? "Restricted" : "None suspended"}</span>
                     </div>
                   </div>
                 </div>
