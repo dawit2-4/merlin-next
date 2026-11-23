@@ -3,6 +3,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { InstitutionSidebar } from "./InstitutionSidebar";
 import { InstitutionHeader } from "./InstitutionHeader";
 import { InstitutionStatsRow } from "./InstitutionStatsRow";
@@ -22,7 +23,6 @@ import { InstitutionInvitationsSection } from "./InstitutionInvitationsSection";
 import { InstitutionEmployeesSection } from "./InstitutionEmployeesSection";
 import {
   InstitutionNavKey,
-
   LearnerItem,
   CalendarEvent,
   ActivityItem,
@@ -33,13 +33,10 @@ import {
   Institution,
 } from "@/features/institution/services/institutionService";
 import { InstitutionOnboardingModal } from "@/features/institution/components/InstitutionOnboardingModal";
-import {
-  Plus,
-  CheckCircle2,
-  Clock,
-  Info,
-  XCircle,
-} from "lucide-react";
+import { courseService } from "@/features/course/services/courseService";
+import type { Course } from "@/types/course";
+import { ROUTES } from "@/constants/routes";
+import { Plus, CheckCircle2, Clock, Info, XCircle } from "lucide-react";
 
 interface InstitutionDashboardScreenProps {
   onLogout?: () => void;
@@ -97,8 +94,13 @@ export const InstitutionDashboardScreen: React.FC<
   const [learners, setLearners] = useState<LearnerItem[]>([]);
   const [isLearnersLoading, setIsLearnersLoading] = useState<boolean>(false);
 
+  // Institution-scoped Courses data
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [coursesLoading, setCoursesLoading] = useState<boolean>(false);
+
   useEffect(() => {
     if (!instData?.id) return;
+
     let isSubscribed = true;
     setIsLearnersLoading(true);
 
@@ -110,6 +112,7 @@ export const InstitutionDashboardScreen: React.FC<
       })
       .then((res) => {
         if (!isSubscribed) return;
+
         const mapped: LearnerItem[] = (res.items || []).map((m) => ({
           id: m.id,
           name: m.name || m.email,
@@ -119,13 +122,13 @@ export const InstitutionDashboardScreen: React.FC<
             m.status === "suspended"
               ? "suspended"
               : m.status === "pending"
-              ? "pending"
-              : "active",
+                ? "pending"
+                : "active",
           department: m.department || "General Cohort",
           avatarUrl:
             m.avatar_url ||
             `https://ui-avatars.com/api/?name=${encodeURIComponent(
-              m.name || m.email
+              m.name || m.email,
             )}&background=ffeedb&color=ff7700`,
           joinedDate: m.joined_at
             ? new Date(m.joined_at).toLocaleDateString("en-US", {
@@ -135,6 +138,7 @@ export const InstitutionDashboardScreen: React.FC<
               })
             : "Recently",
         }));
+
         setLearners(mapped);
       })
       .catch((err) => {
@@ -142,6 +146,32 @@ export const InstitutionDashboardScreen: React.FC<
       })
       .finally(() => {
         if (isSubscribed) setIsLearnersLoading(false);
+      });
+
+    return () => {
+      isSubscribed = false;
+    };
+  }, [instData?.id]);
+
+  // Fetch institution-scoped courses
+  useEffect(() => {
+    if (!instData?.id) return;
+
+    let isSubscribed = true;
+    setCoursesLoading(true);
+
+    courseService
+      .listCourses({ institution_id: instData.id, limit: 100 })
+      .then((res) => {
+        if (!isSubscribed) return;
+        setCourses(res.courses);
+      })
+      .catch((err) => {
+        console.warn("Could not fetch institution courses:", err);
+        setCourses([]);
+      })
+      .finally(() => {
+        if (isSubscribed) setCoursesLoading(false);
       });
 
     return () => {
@@ -209,15 +239,13 @@ export const InstitutionDashboardScreen: React.FC<
 
   // Load user session and institution on mount
   useEffect(() => {
+    // Gate: only institution representatives have InstitutionRepresentativeProfile
     const session = authService.getStoredSession();
-    if (session.user) {
-      if (session.user.email) setAdminEmail(session.user.email);
-      authService
-        .getUser(session.user.id)
-        .then((u) => {
-          if (u.email) setAdminEmail(u.email);
-        })
-        .catch(() => {});
+
+    if (session.user?.institution_representative_profile === null) {
+      // Ordinary role (student/parent/educator) — skip the request entirely.
+      // instData stays null, and the UI gracefully handles the missing profile.
+      return;
     }
 
     institutionService
@@ -225,8 +253,19 @@ export const InstitutionDashboardScreen: React.FC<
       .then((data) => {
         setInstData(data);
       })
-      .catch((err) => {
-        console.error("Failed to load representative institution:", err);
+      .catch((err: unknown) => {
+        // Graceful 404 handling: if no representative profile, don't treat it as fatal error.
+        const status =
+          typeof err === "object" && err !== null && "status" in err
+            ? (err as { status?: unknown }).status
+            : undefined;
+
+        if (status === 404) {
+          // No InstitutionRepresentativeProfile — set instData to null gracefully.
+          setInstData(null);
+        } else {
+          console.error("Failed to load representative institution:", err);
+        }
       });
   }, []);
 
@@ -234,10 +273,11 @@ export const InstitutionDashboardScreen: React.FC<
     if (isRestricted) {
       showToast(
         "Learner management is locked while your institution verification is under review.",
-        "info"
+        "info",
       );
       return;
     }
+
     setIsAddLearnerOpen(true);
   };
 
@@ -245,15 +285,17 @@ export const InstitutionDashboardScreen: React.FC<
     if (isRestricted) {
       showToast(
         "Sending invitations is locked while your institution verification is under review.",
-        "info"
+        "info",
       );
       return;
     }
+
     setIsInviteEducatorOpen(true);
   };
 
   const handleLogout = () => {
     authService.logout();
+
     if (onLogout) {
       onLogout();
     } else {
@@ -266,6 +308,7 @@ export const InstitutionDashboardScreen: React.FC<
       ...newLearnerData,
       id: `lr-${Date.now()}`,
     };
+
     setLearners((prev) => [newLearner, ...prev]);
 
     // Record activity
@@ -286,7 +329,9 @@ export const InstitutionDashboardScreen: React.FC<
 
   const handleDeleteLearner = (id: string) => {
     const target = learners.find((l) => l.id === id);
+
     setLearners((prev) => prev.filter((l) => l.id !== id));
+
     if (target) {
       showToast(`Removed ${target.name} from learner list.`, "info");
     }
@@ -294,8 +339,9 @@ export const InstitutionDashboardScreen: React.FC<
 
   const handleEditLearner = (updatedLearner: LearnerItem) => {
     setLearners((prev) =>
-      prev.map((l) => (l.id === updatedLearner.id ? updatedLearner : l))
+      prev.map((l) => (l.id === updatedLearner.id ? updatedLearner : l)),
     );
+
     showToast(`Updated details for ${updatedLearner.name}`);
   };
 
@@ -314,10 +360,11 @@ export const InstitutionDashboardScreen: React.FC<
         ...prev,
       ]);
     });
+
     showToast(
       `Sent ${emails.length} ${role.toLowerCase()} ${
         emails.length === 1 ? "invitation" : "invitations"
-      } successfully!`
+      } successfully!`,
     );
   };
 
@@ -390,7 +437,12 @@ export const InstitutionDashboardScreen: React.FC<
                           </span>
                         </div>
                         <p className="text-xs text-amber-800/90 mt-1 leading-relaxed">
-                          Your official registration certificate and operating license have been submitted and are currently being reviewed by platform administrators. Certain management actions (including adding learners, inviting staff, and curriculum changes) are locked until approval.
+                          Your official registration certificate and operating
+                          license have been submitted and are currently being
+                          reviewed by platform administrators. Certain
+                          management actions (including adding learners,
+                          inviting staff, and curriculum changes) are locked
+                          until approval.
                         </p>
                       </div>
                     </div>
@@ -405,7 +457,8 @@ export const InstitutionDashboardScreen: React.FC<
                         <div>
                           <div className="flex items-center gap-2">
                             <h4 className="text-sm font-bold">
-                              Action Required: Verification Information Requested
+                              Action Required: Verification Information
+                              Requested
                             </h4>
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-200 text-purple-900">
                               Requires Revision
@@ -461,28 +514,34 @@ export const InstitutionDashboardScreen: React.FC<
               <div className="grid grid-cols-12 gap-6 items-start">
                 {/* Left/Center Main Column: 8 Columns on Desktop */}
                 <div className="col-span-12 lg:col-span-8 space-y-6">
-                  {/* Top Metric Cards */}
                   <InstitutionStatsRow
                     onFilterChange={(metric) => {
-                      showToast(`Filtered dashboard by ${metric} metric`, "info");
+                      showToast(
+                        `Filtered dashboard by ${metric} metric`,
+                        "info",
+                      );
                     }}
                   />
 
-                  {/* Calendar Timetable Schedule Widget */}
                   <InstitutionCalendarWidget
                     onEventClick={(ev) => setSelectedCalendarEvent(ev)}
                     onAddEventClick={() => {
-                      showToast("Click an empty timetable slot to schedule", "info");
+                      showToast(
+                        "Click an empty timetable slot to schedule",
+                        "info",
+                      );
                     }}
                   />
 
-                  {/* Recently Added Learners Table */}
                   <InstitutionRecentlyAddedLearners
                     learners={learners}
                     isLoading={isLearnersLoading}
                     onAddLearnerClick={handleOpenAddLearner}
                     onEditLearner={(l) => {
-                      const newDept = prompt("Enter new department/program:", l.department);
+                      const newDept = prompt(
+                        "Enter new department/program:",
+                        l.department,
+                      );
                       if (newDept && newDept.trim()) {
                         handleEditLearner({ ...l, department: newDept.trim() });
                       }
@@ -494,20 +553,17 @@ export const InstitutionDashboardScreen: React.FC<
 
                 {/* Right Sidebar Column: 4 Columns on Desktop */}
                 <div className="col-span-12 lg:col-span-4 space-y-6">
-                  {/* Quick Action Buttons */}
                   <InstitutionActionButtons
                     onAddLearnerClick={handleOpenAddLearner}
                     onSendInviteClick={handleOpenSendInvite}
                     isRestricted={isRestricted}
                   />
 
-                  {/* Recent Activity Feed */}
                   <InstitutionRecentActivity
                     activities={activities}
                     onViewAll={() => setActiveNav("reports")}
                   />
 
-                  {/* Application Breakdown Donut Chart */}
                   <InstitutionApplicationBreakdown totalCount={4000} />
                 </div>
               </div>
@@ -523,7 +579,8 @@ export const InstitutionDashboardScreen: React.FC<
                     Learners Directory
                   </h2>
                   <p className="text-xs text-slate-500 mt-1">
-                    Manage enrolled learners, admission credentials, and cohort memberships.
+                    Manage enrolled learners, admission credentials, and cohort
+                    memberships.
                   </p>
                 </div>
                 <button
@@ -541,7 +598,10 @@ export const InstitutionDashboardScreen: React.FC<
                 isLoading={isLearnersLoading}
                 onAddLearnerClick={() => setIsAddLearnerOpen(true)}
                 onEditLearner={(l) => {
-                  const newDept = prompt("Enter new department/program:", l.department);
+                  const newDept = prompt(
+                    "Enter new department/program:",
+                    l.department,
+                  );
                   if (newDept && newDept.trim()) {
                     handleEditLearner({ ...l, department: newDept.trim() });
                   }
@@ -613,55 +673,60 @@ export const InstitutionDashboardScreen: React.FC<
                 </div>
                 <button
                   type="button"
-                  onClick={() => showToast("Curriculum designer opened", "info")}
+                  onClick={() =>
+                    showToast("Curriculum designer opened", "info")
+                  }
                   className="px-4 py-2.5 rounded-xl bg-brand-orange text-white text-xs font-semibold shadow-button"
                 >
                   + Create Academic Program
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {[
-                  {
-                    name: "Advanced STEM Cohort",
-                    code: "STEM-2026",
-                    learners: 142,
-                    modules: 12,
-                  },
-                  {
-                    name: "Foundational Humanities",
-                    code: "HUM-101",
-                    learners: 98,
-                    modules: 8,
-                  },
-                  {
-                    name: "Computational Science",
-                    code: "CS-302",
-                    learners: 210,
-                    modules: 16,
-                  },
-                ].map((prog) => (
-                  <div
-                    key={prog.code}
-                    className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs space-y-3"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-700">
-                        {prog.code}
-                      </span>
-                      <span className="text-xs text-slate-400">
-                        {prog.modules} Modules
-                      </span>
+              {coursesLoading ? (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {[1, 2, 3].map((i) => (
+                    <div
+                      key={i}
+                      className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs animate-pulse"
+                    >
+                      <h4 className="font-heading font-bold text-base text-slate-200">
+                        Loading course…
+                      </h4>
                     </div>
-                    <h4 className="font-heading font-bold text-base text-slate-900">
-                      {prog.name}
-                    </h4>
-                    <p className="text-xs text-slate-500 font-medium">
-                      {prog.learners} Enrolled Learners
-                    </p>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              ) : courses.length === 0 ? (
+                <div className="bg-white rounded-3xl p-12 border border-slate-200/80 shadow-xs text-center">
+                  <p className="text-slate-500 text-sm">
+                    No courses found for this institution.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {courses.map((course) => (
+                    <Link
+                      key={course.id}
+                      href={ROUTES.COURSE_DETAIL(course.id)}
+                      className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs space-y-3 hover:shadow-sm transition-shadow"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-700 uppercase tracking-wider">
+                          {course.level}
+                        </span>
+                        <span className="text-xs text-slate-400 font-medium">
+                          {course.status}
+                        </span>
+                      </div>
+                      <h4 className="font-heading font-bold text-base text-slate-900 line-clamp-2">
+                        {course.title}
+                      </h4>
+                      <p className="text-xs text-slate-500 font-medium">
+                        Institution course
+                      </p>
+                    </Link>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -681,7 +746,8 @@ export const InstitutionDashboardScreen: React.FC<
                 {activeNav} Management
               </h3>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Detailed reporting and configuration options for {institutionName}.
+                Detailed reporting and configuration options for{" "}
+                {institutionName}.
               </p>
               <button
                 type="button"
@@ -714,6 +780,7 @@ export const InstitutionDashboardScreen: React.FC<
         institutionId={instData?.id}
         onSuccess={(inv) => {
           showToast(`Invitation sent to ${inv.email}!`);
+
           setActivities((prev) => [
             {
               id: `act-${Date.now()}`,

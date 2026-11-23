@@ -45,6 +45,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             <Link href="#support" className="hover:text-brand-orange transition-colors">
               Support
             </Link>
+            <Link href="/courses" className="hover:text-brand-orange transition-colors">
+              Courses
+            </Link>
           </nav>
 
           {/* Right Action Buttons */}

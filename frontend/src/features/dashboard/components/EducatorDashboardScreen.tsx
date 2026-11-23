@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   BookOpen,
@@ -20,6 +21,10 @@ import {
   X,
 } from "lucide-react";
 import { authService } from "@/features/auth/services/authService";
+import { useAuth } from "@/store/AuthContext";
+import { courseService } from "@/features/course/services/courseService";
+import type { Course } from "@/types/course";
+import { ROUTES } from "@/constants/routes";
 import { Logo } from "@/components/shared/Logo";
 
 interface EducatorDashboardScreenProps {
@@ -29,9 +34,16 @@ interface EducatorDashboardScreenProps {
 export const EducatorDashboardScreen: React.FC<EducatorDashboardScreenProps> = ({
   onLogout,
 }) => {
+  const router = useRouter();
+  const { user, activeRole, isAuthenticated } = useAuth();
+
   const [activeTab, setActiveTab] = useState("classes");
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  // Real educator courses
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [coursesLoading, setCoursesLoading] = useState<boolean>(false);
 
   const handleSignOut = () => {
     authService.logout();
@@ -41,6 +53,25 @@ export const EducatorDashboardScreen: React.FC<EducatorDashboardScreenProps> = (
       window.location.href = "/login";
     }
   };
+
+  // Fetch the authenticated educator's own courses from the backend
+  useEffect(() => {
+    if (!isAuthenticated || activeRole !== "educator" || !user?.id) return;
+
+    setCoursesLoading(true);
+    courseService
+      .listCourses({ educator_id: user.id, limit: 100 })
+      .then((res) => {
+        setCourses(res.courses);
+      })
+      .catch((err) => {
+        console.warn("Could not fetch educator courses:", err);
+        setCourses([]);
+      })
+      .finally(() => {
+        setCoursesLoading(false);
+      });
+  }, [isAuthenticated, activeRole, user?.id]);
 
   const navItems = [
     { key: "classes", label: "My Classes", icon: Users },
@@ -98,7 +129,7 @@ export const EducatorDashboardScreen: React.FC<EducatorDashboardScreenProps> = (
         <div className="pt-6">
           <button
             type="button"
-            onClick={() => alert("Lesson Creator opening...")}
+            onClick={() => router.push(ROUTES.EDUCATOR_COURSES)}
             className="w-full py-3 px-3.5 rounded-2xl bg-[#FF6000] hover:bg-[#E85500] text-white text-xs font-bold shadow-md shadow-orange-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -242,7 +273,7 @@ export const EducatorDashboardScreen: React.FC<EducatorDashboardScreenProps> = (
                 </Link>
                 <button
                   type="button"
-                  onClick={() => alert("Course creation wizard opening...")}
+                  onClick={() => router.push(ROUTES.EDUCATOR_COURSE_CREATE)}
                   className="px-4 py-2.5 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-xs font-bold shadow-lg shadow-orange-500/30 transition-all cursor-pointer flex items-center gap-1.5"
                 >
                   <Plus className="w-4 h-4" />
@@ -282,95 +313,67 @@ export const EducatorDashboardScreen: React.FC<EducatorDashboardScreenProps> = (
               <h2 className="text-base font-bold text-slate-900">Your Active Classes</h2>
               <button
                 type="button"
-                onClick={() => alert("All classes view...")}
+                onClick={() => router.push(ROUTES.EDUCATOR_COURSES)}
                 className="text-xs font-semibold text-[#FF6000] hover:underline"
               >
                 View all &rarr;
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-              {/* Class 1 */}
-              <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm hover:shadow-md transition-shadow">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full uppercase tracking-wider">
-                    Grade 6
-                  </span>
-                  <span className="text-xs text-slate-400 font-medium">24 Students</span>
-                </div>
-                <h3 className="text-base font-bold text-slate-900">Mathematics: Algebra & Number Theory</h3>
-                <p className="text-xs text-slate-500 mt-1">Next session: Tomorrow at 9:00 AM</p>
-
-                <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between">
-                  <div className="text-xs">
-                    <span className="text-slate-400">Class Avg: </span>
-                    <strong className="text-slate-800 font-bold">88%</strong>
+            {coursesLoading ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm animate-pulse">
+                    <h3 className="text-base font-bold text-slate-200">Loading course…</h3>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => alert("Opening Grade 6 Mathematics...")}
-                    className="text-xs font-bold text-[#FF6000] hover:text-[#E85500] flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Manage Class</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                ))}
               </div>
+            ) : courses.length === 0 ? (
+              <div className="bg-white rounded-3xl p-12 border border-slate-200/80 shadow-sm text-center">
+                <p className="text-slate-500 text-sm">No courses found.</p>
+                <p className="text-xs text-slate-400 mt-1">
+                  Create your first course to get started.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                {courses.map((course) => (
+                  <div
+                    key={course.id}
+                    className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm hover:shadow-md transition-shadow"
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full uppercase tracking-wider">
+                        {course.level}
+                      </span>
+                      <span className="text-xs text-slate-400 font-medium">
+                        {course.status}
+                      </span>
+                    </div>
+                    <h3 className="text-base font-bold text-slate-900">{course.title}</h3>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Created {new Date(course.created_at).toLocaleDateString()}
+                    </p>
 
-              {/* Class 2 */}
-              <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm hover:shadow-md transition-shadow">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full uppercase tracking-wider">
-                    Grade 6
-                  </span>
-                  <span className="text-xs text-slate-400 font-medium">24 Students</span>
-                </div>
-                <h3 className="text-base font-bold text-slate-900">Natural Science: Ecosystems & Energy</h3>
-                <p className="text-xs text-slate-500 mt-1">Next session: Thursday at 11:30 AM</p>
-
-                <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between">
-                  <div className="text-xs">
-                    <span className="text-slate-400">Class Avg: </span>
-                    <strong className="text-slate-800 font-bold">92%</strong>
+                    <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between">
+                      <div className="text-xs">
+                        <span className="text-slate-400">Course ID: </span>
+                        <span className="text-slate-800 font-bold text-xs truncate max-w-[120px]">
+                          {course.id.slice(0, 8)}…
+                        </span>
+                      </div>
+                      <Link
+                        href={ROUTES.EDUCATOR_COURSES}
+                        className="text-xs font-bold text-[#FF6000] hover:text-[#E85500] flex items-center gap-1 cursor-pointer"
+                      >
+                        <span>Manage Class</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => alert("Opening Grade 6 Science...")}
-                    className="text-xs font-bold text-[#FF6000] hover:text-[#E85500] flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Manage Class</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                ))}
               </div>
-
-              {/* Class 3 */}
-              <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm hover:shadow-md transition-shadow">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-[10px] font-bold text-purple-700 bg-purple-50 px-2.5 py-1 rounded-full uppercase tracking-wider">
-                    Grade 7
-                  </span>
-                  <span className="text-xs text-slate-400 font-medium">22 Students</span>
-                </div>
-                <h3 className="text-base font-bold text-slate-900">World History & Civilizations</h3>
-                <p className="text-xs text-slate-500 mt-1">Next session: Friday at 10:00 AM</p>
-
-                <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between">
-                  <div className="text-xs">
-                    <span className="text-slate-400">Class Avg: </span>
-                    <strong className="text-slate-800 font-bold">85%</strong>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => alert("Opening Grade 7 History...")}
-                    className="text-xs font-bold text-[#FF6000] hover:text-[#E85500] flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Manage Class</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
+            )}
           </div>
 
           {/* Pending Submissions to Grade */}

@@ -31,6 +31,10 @@ import {
   FileCheck,
   X,
   Building2,
+  FileText,
+  MessageSquare,
+  XCircle,
+  Crown,
 } from "lucide-react";
 import {
   adminService,
@@ -40,6 +44,8 @@ import {
   PermissionItem,
   StudentVerificationItem,
 } from "@/features/admin/services/adminService";
+import { courseService } from "@/features/course/services/courseService";
+import type { Course } from "@/types/course";
 import { UserDetailModal } from "./UserDetailModal";
 import { CreateRoleModal } from "./CreateRoleModal";
 import { DocumentViewerModal } from "./DocumentViewerModal";
@@ -47,18 +53,347 @@ import { RoleDetailModal } from "./RoleDetailModal";
 import { InstitutionVerificationTable } from "./InstitutionVerificationTable";
 import { InstitutionListTable } from "./InstitutionListTable";
 
+// Course Review Detail Modal Component
+interface CourseReviewDetailModalProps {
+  course: Course;
+  isOpen: boolean;
+  onClose: () => void;
+  onApprove: (courseId: string) => void;
+  onRequestRevisions: (courseId: string, feedback: string) => void;
+  onReject: (courseId: string, reason: string) => void;
+  loading: boolean;
+}
+
+const CourseReviewDetailModal: React.FC<CourseReviewDetailModalProps> = ({
+  course,
+  isOpen,
+  onClose,
+  onApprove,
+  onRequestRevisions,
+  onReject,
+  loading,
+}) => {
+  const [revisionFeedback, setRevisionFeedback] = useState<string>("");
+  const [rejectReason, setRejectReason] = useState<string>("");
+  const [activeAction, setActiveAction] = useState<"approve" | "revisions" | "reject" | null>(null);
+
+  if (!isOpen || !course) return null;
+
+  const handleApprove = () => {
+    if (window.confirm("Are you sure you want to approve and publish this course?")) {
+      onApprove(course.id);
+    }
+  };
+
+  const handleRequestRevisionsSubmit = () => {
+    if (!revisionFeedback.trim()) {
+      alert("Please provide feedback for the educator.");
+      return;
+    }
+    onRequestRevisions(course.id, revisionFeedback.trim());
+  };
+
+  const handleRejectSubmit = () => {
+    if (!rejectReason.trim()) {
+      alert("Please provide a reason for rejection.");
+      return;
+    }
+    if (window.confirm("Are you sure you want to reject this course? This action cannot be undone.")) {
+      onReject(course.id, rejectReason.trim());
+    }
+  };
+
+  const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString("en-US", {
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 animate-in slide-in-from-bottom-4 duration-200">
+        {/* Header */}
+        <div className="flex items-center justify-between p-6 border-b border-slate-200 dark:border-slate-800 sticky top-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur z-10 rounded-t-3xl">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">Course Review</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Review and decide on course publication</p>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            disabled={loading}
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Content */}
+        <div className="p-6 space-y-6">
+          {/* Course Info Card */}
+          <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60 rounded-2xl p-5">
+            <div className="flex items-start gap-4">
+              <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#FF6000] to-[#E85500] flex items-center justify-center flex-shrink-0">
+                <BookOpen className="w-7 h-7 text-white" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">{course.title}</h3>
+                <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 line-clamp-2">{course.description || "No description provided."}</p>
+                <div className="flex flex-wrap gap-2 mt-3">
+                  <span className="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-purple-800">
+                    Level: {course.level}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200/60 dark:border-blue-800">
+                    {course.access_type === "free" ? "Free" : "Premium"}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-900/40">
+                    Pending Review
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-4 pt-4 border-t border-slate-200/60 dark:border-slate-700/60">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Educator ID</p>
+                <p className="text-sm font-mono text-slate-700 dark:text-slate-300 truncate">{course.educator_id}</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Institution ID</p>
+                <p className="text-sm font-mono text-slate-700 dark:text-slate-300 truncate">{course.institution_id}</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Created</p>
+                <p className="text-sm text-slate-700 dark:text-slate-300">{formatDate(course.created_at)}</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Submitted for Review</p>
+                <p className="text-sm text-slate-700 dark:text-slate-300">{formatDate(course.updated_at)}</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Review Actions */}
+          <div className="space-y-4">
+            <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <MessageSquare className="w-4 h-4 text-[#674FF5]" />
+              Review Decision
+            </h4>
+
+            {/* Approve Action */}
+            <div className={`rounded-2xl p-5 border-2 transition-all ${activeAction === "approve" ? "border-emerald-300 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/20" : "border-slate-200 dark:border-slate-700 hover:border-[#FF6000]/50"}`}>
+              <button
+                onClick={() => setActiveAction(activeAction === "approve" ? null : "approve")}
+                className="w-full flex items-center justify-between"
+                disabled={loading}
+              >
+                <div className="flex items-center gap-3">
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${activeAction === "approve" ? "bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400" : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"}`}>
+                    <CheckCircle2 className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <p className="font-semibold text-slate-900 dark:text-white">Approve & Publish</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Course will be published immediately and available to students</p>
+                  </div>
+                </div>
+                {activeAction === "approve" && (
+                  <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                )}
+              </button>
+
+              {activeAction === "approve" && (
+                <div className="mt-4 pt-4 border-t border-slate-200/60 dark:border-slate-700/60 space-y-3 animate-in slide-in-from-top-2 fade-in duration-150">
+                  <p className="text-sm text-slate-600 dark:text-slate-400">
+                    The course will be published immediately. The educator will be notified of the approval.
+                  </p>
+                  <button
+                    onClick={handleApprove}
+                    disabled={loading}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 transition-colors"
+                  >
+                    {loading ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        <span>Publishing...</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>Confirm & Publish Course</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Request Revisions Action */}
+            <div className={`rounded-2xl p-5 border-2 transition-all ${activeAction === "revisions" ? "border-blue-300 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/20" : "border-slate-200 dark:border-slate-700 hover:border-[#FF6000]/50"}`}>
+              <button
+                onClick={() => setActiveAction(activeAction === "revisions" ? null : "revisions")}
+                className="w-full flex items-center justify-between"
+                disabled={loading}
+              >
+                <div className="flex items-center gap-3">
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${activeAction === "revisions" ? "bg-blue-100 dark:bg-blue-900/50 text-blue-600 dark:text-blue-400" : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"}`}>
+                    <FileText className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <p className="font-semibold text-slate-900 dark:text-white">Request Revisions</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Send course back to educator with specific feedback for improvements</p>
+                  </div>
+                </div>
+                {activeAction === "revisions" && (
+                  <CheckCircle2 className="w-5 h-5 text-blue-500" />
+                )}
+              </button>
+
+              {activeAction === "revisions" && (
+                <div className="mt-4 pt-4 border-t border-slate-200/60 dark:border-slate-700/60 space-y-3 animate-in slide-in-from-top-2 fade-in duration-150">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                      Feedback for Educator (Required)
+                    </label>
+                    <textarea
+                      value={revisionFeedback}
+                      onChange={(e) => setRevisionFeedback(e.target.value)}
+                      rows={4}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#FF6000] focus:border-transparent transition-all resize-none"
+                      placeholder="Provide specific, actionable feedback for the educator. Explain what needs to be improved, added, or changed before the course can be approved."
+                      disabled={loading}
+                    />
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 text-right">
+                      {revisionFeedback.length}/2000 characters
+                    </p>
+                  </div>
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => setActiveAction(null)}
+                      className="flex-1 px-4 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors"
+                      disabled={loading}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      onClick={handleRequestRevisionsSubmit}
+                      disabled={loading || !revisionFeedback.trim()}
+                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 transition-colors"
+                    >
+                      {loading ? (
+                        <>
+                          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                          <span>Sending...</span>
+                        </>
+                      ) : (
+                        <>
+                          <FileText className="w-4 h-4" />
+                          <span>Send Revision Request</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Reject Action */}
+            <div className={`rounded-2xl p-5 border-2 transition-all ${activeAction === "reject" ? "border-red-300 dark:border-red-800 bg-red-50/50 dark:bg-red-950/20" : "border-slate-200 dark:border-slate-700 hover:border-[#FF6000]/50"}`}>
+              <button
+                onClick={() => setActiveAction(activeAction === "reject" ? null : "reject")}
+                className="w-full flex items-center justify-between"
+                disabled={loading}
+              >
+                <div className="flex items-center gap-3">
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${activeAction === "reject" ? "bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-400" : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"}`}>
+                    <XCircle className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <p className="font-semibold text-slate-900 dark:text-white">Reject Course</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Permanently reject this course. Educator will need to create a new submission</p>
+                  </div>
+                </div>
+                {activeAction === "reject" && (
+                  <CheckCircle2 className="w-5 h-5 text-red-500" />
+                )}
+              </button>
+
+              {activeAction === "reject" && (
+                <div className="mt-4 pt-4 border-t border-slate-200/60 dark:border-slate-700/60 space-y-3 animate-in slide-in-from-top-2 fade-in duration-150">
+                  <div className="bg-red-50/50 dark:bg-red-950/20 border border-red-200/50 dark:border-red-800/50 rounded-xl p-3">
+                    <p className="text-sm font-medium text-red-700 dark:text-red-400 flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5" />
+                      This action cannot be undone. The educator will be notified of the rejection.
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                      Rejection Reason (Required)
+                    </label>
+                    <textarea
+                      value={rejectReason}
+                      onChange={(e) => setRejectReason(e.target.value)}
+                      rows={4}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all resize-none"
+                      placeholder="Explain why this course is being rejected. Be specific and constructive so the educator understands the decision."
+                      disabled={loading}
+                    />
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 text-right">
+                      {rejectReason.length}/2000 characters
+                    </p>
+                  </div>
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => setActiveAction(null)}
+                      className="flex-1 px-4 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors"
+                      disabled={loading}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      onClick={handleRejectSubmit}
+                      disabled={loading || !rejectReason.trim()}
+                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 transition-colors"
+                    >
+                      {loading ? (
+                        <>
+                          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                          <span>Rejecting...</span>
+                        </>
+                      ) : (
+                        <>
+                          <XCircle className="w-4 h-4" />
+                          <span>Confirm Rejection</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+import { useRouter } from "next/navigation";
+import { ROUTES } from "@/constants/routes";
+
 interface AdminDashboardProps {
   currentUser: AdminUserListItem;
   onLogout?: () => void;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onLogout }) => {
+  const router = useRouter();
   // Theme state: dark / light
   const [theme, setTheme] = useState<"light" | "dark">("light");
 
   // Navigation tab
   const [activeTab, setActiveTab] = useState<
-    "directory" | "overview" | "approvals" | "alerts" | "verifications" | "roles" | "settings" | "institution_verifications" | "institutions"
+    "directory" | "overview" | "approvals" | "alerts" | "verifications" | "roles" | "settings" | "institution_verifications" | "institutions" | "course_review" | "course_entitlements"
   >("directory");
 
   // Sub-filter for User Directory
@@ -74,6 +409,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [permissions, setPermissions] = useState<PermissionItem[]>([]);
   const [verifications, setVerifications] = useState<StudentVerificationItem[]>([]);
+
+  // Course review states
+  const [pendingReviewCourses, setPendingReviewCourses] = useState<Course[]>([]);
+  const [totalPendingCourses, setTotalPendingCourses] = useState<number>(0);
+  const [courseReviewPage, setCourseReviewPage] = useState<number>(1);
+  const courseReviewPageSize = 10;
+  const [loadingCourseReview, setLoadingCourseReview] = useState<boolean>(false);
+  const [selectedCourseForReview, setSelectedCourseForReview] = useState<Course | null>(null);
+  const [reviewActionLoading, setReviewActionLoading] = useState<string | null>(null);
 
   // Loading & status
   const [loading, setLoading] = useState<boolean>(true);
@@ -161,6 +505,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
       setRefreshing(false);
     }
   }, []);
+
+  // Fetch pending review courses
+  const loadPendingReviewCourses = useCallback(async (page = 1) => {
+    setLoadingCourseReview(true);
+    try {
+      const res = await courseService.listPendingReviewCourses({ page, limit: courseReviewPageSize });
+      setPendingReviewCourses(res.courses);
+      setTotalPendingCourses(res.total);
+      setCourseReviewPage(page);
+    } catch (err: unknown) {
+      console.error("Failed to load pending review courses:", err);
+      const msg = err instanceof Error ? err.message : "Failed to load pending review courses";
+      showNotification(msg, "error");
+    } finally {
+      setLoadingCourseReview(false);
+    }
+  }, [courseReviewPageSize]);
+
+  // Load course review when tab becomes active
+  useEffect(() => {
+    if (activeTab === "course_review") {
+      loadPendingReviewCourses(1);
+    }
+  }, [activeTab, loadPendingReviewCourses]);
 
   // Fetch users with current filters & pagination
   const loadUsers = useCallback(async () => {
@@ -357,6 +725,52 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to update user role";
       showNotification(msg, "error");
+    }
+  };
+
+  // Course review actions
+  const handleApproveCourse = async (courseId: string) => {
+    setReviewActionLoading(courseId);
+    try {
+      await courseService.approveCourse(courseId);
+      showNotification("Course approved and published successfully!", "success");
+      setSelectedCourseForReview(null);
+      loadPendingReviewCourses(courseReviewPage);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to approve course";
+      showNotification(msg, "error");
+    } finally {
+      setReviewActionLoading(null);
+    }
+  };
+
+  const handleRequestRevisions = async (courseId: string, feedback: string) => {
+    setReviewActionLoading(courseId);
+    try {
+      await courseService.requestCourseRevisions(courseId, feedback);
+      showNotification("Revision requested. Educator has been notified.", "success");
+      setSelectedCourseForReview(null);
+      loadPendingReviewCourses(courseReviewPage);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to request revisions";
+      showNotification(msg, "error");
+    } finally {
+      setReviewActionLoading(null);
+    }
+  };
+
+  const handleRejectCourse = async (courseId: string, reason: string) => {
+    setReviewActionLoading(courseId);
+    try {
+      await courseService.rejectCourse(courseId, reason);
+      showNotification("Course rejected. Educator has been notified.", "success");
+      setSelectedCourseForReview(null);
+      loadPendingReviewCourses(courseReviewPage);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to reject course";
+      showNotification(msg, "error");
+    } finally {
+      setReviewActionLoading(null);
     }
   };
 
@@ -668,7 +1082,47 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
                   </div>
                 </div>
 
-                {/* SECTION 3: ACCESS & SECURITY */}
+                {/* SECTION 4: COURSE REVIEW */}
+                <div>
+                  <span className="block px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                    Course Review
+                  </span>
+                  <div className="space-y-1">
+                    <button
+                      onClick={() => setActiveTab("course_review")}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-medium transition-all ${
+                        activeTab === "course_review"
+                          ? "bg-white dark:bg-slate-800 text-[#FF6000] dark:text-orange-400 shadow-sm border border-slate-200/60 dark:border-slate-700"
+                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <FileText className="w-4 h-4 text-[#FF6000]" />
+                        <span>Pending Review</span>
+                      </div>
+                      {totalPendingCourses > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#FF6000] text-white shadow-2xs">
+                          {totalPendingCourses}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      onClick={() => router.push(ROUTES.ADMIN_COURSE_ENTITLEMENTS)}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-medium transition-all ${
+                        activeTab === "course_entitlements"
+                          ? "bg-white dark:bg-slate-800 text-[#FF6000] dark:text-orange-400 shadow-sm border border-slate-200/60 dark:border-slate-700"
+                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Crown className="w-4 h-4 text-[#FF6000]" />
+                        <span>Course Entitlements</span>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                {/* SECTION 5: ACCESS & SECURITY */}
                 <div>
                   <span className="block px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
                     Security & RBAC
@@ -740,6 +1194,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
                       ? "Institutions"
                       : activeTab === "institution_verifications"
                       ? "Pending Verification"
+                      : activeTab === "course_review"
+                      ? "Course Review"
+                      : activeTab === "course_entitlements"
+                      ? "Course Entitlements"
                       : activeTab === "alerts"
                       ? "Security Alerts"
                       : activeTab}
@@ -751,6 +1209,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
                   {(activeTab === "approvals" || activeTab === "verifications") && "Student Verification Approvals"}
                   {activeTab === "institutions" && "Institutions Management"}
                   {activeTab === "institution_verifications" && "Pending Verification Requests"}
+                  {activeTab === "course_review" && "Course Review Queue"}
+                  {activeTab === "course_entitlements" && "Premium Course Entitlements"}
                   {activeTab === "alerts" && "Security & Operational Alerts"}
                   {activeTab === "roles" && "Roles & Permission Access Control"}
                 </h2>
@@ -1687,6 +2147,153 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
             )}
 
             {/* ============================================================== */}
+            {/* VIEW: COURSE REVIEW DASHBOARD                                 */}
+            {/* ============================================================== */}
+            {activeTab === "course_review" && (
+              <div className="px-6 sm:px-8 pb-8 space-y-6">
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <FileText className="w-5 h-5 text-[#FF6000]" />
+                      <span>Course Review Queue</span>
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Review courses submitted by educators for publication. Approve, request revisions, or reject based on quality standards.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => loadPendingReviewCourses(courseReviewPage)}
+                    disabled={loadingCourseReview}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 transition-all self-start sm:self-auto cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingCourseReview ? "animate-spin" : ""}`} />
+                    <span>Refresh Queue</span>
+                  </button>
+                </div>
+
+                {loadingCourseReview ? (
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-12 shadow-sm">
+                    <div className="flex items-center justify-center gap-3">
+                      <div className="w-8 h-8 border-4 border-[#FF6000] border-t-transparent rounded-full animate-spin" />
+                      <span className="text-slate-600 dark:text-slate-400">Loading courses pending review...</span>
+                    </div>
+                  </div>
+                ) : pendingReviewCourses.length === 0 ? (
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-12 shadow-sm text-center">
+                    <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-4" />
+                    <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                      No courses pending review
+                    </h4>
+                    <p className="text-xs text-slate-400 mt-1">
+                      All submitted courses have been reviewed. New submissions will appear here.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-sm overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50 dark:bg-slate-800/50">
+                            <th className="p-4">Course</th>
+                            <th className="p-4">Educator</th>
+                            <th className="p-4">Institution</th>
+                            <th className="p-4">Status</th>
+                            <th className="p-4">Submitted</th>
+                            <th className="p-4 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-xs">
+                          {pendingReviewCourses.map((course) => (
+                            <tr
+                              key={course.id}
+                              className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                            >
+                              <td className="p-4">
+                                <div className="min-w-0">
+                                  <span className="block font-medium text-slate-900 dark:text-white truncate max-w-[300px]">
+                                    {course.title}
+                                  </span>
+                                  <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[300px]">
+                                    {course.description?.slice(0, 80)}{course.description && course.description.length > 80 ? "..." : ""}
+                                  </span>
+                                  <div className="flex flex-wrap gap-1.5 mt-2">
+                                    <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-purple-800">
+                                      {course.level}
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200/60 dark:border-blue-800">
+                                      {course.access_type}
+                                    </span>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="p-4 text-slate-600 dark:text-slate-400">
+                                {course.educator_id}
+                              </td>
+                              <td className="p-4 text-slate-600 dark:text-slate-400">
+                                {course.institution_id}
+                              </td>
+                              <td className="p-4">
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-900/40">
+                                  <Clock className="w-3 h-3 mr-1" />
+                                  Pending Review
+                                </span>
+                              </td>
+                              <td className="p-4 text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                {new Date(course.updated_at).toLocaleDateString("en-US", {
+                                  month: "short",
+                                  day: "numeric",
+                                  year: "numeric",
+                                })}
+                              </td>
+                              <td className="p-4 text-right">
+                                <button
+                                  onClick={() => setSelectedCourseForReview(course)}
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-[#674FF5] dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/40 border border-purple-200 dark:border-purple-800/60 transition-all cursor-pointer shadow-sm"
+                                  disabled={reviewActionLoading === course.id}
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>Review</span>
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Pagination */}
+                    {totalPendingCourses > courseReviewPageSize && (
+                      <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          Showing {((courseReviewPage - 1) * courseReviewPageSize) + 1}-{Math.min(courseReviewPage * courseReviewPageSize, totalPendingCourses)} of {totalPendingCourses} courses
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => loadPendingReviewCourses(courseReviewPage - 1)}
+                            disabled={courseReviewPage <= 1 || loadingCourseReview}
+                            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                          </button>
+                          <span className="px-3 text-xs font-medium text-slate-600 dark:text-slate-400">
+                            Page {courseReviewPage} of {Math.ceil(totalPendingCourses / courseReviewPageSize)}
+                          </span>
+                          <button
+                            onClick={() => loadPendingReviewCourses(courseReviewPage + 1)}
+                            disabled={courseReviewPage >= Math.ceil(totalPendingCourses / courseReviewPageSize) || loadingCourseReview}
+                            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ============================================================== */}
             {/* VIEW 4: SECURITY & PLATFORM ALERTS                             */}
             {/* ============================================================== */}
             {activeTab === "alerts" && (
@@ -2181,6 +2788,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser, onL
           onApprove={() => handleApproveStudent(viewerDoc.learnerProfileId)}
           onReject={(reason) => handleRejectStudent(viewerDoc.learnerProfileId, reason)}
         />
+      )}
+
+      {/* Course Review Detail Modal */}
+      {selectedCourseForReview && (
+        <CourseReviewDetailModal
+          course={selectedCourseForReview}
+          isOpen={Boolean(selectedCourseForReview)}
+          onClose={() => setSelectedCourseForReview(null)}
+          onApprove={handleApproveCourse}
+          onRequestRevisions={handleRequestRevisions}
+          onReject={handleRejectCourse}
+          loading={reviewActionLoading === selectedCourseForReview.id}
+        />
+      )}
+
+      {/* Course Entitlements View - Navigate to dedicated page */}
+      {activeTab === "course_entitlements" && (
+        <div className="flex-1 flex items-center justify-center p-8">
+          <div className="text-center">
+            <Crown className="w-16 h-16 text-[#FF6000] mx-auto mb-4" />
+            <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">Course Entitlements Management</h3>
+            <p className="text-slate-500 dark:text-slate-400 mb-6 max-w-md mx-auto">
+              This feature has been moved to a dedicated page for better usability.
+            </p>
+            <button
+              onClick={() => router.push(ROUTES.ADMIN_COURSE_ENTITLEMENTS)}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-[#FF6000] hover:bg-[#E85500] shadow-md shadow-orange-500/25 transition-all"
+            >
+              <Crown className="w-4 h-4" />
+              <span>Open Entitlements Manager</span>
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

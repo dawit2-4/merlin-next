@@ -83,9 +83,9 @@ func Load() *Config {
 		},
 		DB: DBConfig{
 			Host:            getEnv("DB_HOST", "localhost"),
-			Port:            getEnv("DB_PORT", "5432"),
+			Port:            getEnv("DB_PORT", "5434"),
 			User:            getEnv("DB_USER", "postgres"),
-			Password:        getEnv("DB_PASSWORD", "postgres"),
+			Password:        getEnv("DB_PASSWORD", "admin123"),
 			Name:            getEnv("DB_NAME", "adadiko_db"),
 			SSLMode:         getEnv("DB_SSLMODE", "disable"),
 			MaxOpenConns:    getEnvAsInt("DB_MAX_OPEN_CONNS", 25),

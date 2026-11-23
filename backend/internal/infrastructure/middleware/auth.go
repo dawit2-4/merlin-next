@@ -41,6 +41,36 @@ func Authenticate(jwtManager *security.JWTManager) gin.HandlerFunc {
 	}
 }
 
+// AuthenticateOptional verifies the incoming Bearer token using JWTManager,
+// but unlike Authenticate, it does not reject requests without a valid token.
+// It sets c.Set("userID") and c.Set("userEmail") when a valid token is present,
+// allowing handlers to conditionally check authentication status.
+func AuthenticateOptional(jwtManager *security.JWTManager) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		authHeader := c.GetHeader("Authorization")
+		if authHeader == "" {
+			c.Next()
+			return
+		}
+
+		parts := strings.SplitN(authHeader, " ", 2)
+		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+			c.Next()
+			return
+		}
+
+		claims, err := jwtManager.ValidateToken(parts[1])
+		if err != nil {
+			c.Next()
+			return
+		}
+
+		c.Set("userID", claims.UserID)
+		c.Set("userEmail", claims.Email)
+		c.Next()
+	}
+}
+
 // RequireAdmin verifies that the authenticated user holds an active admin role.
 func RequireAdmin(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {

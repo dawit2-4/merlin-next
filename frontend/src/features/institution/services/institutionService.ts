@@ -280,11 +280,30 @@ export const institutionService = {
     return res.data!;
   },
 
-  async getMyInstitution(): Promise<Institution> {
-    const res = await apiRequest<Institution>("/institutions/me", {
-      method: "GET",
-    });
-    return res.data!;
+  async getMyInstitution(): Promise<Institution | null> {
+    try {
+      const res = await apiRequest<Institution>("/institutions/me", {
+        method: "GET",
+      });
+      return res.data || null;
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 404) {
+        // No InstitutionRepresentativeProfile — gracefully return null
+        // caller should handle this (e.g. show friendly message, not fatal error)
+        return null;
+      }
+      throw err;
+    }
+  },
+
+  async getMyInstitutions(): Promise<Institution[]> {
+    const res = await apiRequest<Institution[]>(
+      "/institutions/my",
+      {
+        method: "GET",
+      }
+    );
+    return res.data || [];
   },
 
   async getInstitutionById(id: string): Promise<Institution> {

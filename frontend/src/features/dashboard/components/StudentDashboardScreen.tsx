@@ -15,6 +15,10 @@ import {
   StudentVerificationBanner,
 } from "./student";
 import { authService } from "@/features/auth/services/authService";
+import { useAuth } from "@/store/AuthContext";
+import { courseService } from "@/features/course/services/courseService";
+import type { Course, Enrollment } from "@/types/course";
+import { ROUTES } from "@/constants/routes";
 import { EnrolledCourse } from "../types/student";
 
 interface StudentDashboardScreenProps {
@@ -25,6 +29,7 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
   onLogout,
 }) => {
   const router = useRouter();
+  const { user, activeRole, isAuthenticated } = useAuth();
 
   // Student profile states - default to the reference design name Rezaul Tuhin
   const [studentName, setStudentName] = useState("Rezaul Tuhin");
@@ -34,9 +39,17 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
 
   // Verification state from database
   const [isVerified, setIsVerified] = useState<boolean>(true);
-  const [verificationStatus, setVerificationStatus] = useState<string>("approved");
+  const [verificationStatus, setVerificationStatus] =
+    useState<string>("approved");
   const [verificationNote, setVerificationNote] = useState<string>("");
   const [docType, setDocType] = useState<string>("");
+
+  // Real enrollment + course data for Continue Learning
+  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
+  const [coursesById, setCoursesById] = useState<Record<string, Course>>({});
+  const [educatorNames, setEducatorNames] = useState<Record<string, string>>(
+    {},
+  );
 
   useEffect(() => {
     // 1. Read existing local storage preferences
@@ -63,7 +76,8 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
             }
             setIsVerified(!!lp.grade_level_verified);
             setVerificationStatus(
-              lp.verification_status || (lp.grade_level_verified ? "approved" : "pending")
+              lp.verification_status ||
+                (lp.grade_level_verified ? "approved" : "pending"),
             );
             setVerificationNote(lp.verification_notes || "");
             setDocType(lp.verification_document_type || "Certificate");
@@ -71,6 +85,57 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
         })
         .catch(() => {
           // Keep default UI placeholders
+        });
+    }
+
+    // 3. Fetch real enrollment + course data for Continue Learning
+    if (isAuthenticated && activeRole === "student" && user?.id) {
+      Promise.all([
+        courseService.listEnrollments(),
+        courseService.listCourses({ limit: 100 }),
+      ])
+        .then(([enrollmentList, courseList]) => {
+          setEnrollments(enrollmentList);
+
+          const byId: Record<string, Course> = {};
+          courseList.courses.forEach((c) => {
+            byId[c.id] = c;
+          });
+          setCoursesById(byId);
+
+          // Fetch educator names for matched courses (cache by educator_id)
+          const educatorIds = new Set<string>();
+          enrollmentList.forEach((e) => {
+            const course = byId[e.course_id];
+            if (course && course.educator_id) {
+              educatorIds.add(course.educator_id);
+            }
+          });
+
+          const namePromises: Promise<void>[] = [];
+          educatorIds.forEach((eduId) => {
+            namePromises.push(
+              authService
+                .getUser(eduId)
+                .then((eduUser) => {
+                  const name =
+                    eduUser.educator_profile?.display_name || eduUser.email;
+
+                  setEducatorNames((prev) => ({
+                    ...prev,
+                    [eduId]: name,
+                  }));
+                })
+                .catch(() => {
+                  // Leave educator name unset if lookup fails
+                }),
+            );
+          });
+
+          return Promise.all(namePromises);
+        })
+        .catch((err) => {
+          console.warn("Could not fetch enrollment data:", err);
         });
     }
   }, []);
@@ -85,17 +150,56 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
   };
 
   const handleContinueCourse = (course?: EnrolledCourse) => {
-    const courseTitle = course ? course.title : "Advanced React & TypeScript Patterns";
-    alert(`Launching lesson for: ${courseTitle}`);
+    if (!course) {
+      router.push(ROUTES.STUDENT_ENROLLMENTS);
+      return;
+    }
+
+    const enrollment = enrollments.find((e) => e.id === course.id);
+    const courseId = enrollment?.course_id;
+
+    if (courseId) {
+      router.push(ROUTES.COURSE_DETAIL(courseId));
+    } else {
+      router.push(ROUTES.STUDENT_ENROLLMENTS);
+    }
   };
 
   const handleViewSchedule = () => {
     setActiveTab("schedule");
   };
 
+  // Map real enrollments to EnrolledCourse[] for ContinueLearningSection
+  // Filter out enrollments with missing/unpublished course records
+  const levelGradient: Record<string, string> = {
+    beginner: "from-emerald-900 via-[#064E3B] to-[#065F46]",
+    intermediate: "from-blue-900 via-[#1E3A8A] to-[#1E40AF]",
+    advanced: "from-slate-900 via-[#0B1528] to-[#0A2540]",
+  };
+
+  const continueCourses: EnrolledCourse[] = enrollments
+    .map((enrollment) => {
+      const course = coursesById[enrollment.course_id];
+      if (!course) return null;
+
+      const instructor =
+        educatorNames[course.educator_id] || course.educator_id;
+
+      return {
+        id: enrollment.id,
+        title: course.title,
+        category: course.level,
+        instructor,
+        progressPercent: enrollment.progress,
+        thumbnailType: "generic" as const,
+        thumbnailGradient:
+          levelGradient[course.level] || levelGradient.beginner,
+      };
+    })
+    .filter(Boolean) as EnrolledCourse[];
+
   return (
     <div className="min-h-screen bg-[#F8F9FA] text-slate-800 flex flex-col font-sans antialiased selection:bg-emerald-500 selection:text-white">
-      {/* 1. Global Header Navigation (Top Bar) */}
       <StudentHeader
         studentName={studentName}
         studentGrade={studentGrade}
@@ -103,9 +207,7 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
         onLogout={handleLogout}
       />
 
-      {/* 2. Main Two-Column Structure: Sidebar + Scrollable Content */}
       <div className="flex-1 flex w-full">
-        {/* Left Navigation Sidebar */}
         <StudentSidebar
           activeTab={activeTab}
           onTabChange={(tab) => setActiveTab(tab)}
@@ -113,9 +215,7 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
           onCloseMobile={() => setIsMobileMenuOpen(false)}
         />
 
-        {/* Dashboard Main Content Area */}
         <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6 sm:space-y-7 overflow-y-auto">
-          {/* Verification Status Banner if pending / rejected */}
           <StudentVerificationBanner
             isVerified={isVerified}
             status={verificationStatus}
@@ -124,28 +224,26 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
             gradeLevel={studentGrade}
           />
 
-          {/* Render Active View */}
           {activeTab === "dashboard" && (
             <>
-              {/* Hero Banner: Welcome back & Streak */}
               <StudentHeroBanner
                 studentName={studentName}
                 onContinueLearning={() => handleContinueCourse()}
                 onViewSchedule={handleViewSchedule}
               />
 
-              {/* 4-Column Metric Overview Cards */}
               <StudentStatsRow />
 
-              {/* Continue Learning Course Cards Grid */}
               <ContinueLearningSection
+                courses={continueCourses}
                 onCourseClick={(course) => handleContinueCourse(course)}
               />
 
-              {/* 3-Column Bottom Row: Deadlines, Month Calendar, Recent Activity */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 pt-1">
                 <StudentDeadlinesCard
-                  onDeadlineClick={(item) => alert(`Opening assignment: ${item.title}`)}
+                  onDeadlineClick={(item) =>
+                    alert(`Opening assignment: ${item.title}`)
+                  }
                 />
 
                 <StudentCalendarWidget />
@@ -155,7 +253,6 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
             </>
           )}
 
-          {/* Secondary Views for Tabs */}
           {activeTab === "my-courses" && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="flex items-center justify-between">
@@ -177,6 +274,7 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
               </div>
 
               <ContinueLearningSection
+                courses={continueCourses}
                 onCourseClick={(course) => handleContinueCourse(course)}
               />
             </div>
@@ -207,22 +305,38 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
                   <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-500 mx-auto flex items-center justify-center text-2xl font-black">
                     🔥
                   </div>
-                  <h3 className="font-bold text-slate-900 text-sm">12-Day Streak Champion</h3>
-                  <p className="text-xs text-slate-500">Maintained consistent daily learning progress for 12 days in a row.</p>
+                  <h3 className="font-bold text-slate-900 text-sm">
+                    12-Day Streak Champion
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Maintained consistent daily learning progress for 12 days in
+                    a row.
+                  </p>
                 </div>
+
                 <div className="p-6 rounded-2xl bg-white border border-slate-200/80 text-center space-y-3">
                   <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 mx-auto flex items-center justify-center text-2xl font-black">
                     🎓
                   </div>
-                  <h3 className="font-bold text-slate-900 text-sm">Course Master</h3>
-                  <p className="text-xs text-slate-500">Successfully completed 9 core courses with passing quiz evaluations.</p>
+                  <h3 className="font-bold text-slate-900 text-sm">
+                    Course Master
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Successfully completed 9 core courses with passing quiz
+                    evaluations.
+                  </p>
                 </div>
+
                 <div className="p-6 rounded-2xl bg-white border border-slate-200/80 text-center space-y-3">
                   <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 mx-auto flex items-center justify-center text-2xl font-black">
                     ⏱️
                   </div>
-                  <h3 className="font-bold text-slate-900 text-sm">Century Club</h3>
-                  <p className="text-xs text-slate-500">Surpassed 120+ active learning hours on the platform.</p>
+                  <h3 className="font-bold text-slate-900 text-sm">
+                    Century Club
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Surpassed 120+ active learning hours on the platform.
+                  </p>
                 </div>
               </div>
             </div>
@@ -263,7 +377,8 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
                     Messages & Notifications
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    Direct discussions with course instructors and peer study groups
+                    Direct discussions with course instructors and peer study
+                    groups
                   </p>
                 </div>
                 <button
@@ -281,17 +396,28 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
                     SM
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-slate-900">Sara Mitchell (Instructor)</h4>
-                    <p className="text-xs text-slate-500">Your feedback on React Module 3 submission has been posted.</p>
+                    <h4 className="text-xs font-bold text-slate-900">
+                      Sara Mitchell (Instructor)
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      Your feedback on React Module 3 submission has been
+                      posted.
+                    </p>
                   </div>
                 </div>
+
                 <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50">
                   <div className="w-10 h-10 rounded-full bg-blue-700 text-white font-bold text-xs flex items-center justify-center">
                     JO
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-slate-900">James Okafor (Instructor)</h4>
-                    <p className="text-xs text-slate-500">Office hours are open tomorrow at 3:00 PM for UX case study review.</p>
+                    <h4 className="text-xs font-bold text-slate-900">
+                      James Okafor (Instructor)
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      Office hours are open tomorrow at 3:00 PM for UX case
+                      study review.
+                    </p>
                   </div>
                 </div>
               </div>
