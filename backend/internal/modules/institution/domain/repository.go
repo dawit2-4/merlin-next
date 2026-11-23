@@ -101,5 +101,15 @@ type InstitutionRepository interface {
 	AcceptInvitation(ctx context.Context, invitationID uuid.UUID, userID uuid.UUID, educatorProfileID *uuid.UUID) (*EducatorInstitutionMembership, error)
 	GetRolesByInstitutionID(ctx context.Context, institutionID uuid.UUID) ([]InstitutionRole, error)
 	GetRoleByID(ctx context.Context, roleID uuid.UUID) (*InstitutionRole, error)
+	ListAvailablePermissions(ctx context.Context) ([]Permission, error)
+	ListPermissionsByInstitutionRoles(ctx context.Context, institutionID uuid.UUID) ([]Permission, error)
+	GetPermissionByID(ctx context.Context, id int) (*Permission, error)
+	GetPermissionByCode(ctx context.Context, code string) (*Permission, error)
+	UpdateRolePermissions(ctx context.Context, roleID uuid.UUID, permissionIDs []int) error
+	ToggleRolePermission(ctx context.Context, roleID uuid.UUID, permissionID int, granted bool) error
 	IsUserMemberOfInstitution(ctx context.Context, institutionID uuid.UUID, email string) (bool, error)
+	AssignRoleToInstitution(ctx context.Context, institutionID uuid.UUID, name string, slug string, description string, permissionIDs []int) (*InstitutionRole, error)
+	AssignPlatformRoleToInstitutions(ctx context.Context, platformRoleID int, institutionIDs []uuid.UUID) ([]*InstitutionRole, error)
+	AssignMemberRole(ctx context.Context, institutionID uuid.UUID, memberID uuid.UUID, roleID uuid.UUID, assignedBy *uuid.UUID) error
+	DeleteInstitutionRole(ctx context.Context, institutionID uuid.UUID, roleID uuid.UUID) error
 }

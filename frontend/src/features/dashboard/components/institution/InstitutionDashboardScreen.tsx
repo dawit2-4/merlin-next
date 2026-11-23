@@ -21,6 +21,7 @@ import {
 import { InviteEducatorModal } from "./InviteEducatorModal";
 import { InstitutionInvitationsSection } from "./InstitutionInvitationsSection";
 import { InstitutionEmployeesSection } from "./InstitutionEmployeesSection";
+import { InstitutionRolesSection } from "./InstitutionRolesSection";
 import {
   InstitutionNavKey,
   LearnerItem,
@@ -77,8 +78,9 @@ export const InstitutionDashboardScreen: React.FC<
   };
 
   // Profile data from auth session / backend
-  const adminName = "Dr. Abebe Bekele";
+  const [adminName, setAdminName] = useState("Dr. Abebe Bekele");
   const [adminEmail, setAdminEmail] = useState("admin@adadiacademy.edu");
+  const [adminAvatar] = useState<string | undefined>(undefined);
   const [instData, setInstData] = useState<Institution | null>(null);
   const [showResubmitModal, setShowResubmitModal] = useState(false);
 
@@ -238,13 +240,50 @@ export const InstitutionDashboardScreen: React.FC<
   ]);
 
   // Load user session and institution on mount
+  // Load user session and institution on mount
   useEffect(() => {
-    // Gate: only institution representatives have InstitutionRepresentativeProfile
     const session = authService.getStoredSession();
 
+    // Populate user information from the stored session
+    if (session.user) {
+      if (session.user.email) {
+        setAdminEmail(session.user.email);
+      }
+
+      if (session.user.educator_profile?.display_name) {
+        setAdminName(session.user.educator_profile.display_name);
+      } else if (session.user.learner_profile?.first_name) {
+        setAdminName(
+          `${session.user.learner_profile.first_name} ${
+            session.user.learner_profile.last_name || ""
+          }`.trim(),
+        );
+      }
+
+      // Fetch latest user information
+      authService
+        .getUser(session.user.id)
+        .then((u) => {
+          if (u.email) {
+            setAdminEmail(u.email);
+          }
+
+          if (u.educator_profile?.display_name) {
+            setAdminName(u.educator_profile.display_name);
+          } else if (u.learner_profile?.first_name) {
+            setAdminName(
+              `${u.learner_profile.first_name} ${
+                u.learner_profile.last_name || ""
+              }`.trim(),
+            );
+          }
+        })
+        .catch(() => {});
+    }
+
+    // Only institution representatives should fetch institution data.
+    // Ordinary users do not have an institution representative profile.
     if (session.user?.institution_representative_profile === null) {
-      // Ordinary role (student/parent/educator) — skip the request entirely.
-      // instData stays null, and the UI gracefully handles the missing profile.
       return;
     }
 
@@ -254,14 +293,13 @@ export const InstitutionDashboardScreen: React.FC<
         setInstData(data);
       })
       .catch((err: unknown) => {
-        // Graceful 404 handling: if no representative profile, don't treat it as fatal error.
+        // Graceful 404 handling: if no representative profile, don't treat it as fatal.
         const status =
           typeof err === "object" && err !== null && "status" in err
             ? (err as { status?: unknown }).status
             : undefined;
 
         if (status === 404) {
-          // No InstitutionRepresentativeProfile — set instData to null gracefully.
           setInstData(null);
         } else {
           console.error("Failed to load representative institution:", err);
@@ -393,6 +431,7 @@ export const InstitutionDashboardScreen: React.FC<
           institutionName={institutionName}
           adminName={adminName}
           adminEmail={adminEmail}
+          avatarUrl={adminAvatar}
           onLogout={handleLogout}
         />
 
@@ -736,6 +775,16 @@ export const InstitutionDashboardScreen: React.FC<
               institutionId={instData?.id}
               onOpenInviteModal={handleOpenSendInvite}
               showToast={(msg) => showToast(msg, "info")}
+            />
+          )}
+
+          {/* Dedicated Tab View: Roles & Permissions */}
+          {activeNav === "roles" && (
+            <InstitutionRolesSection
+              institutionId={instData?.id}
+              showToast={(msg, type) =>
+                showToast(msg, type === "success" ? "success" : "info")
+              }
             />
           )}
 

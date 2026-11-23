@@ -114,6 +114,14 @@ type Service interface {
 	ResendInvitation(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, invitationID uuid.UUID) (*domain.InstitutionEducatorInvitation, string, error)
 	RevokeInvitation(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, invitationID uuid.UUID) error
 	GetInstitutionRoles(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID) ([]domain.InstitutionRole, error)
+	GetRolesByInstitutionID(ctx context.Context, institutionID uuid.UUID) ([]domain.InstitutionRole, error)
+	GetInstitutionPermissions(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID) ([]domain.Permission, error)
+	UpdateRolePermissions(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, roleID uuid.UUID, permissionIDs []int) (*domain.InstitutionRole, error)
+	ToggleRolePermission(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, roleID uuid.UUID, permissionID int, granted bool) (*domain.InstitutionRole, error)
+	AssignRoleToInstitution(ctx context.Context, institutionID uuid.UUID, name string, slug string, description string, permissionIDs []int) (*domain.InstitutionRole, error)
+	AssignPlatformRoleToInstitutions(ctx context.Context, platformRoleID int, institutionIDs []uuid.UUID) ([]*domain.InstitutionRole, error)
+	DeleteInstitutionRole(ctx context.Context, institutionID uuid.UUID, roleID uuid.UUID) error
+	AssignMemberRole(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, memberID uuid.UUID, roleID uuid.UUID) (*domain.InstitutionMember, error)
 
 	// User institution membership
 	GetInstitutionsForUser(ctx context.Context, userID uuid.UUID) ([]*domain.Institution, error)
@@ -812,6 +820,36 @@ func (s *institutionService) checkCanManageMembers(ctx context.Context, authUser
 	return domain.ErrUnauthorizedInstitutionAccess
 }
 
+func (s *institutionService) checkCanManageRoles(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID) error {
+	inst, err := s.repo.GetByID(ctx, institutionID)
+	if err != nil {
+		return err
+	}
+	if inst == nil {
+		return domain.ErrInstitutionNotFound
+	}
+
+	// 1. Direct representative check
+	repProfile, err := s.repo.GetRepresentativeProfileByUserID(ctx, authUserID)
+	if err == nil && repProfile != nil && inst.RepresentativeID != nil && *inst.RepresentativeID == repProfile.ID {
+		return nil
+	}
+
+	// 2. Institution representative role check
+	hasRepRole, _ := s.repo.HasInstitutionRole(ctx, institutionID, authUserID, domain.InstitutionRoleRepresentativeSlug)
+	if hasRepRole {
+		return nil
+	}
+
+	// 3. Institution roles manage permission check
+	hasManagePerm, _ := s.repo.HasInstitutionPermission(ctx, institutionID, authUserID, domain.PermissionInstitutionRolesManage)
+	if hasManagePerm {
+		return nil
+	}
+
+	return domain.ErrUnauthorizedInstitutionAccess
+}
+
 func (s *institutionService) ListMembers(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, filter domain.InstitutionMemberFilter) ([]domain.InstitutionMember, int64, error) {
 	if err := s.checkCanReadInstitution(ctx, authUserID, institutionID); err != nil {
 		return nil, 0, err
@@ -1284,4 +1322,143 @@ func (s *institutionService) GetInstitutionRoles(ctx context.Context, authUserID
 	}
 	return s.repo.GetRolesByInstitutionID(ctx, institutionID)
 }
+
+// GetRolesByInstitutionID returns all institution-scoped roles without tenant membership checks (for platform administrators).
+func (s *institutionService) GetRolesByInstitutionID(ctx context.Context, institutionID uuid.UUID) ([]domain.InstitutionRole, error) {
+	inst, err := s.repo.GetByID(ctx, institutionID)
+	if err != nil {
+		return nil, err
+	}
+	if inst == nil {
+		return nil, domain.ErrInstitutionNotFound
+	}
+	return s.repo.GetRolesByInstitutionID(ctx, institutionID)
+}
+
+// GetInstitutionPermissions lists all platform permissions available to be assigned to institution roles.
+func (s *institutionService) GetInstitutionPermissions(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID) ([]domain.Permission, error) {
+	if err := s.checkCanReadInstitution(ctx, authUserID, institutionID); err != nil {
+		return nil, err
+	}
+	return s.repo.ListPermissionsByInstitutionRoles(ctx, institutionID)
+}
+
+// UpdateRolePermissions sets all permissions for an institution role.
+func (s *institutionService) UpdateRolePermissions(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, roleID uuid.UUID, permissionIDs []int) (*domain.InstitutionRole, error) {
+	if err := s.checkCanManageRoles(ctx, authUserID, institutionID); err != nil {
+		return nil, err
+	}
+
+	role, err := s.repo.GetRoleByID(ctx, roleID)
+	if err != nil {
+		return nil, err
+	}
+	if role == nil || role.InstitutionID != institutionID {
+		return nil, domain.ErrInstitutionRoleNotFound
+	}
+
+	// Safeguard: Prevent removing core role-management permission from the representative role
+	if role.Slug == domain.InstitutionRoleRepresentativeSlug {
+		perm, err := s.repo.GetPermissionByCode(ctx, domain.PermissionInstitutionRolesManage)
+		if err == nil && perm != nil {
+			hasCorePerm := false
+			for _, pid := range permissionIDs {
+				if pid == perm.ID {
+					hasCorePerm = true
+					break
+				}
+			}
+			if !hasCorePerm {
+				// Automatically preserve the core permission to safeguard administrative access
+				permissionIDs = append(permissionIDs, perm.ID)
+			}
+		}
+	}
+
+	if err := s.repo.UpdateRolePermissions(ctx, roleID, permissionIDs); err != nil {
+		return nil, err
+	}
+
+	return s.repo.GetRoleByID(ctx, roleID)
+}
+
+// ToggleRolePermission grants or revokes a single permission for an institution role.
+func (s *institutionService) ToggleRolePermission(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, roleID uuid.UUID, permissionID int, granted bool) (*domain.InstitutionRole, error) {
+	if err := s.checkCanManageRoles(ctx, authUserID, institutionID); err != nil {
+		return nil, err
+	}
+
+	role, err := s.repo.GetRoleByID(ctx, roleID)
+	if err != nil {
+		return nil, err
+	}
+	if role == nil || role.InstitutionID != institutionID {
+		return nil, domain.ErrInstitutionRoleNotFound
+	}
+
+	perm, err := s.repo.GetPermissionByID(ctx, permissionID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Safeguard: Prevent revoking the primary role-management permission from the representative role
+	if role.Slug == domain.InstitutionRoleRepresentativeSlug && perm.Code == domain.PermissionInstitutionRolesManage && !granted {
+		return nil, domain.ErrCannotRevokeAdminPermission
+	}
+
+	if err := s.repo.ToggleRolePermission(ctx, roleID, permissionID, granted); err != nil {
+		return nil, err
+	}
+
+	return s.repo.GetRoleByID(ctx, roleID)
+}
+
+// AssignRoleToInstitution provisions or updates a role scoped to an institution.
+func (s *institutionService) AssignRoleToInstitution(ctx context.Context, institutionID uuid.UUID, name string, slug string, description string, permissionIDs []int) (*domain.InstitutionRole, error) {
+	inst, err := s.repo.GetByID(ctx, institutionID)
+	if err != nil {
+		return nil, err
+	}
+	if inst == nil {
+		return nil, domain.ErrInstitutionNotFound
+	}
+
+	return s.repo.AssignRoleToInstitution(ctx, institutionID, name, slug, description, permissionIDs)
+}
+
+// AssignPlatformRoleToInstitutions provisions a platform role across multiple target institutions.
+func (s *institutionService) AssignPlatformRoleToInstitutions(ctx context.Context, platformRoleID int, institutionIDs []uuid.UUID) ([]*domain.InstitutionRole, error) {
+	if len(institutionIDs) == 0 {
+		return []*domain.InstitutionRole{}, nil
+	}
+	return s.repo.AssignPlatformRoleToInstitutions(ctx, platformRoleID, institutionIDs)
+}
+
+// DeleteInstitutionRole removes an institution role if eligible.
+func (s *institutionService) DeleteInstitutionRole(ctx context.Context, institutionID uuid.UUID, roleID uuid.UUID) error {
+	inst, err := s.repo.GetByID(ctx, institutionID)
+	if err != nil {
+		return err
+	}
+	if inst == nil {
+		return domain.ErrInstitutionNotFound
+	}
+	return s.repo.DeleteInstitutionRole(ctx, institutionID, roleID)
+}
+
+// AssignMemberRole changes/assigns the institution role for a given member.
+func (s *institutionService) AssignMemberRole(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, memberID uuid.UUID, roleID uuid.UUID) (*domain.InstitutionMember, error) {
+	if err := s.checkCanManageMembers(ctx, authUserID, institutionID); err != nil {
+		return nil, err
+	}
+
+	if err := s.repo.AssignMemberRole(ctx, institutionID, memberID, roleID, &authUserID); err != nil {
+		return nil, err
+	}
+
+	return s.repo.GetMemberByID(ctx, institutionID, memberID)
+}
+
+
+
 

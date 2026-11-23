@@ -76,6 +76,8 @@ export interface AdminUserListItem {
   educator_profile?: EducatorSummary;
   parent_profile?: ParentSummary;
   permissions: string[];
+  institution_id?: string;
+  institution_name?: string;
 }
 
 export interface UserFilter {
@@ -128,6 +130,22 @@ export interface CreateRolePayload {
   name: string;
   description: string;
   permission_ids: number[];
+}
+
+export interface AdminInstitutionRole {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string;
+  permissions?: PermissionItem[];
+}
+
+export interface AssignRoleToInstitutionPayload {
+  platform_role_id?: number;
+  name?: string;
+  slug?: string;
+  description?: string;
+  permission_ids?: number[];
 }
 
 export interface InstitutionVerificationListItem {
@@ -525,5 +543,55 @@ export const adminService = {
 
   async downloadInstitutionDocument(documentId: string): Promise<BlobResponse> {
     return apiBlobRequest(`/admin/institution-verification-documents/${documentId}/download`);
+  },
+
+  async getInstitutionRoles(institutionId: string): Promise<AdminInstitutionRole[]> {
+    const res = await apiRequest<AdminInstitutionRole[]>(
+      `/admin/institutions/${encodeURIComponent(institutionId)}/roles`
+    );
+    return res.data || [];
+  },
+
+  async assignRoleToInstitution(
+    institutionId: string,
+    payload: AssignRoleToInstitutionPayload
+  ): Promise<AdminInstitutionRole> {
+    const res = await apiRequest<AdminInstitutionRole>(
+      `/admin/institutions/${encodeURIComponent(institutionId)}/roles`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
+    if (!res.data) throw new Error(res.error || "Failed to assign role to institution");
+    return res.data;
+  },
+
+  async deleteInstitutionRole(
+    institutionId: string,
+    roleId: string
+  ): Promise<void> {
+    const res = await apiRequest(
+      `/admin/institutions/${encodeURIComponent(institutionId)}/roles/${encodeURIComponent(roleId)}`,
+      {
+        method: "DELETE",
+      }
+    );
+    if (res.error) throw new Error(res.error);
+  },
+
+  async assignPlatformRoleToInstitutions(
+    platformRoleId: number,
+    institutionIds: string[]
+  ): Promise<{ assigned_count: number; roles: AdminInstitutionRole[] }> {
+    const res = await apiRequest<{ assigned_count: number; roles: AdminInstitutionRole[] }>(
+      `/admin/roles/${platformRoleId}/assign-institutions`,
+      {
+        method: "POST",
+        body: JSON.stringify({ institution_ids: institutionIds }),
+      }
+    );
+    if (!res.data) throw new Error(res.error || "Failed to assign platform role to institutions");
+    return res.data;
   },
 };

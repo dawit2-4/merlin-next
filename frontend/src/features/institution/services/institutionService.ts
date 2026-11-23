@@ -88,11 +88,20 @@ export interface RegisterInstitutionPayload {
   address: string;
 }
 
+export interface InstitutionPermission {
+  id: number;
+  code: string;
+  module: string;
+  description?: string;
+}
+
 export interface InstitutionRole {
   id: string;
   name: string;
   slug: string;
   description?: string;
+  permissions?: InstitutionPermission[];
+  user_count?: number;
 }
 
 export interface InstitutionMember {
@@ -357,6 +366,71 @@ export const institutionService = {
     return res.data || [];
   },
 
+  async getInstitutionPermissions(
+    institutionId: string
+  ): Promise<InstitutionPermission[]> {
+    const res = await apiRequest<InstitutionPermission[]>(
+      `/institutions/${institutionId}/permissions`,
+      {
+        method: "GET",
+      }
+    );
+    return res.data || [];
+  },
+
+  async updateRolePermissions(
+    institutionId: string,
+    roleId: string,
+    permissionIds: number[]
+  ): Promise<InstitutionRole> {
+    const res = await apiRequest<InstitutionRole>(
+      `/institutions/${institutionId}/roles/${roleId}/permissions`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ permission_ids: permissionIds }),
+      }
+    );
+    if (!res.data) throw new Error(res.error || "Failed to update role permissions");
+    return res.data;
+  },
+
+  async toggleRolePermission(
+    institutionId: string,
+    roleId: string,
+    permissionId: number,
+    granted: boolean
+  ): Promise<InstitutionRole> {
+    const res = await apiRequest<InstitutionRole>(
+      `/institutions/${institutionId}/roles/${roleId}/permissions/${permissionId}`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ granted }),
+      }
+    );
+    if (!res.data) throw new Error(res.error || "Failed to toggle role permission");
+    return res.data;
+  },
+
+  async createInstitutionRole(
+    institutionId: string,
+    payload: {
+      name: string;
+      slug?: string;
+      description?: string;
+      permission_ids: number[];
+    }
+  ): Promise<InstitutionRole> {
+    const res = await apiRequest<InstitutionRole>(
+      `/institutions/${institutionId}/roles`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
+    if (!res.data) throw new Error(res.error || "Failed to create institution role");
+    return res.data;
+  },
+
   async resendInvitation(
     institutionId: string,
     invitationId: string
@@ -445,6 +519,20 @@ export const institutionService = {
     const url = `/institutions/${encodeURIComponent(institutionId)}/members/${encodeURIComponent(memberId)}`;
     const res = await apiRequest<InstitutionMember>(url);
     if (!res.data) throw new Error(res.error || "Failed to retrieve member details");
+    return res.data;
+  },
+
+  async assignMemberRole(
+    institutionId: string,
+    memberId: string,
+    roleId: string
+  ): Promise<InstitutionMember> {
+    const url = `/institutions/${encodeURIComponent(institutionId)}/members/${encodeURIComponent(memberId)}/roles`;
+    const res = await apiRequest<InstitutionMember>(url, {
+      method: "PUT",
+      body: JSON.stringify({ role_id: roleId }),
+    });
+    if (!res.data) throw new Error(res.error || "Failed to assign member role");
     return res.data;
   },
 };

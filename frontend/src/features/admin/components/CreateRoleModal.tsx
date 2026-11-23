@@ -2,7 +2,12 @@
 
 import React, { useState, useEffect } from "react";
 import { X, ShieldCheck, Check, AlertCircle, Loader2 } from "lucide-react";
-import { PermissionItem, RoleItem, adminService } from "@/features/admin/services/adminService";
+import {
+  PermissionItem,
+  RoleItem,
+  AdminInstitutionListItem,
+  adminService,
+} from "@/features/admin/services/adminService";
 
 interface CreateRoleModalProps {
   permissions: PermissionItem[];
@@ -21,20 +26,44 @@ export const CreateRoleModal: React.FC<CreateRoleModalProps> = ({
 }) => {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [scopeWord, setScopeWord] = useState("Organization");
+  const [selectedInstId, setSelectedInstId] = useState("all");
+  const [institutions, setInstitutions] = useState<AdminInstitutionListItem[]>([]);
   const [selectedPermissionIds, setSelectedPermissionIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Load institutions list for scoping
+  useEffect(() => {
+    if (isOpen) {
+      adminService
+        .getAdminInstitutions({ limit: 100 })
+        .then((res) => setInstitutions(res.institutions || []))
+        .catch(() => {});
+    }
+  }, [isOpen]);
 
   // Sync state whenever roleToEdit or isOpen changes
   useEffect(() => {
     if (roleToEdit) {
       setName(roleToEdit.name);
-      setDescription(roleToEdit.description || "");
+      // Extract scope if present in description
+      const scopeMatch = roleToEdit.description?.match(/\[Scope:\s*([^\]]+)\]/i);
+      if (scopeMatch && scopeMatch[1]) {
+        setScopeWord(scopeMatch[1].trim());
+        setDescription((roleToEdit.description || "").replace(/\[Scope:\s*[^\]]+\]\s*/i, ""));
+      } else {
+        setScopeWord(roleToEdit.is_system ? "Organization" : "Team");
+        setDescription(roleToEdit.description || "");
+      }
       setSelectedPermissionIds(roleToEdit.permissions?.map((p) => p.id) || []);
+      setSelectedInstId("all");
       setError(null);
     } else {
       setName("");
       setDescription("");
+      setScopeWord("Organization");
+      setSelectedInstId("all");
       setSelectedPermissionIds([]);
       setError(null);
     }
@@ -80,19 +109,31 @@ export const CreateRoleModal: React.FC<CreateRoleModalProps> = ({
       setError(null);
 
       const formattedName = name.trim().toLowerCase().replace(/\s+/g, "-");
+      const cleanScope = scopeWord.trim() || (selectedInstId !== "all" ? "Institution" : "Organization");
+      const fullDescription = `[Scope: ${cleanScope}] ${description.trim()}`.trim();
 
+      let savedRole: RoleItem;
       if (isEditing && roleToEdit) {
-        await adminService.updateRole(roleToEdit.id, {
+        savedRole = await adminService.updateRole(roleToEdit.id, {
           name: formattedName,
-          description: description.trim(),
+          description: fullDescription,
           permission_ids: selectedPermissionIds,
         });
       } else {
-        await adminService.createRole({
+        savedRole = await adminService.createRole({
           name: formattedName,
-          description: description.trim(),
+          description: fullDescription,
           permission_ids: selectedPermissionIds,
         });
+      }
+
+      // If scoped strictly to an institution, assign the role to that institution
+      if (selectedInstId && selectedInstId !== "all" && savedRole?.id) {
+        try {
+          await adminService.assignPlatformRoleToInstitutions(savedRole.id, [selectedInstId]);
+        } catch {
+          // Continue if already assigned
+        }
       }
 
       onRoleCreated();
@@ -167,6 +208,55 @@ export const CreateRoleModal: React.FC<CreateRoleModalProps> = ({
                 Will be saved as lowercase with hyphens (e.g., student, admin, curriculum-auditor)
               </p>
             )}
+          </div>
+
+          {/* Scope and Institution Selector */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Scope Word / Category *
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Organization, Team, College of Science"
+                value={scopeWord}
+                onChange={(e) => setScopeWord(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-[#674FF5]/30 focus:border-[#674FF5] transition-all"
+                required
+              />
+              <p className="text-[11px] text-slate-400 mt-1">
+                Displayed as &quot;Scope: [Word]&quot; on the role card
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Applies Strictly to Institution
+              </label>
+              <select
+                value={selectedInstId}
+                onChange={(e) => {
+                  setSelectedInstId(e.target.value);
+                  if (e.target.value !== "all") {
+                    const inst = institutions.find((i) => i.id === e.target.value);
+                    if (inst && scopeWord === "Organization") {
+                      setScopeWord(inst.name);
+                    }
+                  }
+                }}
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#674FF5]/30 focus:border-[#674FF5] transition-all cursor-pointer"
+              >
+                <option value="all">All Institutions (Global Role)</option>
+                {institutions.map((inst) => (
+                  <option key={inst.id} value={inst.id}>
+                    {inst.name}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-slate-400 mt-1">
+                Select an institution if this role applies only to that institution
+              </p>
+            </div>
           </div>
 
           <div>

@@ -19,6 +19,7 @@ import {
   PanelLeftOpen,
   X,
   School,
+  ShieldCheck,
 } from "lucide-react";
 import { InstitutionNavKey } from "./types";
 
@@ -47,6 +48,7 @@ export const InstitutionSidebar: React.FC<InstitutionSidebarProps> = ({
     { key: "dashboard" as InstitutionNavKey, label: "Dashboard", icon: LayoutDashboard },
     { key: "invitations" as InstitutionNavKey, label: "Invitations", icon: Mail },
     { key: "educator" as InstitutionNavKey, label: "Educators", icon: Users },
+    { key: "roles" as InstitutionNavKey, label: "Roles & Permissions", icon: ShieldCheck },
     { key: "learners" as InstitutionNavKey, label: "Learners", icon: GraduationCap },
     { key: "parent" as InstitutionNavKey, label: "Parent", icon: UserCheck },
     { key: "applications" as InstitutionNavKey, label: "Applications", icon: FileText },

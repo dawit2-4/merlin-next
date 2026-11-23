@@ -15,3 +15,7 @@ bin/
 
 # Environment variables
 .env
+
+# Uploaded documents
+/uploads/documents/
+/uploads/documents/**
