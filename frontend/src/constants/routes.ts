@@ -20,6 +20,32 @@ export const ROUTES = {
   DASHBOARD_INSTITUTION: "/dashboard/institution",
   ADMIN: "/admin",
   ADMIN_LOGIN: "/admin/login",
+
+  // Course Management
+  COURSES: "/courses",
+  COURSE_DETAIL: (id: string) => `/courses/${id}`,
+  COURSE_ENROLL: (id: string) => `/courses/${id}/enroll`,
+  EDUCATOR_COURSES: "/educator/courses",
+  EDUCATOR_COURSE_CREATE: "/educator/courses/create",
+  EDUCATOR_COURSE_MANAGE: (courseId: string) =>
+    `/educator/courses/${courseId}/manage`,
+  EDUCATOR_COURSE_EDIT: (id: string) => `/educator/courses/${id}/edit`,
+  EDUCATOR_COURSE_MODULE: (courseId: string, moduleId: string) =>
+    `/educator/courses/${courseId}/modules/${moduleId}`,
+  STUDENT_ENROLLMENTS: "/student/enrollments",
+  STUDENT_LESSON: (enrollmentId: string, lessonId: string) =>
+    `/student/enrollments/${enrollmentId}/lessons/${lessonId}`,
+  STUDENT_CERTIFICATES: "/student/certificates",
+  STUDENT_CERTIFICATE: (enrollmentId: string) =>
+    `/student/certificates/${enrollmentId}`,
+
+  // Public course learning
+  COURSE_LEARN: (courseId: string, lessonId: string) =>
+    `/courses/${courseId}/learn/${lessonId}`,
+// Admin Course Entitlements
+  ADMIN_COURSE_ENTITLEMENTS: "/admin/courses/entitlements",
+  ADMIN_COURSE_ENTITLEMENTS_COURSE: (courseId: string) =>
+    `/admin/courses/${courseId}/entitlements`,
 } as const;
 
 export type AppRoute = (typeof ROUTES)[keyof typeof ROUTES];

@@ -1,0 +1,617 @@
+package repository
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/adadiko-org/NEXT/backend/internal/modules/course/domain"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
+
+type txKey struct{}
+
+// GormCourseRepository implements domain.CourseRepository using GORM.
+type GormCourseRepository struct {
+	db *gorm.DB
+}
+
+// NewGormCourseRepository creates a new GormCourseRepository.
+func NewGormCourseRepository(db *gorm.DB) *GormCourseRepository {
+	return &GormCourseRepository{db: db}
+}
+
+// WithTransaction executes a function within a database transaction.
+func (r *GormCourseRepository) WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		txCtx := context.WithValue(ctx, txKey{}, tx)
+		return fn(txCtx)
+	})
+}
+
+// GetDB returns the underlying GORM DB.
+func (r *GormCourseRepository) GetDB() *gorm.DB {
+	return r.db
+}
+
+// dbFromCtx returns the transaction DB from context if present, otherwise the repository DB.
+func (r *GormCourseRepository) dbFromCtx(ctx context.Context) *gorm.DB {
+	if tx, ok := ctx.Value(txKey{}).(*gorm.DB); ok {
+		return tx
+	}
+	return r.db
+}
+
+var _ domain.CourseRepository = (*GormCourseRepository)(nil)
+
+// ---------- Course categories ----------
+
+func (r *GormCourseRepository) CreateCategory(ctx context.Context, category *domain.CourseCategory) error {
+	return r.dbFromCtx(ctx).Create(category).Error
+}
+
+func (r *GormCourseRepository) GetCategoryByID(ctx context.Context, id uuid.UUID) (*domain.CourseCategory, error) {
+	var cat domain.CourseCategory
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&cat, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &cat, nil
+}
+
+func (r *GormCourseRepository) GetCategoryBySlug(ctx context.Context, slug string) (*domain.CourseCategory, error) {
+	var cat domain.CourseCategory
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&cat, "LOWER(slug) = LOWER(?)", slug).Error
+	if err != nil {
+		return nil, err
+	}
+	return &cat, nil
+}
+
+func (r *GormCourseRepository) ListCategories(ctx context.Context) ([]domain.CourseCategory, error) {
+	var cats []domain.CourseCategory
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").Find(&cats).Error
+	return cats, err
+}
+
+func (r *GormCourseRepository) SoftDeleteCategory(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.CourseCategory{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+// ---------- Courses ----------
+
+func (r *GormCourseRepository) CreateCourse(ctx context.Context, course *domain.Course) error {
+	return r.dbFromCtx(ctx).Create(course).Error
+}
+
+func (r *GormCourseRepository) GetCourseByID(ctx context.Context, id uuid.UUID) (*domain.Course, error) {
+	var course domain.Course
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&course, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &course, nil
+}
+
+func (r *GormCourseRepository) GetCourseBySlug(ctx context.Context, institutionID uuid.UUID, slug string) (*domain.Course, error) {
+	var course domain.Course
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&course, "LOWER(slug) = LOWER(?) AND institution_id = ?", slug, institutionID).Error
+	if err != nil {
+		return nil, err
+	}
+	return &course, nil
+}
+
+func (r *GormCourseRepository) UpdateCourse(ctx context.Context, course *domain.Course) error {
+	return r.dbFromCtx(ctx).Save(course).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteCourse(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.Course{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListCourses(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.Course, int64, error) {
+	var courses []domain.Course
+	var total int64
+
+	q := r.dbFromCtx(ctx).Model(&domain.Course{}).Where("deleted_at IS NULL")
+	for k, v := range filters {
+		q = q.Where(k, v)
+	}
+
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := q.Offset(offset).Limit(limit).Find(&courses).Error; err != nil {
+		return nil, 0, err
+	}
+	return courses, total, nil
+}
+
+// ---------- Course modules ----------
+
+func (r *GormCourseRepository) CreateModule(ctx context.Context, module *domain.CourseModule) error {
+	return r.dbFromCtx(ctx).Create(module).Error
+}
+
+func (r *GormCourseRepository) GetModuleByID(ctx context.Context, id uuid.UUID) (*domain.CourseModule, error) {
+	var module domain.CourseModule
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&module, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &module, nil
+}
+
+func (r *GormCourseRepository) UpdateModule(ctx context.Context, module *domain.CourseModule) error {
+	return r.dbFromCtx(ctx).Save(module).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteModule(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.CourseModule{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListModulesByCourse(ctx context.Context, courseID uuid.UUID) ([]domain.CourseModule, error) {
+	var modules []domain.CourseModule
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_id = ?", courseID).Order("order_index ASC").Find(&modules).Error
+	return modules, err
+}
+
+// ---------- Lessons ----------
+
+func (r *GormCourseRepository) CreateLesson(ctx context.Context, lesson *domain.Lesson) error {
+	return r.dbFromCtx(ctx).Create(lesson).Error
+}
+
+func (r *GormCourseRepository) GetLessonByID(ctx context.Context, id uuid.UUID) (*domain.Lesson, error) {
+	var lesson domain.Lesson
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&lesson, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &lesson, nil
+}
+
+func (r *GormCourseRepository) GetLessonContent(ctx context.Context, id uuid.UUID) (*domain.Lesson, error) {
+	var lesson domain.Lesson
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&lesson, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &lesson, nil
+}
+
+func (r *GormCourseRepository) UpdateLesson(ctx context.Context, lesson *domain.Lesson) error {
+	return r.dbFromCtx(ctx).Save(lesson).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteLesson(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.Lesson{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListLessonsByModule(ctx context.Context, moduleID uuid.UUID) ([]domain.Lesson, error) {
+	var lessons []domain.Lesson
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND module_id = ?", moduleID).Order("order_index ASC").Find(&lessons).Error
+	return lessons, err
+}
+
+func (r *GormCourseRepository) ListLessonsPublic(ctx context.Context, courseID uuid.UUID) ([]domain.Lesson, error) {
+	var lessons []domain.Lesson
+	err := r.dbFromCtx(ctx).
+		Joins("JOIN course_modules cm ON cm.id = lessons.module_id AND cm.deleted_at IS NULL").
+		Where("lessons.deleted_at IS NULL AND cm.course_id = ?", courseID).
+		Select("lessons.id, lessons.module_id, lessons.title, lessons.order_index, lessons.is_preview").
+		Order("lessons.order_index ASC").
+		Find(&lessons).Error
+	return lessons, err
+}
+
+// ---------- Enrollments ----------
+
+func (r *GormCourseRepository) CreateEnrollment(ctx context.Context, enrollment *domain.Enrollment) error {
+	return r.dbFromCtx(ctx).Create(enrollment).Error
+}
+
+func (r *GormCourseRepository) GetEnrollmentByID(ctx context.Context, id uuid.UUID) (*domain.Enrollment, error) {
+	var enrollment domain.Enrollment
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&enrollment, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &enrollment, nil
+}
+
+func (r *GormCourseRepository) GetEnrollmentByCourseAndLearner(ctx context.Context, courseID, learnerID uuid.UUID) (*domain.Enrollment, error) {
+	var enrollment domain.Enrollment
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_id = ? AND learner_id = ?", courseID, learnerID).First(&enrollment).Error
+	if err != nil {
+		return nil, err
+	}
+	return &enrollment, nil
+}
+
+func (r *GormCourseRepository) UpdateEnrollment(ctx context.Context, enrollment *domain.Enrollment) error {
+	return r.dbFromCtx(ctx).Save(enrollment).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteEnrollment(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.Enrollment{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListEnrollmentsByLearner(ctx context.Context, learnerID uuid.UUID) ([]domain.Enrollment, error) {
+	var enrollments []domain.Enrollment
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND learner_id = ?", learnerID).Find(&enrollments).Error
+	return enrollments, err
+}
+
+func (r *GormCourseRepository) ListEnrollmentsByCourse(ctx context.Context, courseID uuid.UUID) ([]domain.Enrollment, error) {
+	var enrollments []domain.Enrollment
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_id = ?", courseID).Find(&enrollments).Error
+	return enrollments, err
+}
+
+// ---------- Lesson progress ----------
+
+func (r *GormCourseRepository) CreateLessonProgress(ctx context.Context, progress *domain.LessonProgress) error {
+	return r.dbFromCtx(ctx).Create(progress).Error
+}
+
+func (r *GormCourseRepository) GetLessonProgress(ctx context.Context, enrollmentID, lessonID uuid.UUID) (*domain.LessonProgress, error) {
+	var progress domain.LessonProgress
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND enrollment_id = ? AND lesson_id = ?", enrollmentID, lessonID).First(&progress).Error
+	if err != nil {
+		return nil, err
+	}
+	return &progress, nil
+}
+
+func (r *GormCourseRepository) UpsertLessonProgress(ctx context.Context, progress *domain.LessonProgress) error {
+	existing, err := r.GetLessonProgress(ctx, progress.EnrollmentID, progress.LessonID)
+	if err != nil {
+		return r.CreateLessonProgress(ctx, progress)
+	}
+	existing.IsCompleted = progress.IsCompleted
+	existing.CompletedAt = progress.CompletedAt
+	return r.dbFromCtx(ctx).Save(existing).Error
+}
+
+func (r *GormCourseRepository) ListLessonProgressByEnrollment(ctx context.Context, enrollmentID uuid.UUID) ([]domain.LessonProgress, error) {
+	var progress []domain.LessonProgress
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND enrollment_id = ?", enrollmentID).Find(&progress).Error
+	return progress, err
+}
+
+// ---------- Course certificates ----------
+
+func (r *GormCourseRepository) CreateCertificate(ctx context.Context, cert *domain.CourseCertificate) error {
+	return r.dbFromCtx(ctx).Create(cert).Error
+}
+
+func (r *GormCourseRepository) GetCertificateByEnrollment(ctx context.Context, enrollmentID uuid.UUID) (*domain.CourseCertificate, error) {
+	var cert domain.CourseCertificate
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND enrollment_id = ?", enrollmentID).First(&cert).Error
+	if err != nil {
+		return nil, err
+	}
+	return &cert, nil
+}
+
+func (r *GormCourseRepository) GetCertificateByNumber(ctx context.Context, number string) (*domain.CourseCertificate, error) {
+	var cert domain.CourseCertificate
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND certificate_number = ?", number).First(&cert).Error
+	if err != nil {
+		return nil, err
+	}
+	return &cert, nil
+}
+
+// ---------- Course reviews ----------
+
+func (r *GormCourseRepository) CreateReview(ctx context.Context, review *domain.CourseReview) error {
+	return r.dbFromCtx(ctx).Create(review).Error
+}
+
+func (r *GormCourseRepository) GetReviewByID(ctx context.Context, id uuid.UUID) (*domain.CourseReview, error) {
+	var review domain.CourseReview
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&review, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &review, nil
+}
+
+func (r *GormCourseRepository) GetReviewByCourseAndUser(ctx context.Context, courseID, userID uuid.UUID) (*domain.CourseReview, error) {
+	var review domain.CourseReview
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_id = ? AND user_id = ?", courseID, userID).First(&review).Error
+	if err != nil {
+		return nil, err
+	}
+	return &review, nil
+}
+
+func (r *GormCourseRepository) UpdateReview(ctx context.Context, review *domain.CourseReview) error {
+	return r.dbFromCtx(ctx).Save(review).Error
+}
+
+func (r *GormCourseRepository) ListReviewsByCourse(ctx context.Context, courseID uuid.UUID) ([]domain.CourseReview, error) {
+	var reviews []domain.CourseReview
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_id = ?", courseID).Find(&reviews).Error
+	return reviews, err
+}
+
+// ---------- Course materials ----------
+
+func (r *GormCourseRepository) CreateCourseMaterial(ctx context.Context, material *domain.CourseMaterial) error {
+	return r.dbFromCtx(ctx).Create(material).Error
+}
+
+func (r *GormCourseRepository) GetCourseMaterialByID(ctx context.Context, id uuid.UUID) (*domain.CourseMaterial, error) {
+	var material domain.CourseMaterial
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&material, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &material, nil
+}
+
+func (r *GormCourseRepository) ListCourseMaterialsByCourse(ctx context.Context, courseID uuid.UUID) ([]domain.CourseMaterial, error) {
+	var materials []domain.CourseMaterial
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_id = ?", courseID).Find(&materials).Error
+	return materials, err
+}
+
+func (r *GormCourseRepository) SoftDeleteCourseMaterial(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.CourseMaterial{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+// ---------- Lesson materials ----------
+
+func (r *GormCourseRepository) CreateLessonMaterial(ctx context.Context, material *domain.LessonMaterial) error {
+	return r.dbFromCtx(ctx).Create(material).Error
+}
+
+func (r *GormCourseRepository) GetLessonMaterialByID(ctx context.Context, id uuid.UUID) (*domain.LessonMaterial, error) {
+	var material domain.LessonMaterial
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&material, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &material, nil
+}
+
+func (r *GormCourseRepository) ListLessonMaterialsByLesson(ctx context.Context, lessonID uuid.UUID) ([]domain.LessonMaterial, error) {
+	var materials []domain.LessonMaterial
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND lesson_id = ?", lessonID).Find(&materials).Error
+	return materials, err
+}
+
+func (r *GormCourseRepository) SoftDeleteLessonMaterial(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.LessonMaterial{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+// ---------- Soft-delete cascade ----------
+
+func (r *GormCourseRepository) SoftDeleteCourseCascade(ctx context.Context, courseID uuid.UUID) error {
+	return r.WithTransaction(ctx, func(ctx context.Context) error {
+		tx := r.dbFromCtx(ctx)
+
+		// Soft-delete course materials
+		if err := tx.Model(&domain.CourseMaterial{}).Where("course_id = ? AND deleted_at IS NULL", courseID).Update("deleted_at", time.Now()).Error; err != nil {
+			return err
+		}
+
+		// Get modules for this course
+		var moduleIDs []uuid.UUID
+		if err := tx.Model(&domain.CourseModule{}).Where("course_id = ? AND deleted_at IS NULL", courseID).Pluck("id", &moduleIDs).Error; err != nil {
+			return err
+		}
+		for _, mID := range moduleIDs {
+			if err := r.softDeleteModuleInTx(tx, mID); err != nil {
+				return err
+			}
+		}
+
+		// Get enrollments for this course
+		var enrollmentIDs []uuid.UUID
+		if err := tx.Model(&domain.Enrollment{}).Where("course_id = ? AND deleted_at IS NULL", courseID).Pluck("id", &enrollmentIDs).Error; err != nil {
+			return err
+		}
+		for _, eID := range enrollmentIDs {
+			if err := r.softDeleteEnrollmentInTx(tx, eID); err != nil {
+				return err
+			}
+		}
+
+		// Get reviews for this course
+		if err := tx.Model(&domain.CourseReview{}).Where("course_id = ? AND deleted_at IS NULL", courseID).Update("deleted_at", time.Now()).Error; err != nil {
+			return err
+		}
+
+		// Soft-delete the course itself
+		if err := tx.Model(&domain.Course{}).Where("id = ? AND deleted_at IS NULL", courseID).Update("deleted_at", time.Now()).Error; err != nil {
+			return err
+		}
+
+		return nil
+	})
+}
+
+func (r *GormCourseRepository) softDeleteModuleInTx(tx *gorm.DB, moduleID uuid.UUID) error {
+	// Get lessons for this module
+	var lessonIDs []uuid.UUID
+	if err := tx.Model(&domain.Lesson{}).Where("module_id = ? AND deleted_at IS NULL", moduleID).Pluck("id", &lessonIDs).Error; err != nil {
+		return err
+	}
+	for _, lID := range lessonIDs {
+		if err := tx.Model(&domain.LessonMaterial{}).Where("lesson_id = ? AND deleted_at IS NULL", lID).Update("deleted_at", time.Now()).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&domain.Lesson{}).Where("id = ? AND deleted_at IS NULL", lID).Update("deleted_at", time.Now()).Error; err != nil {
+			return err
+		}
+	}
+	return tx.Model(&domain.CourseModule{}).Where("id = ? AND deleted_at IS NULL", moduleID).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) softDeleteEnrollmentInTx(tx *gorm.DB, enrollmentID uuid.UUID) error {
+	// Soft-delete lesson progress for this enrollment
+	if err := tx.Model(&domain.LessonProgress{}).Where("enrollment_id = ? AND deleted_at IS NULL", enrollmentID).Update("deleted_at", time.Now()).Error; err != nil {
+		return err
+	}
+	// Soft-delete certificate for this enrollment
+	if err := tx.Model(&domain.CourseCertificate{}).Where("enrollment_id = ? AND deleted_at IS NULL", enrollmentID).Update("deleted_at", time.Now()).Error; err != nil {
+		return err
+	}
+	return tx.Model(&domain.Enrollment{}).Where("id = ? AND deleted_at IS NULL", enrollmentID).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteModuleCascade(ctx context.Context, moduleID uuid.UUID) error {
+	return r.WithTransaction(ctx, func(ctx context.Context) error {
+		tx := r.dbFromCtx(ctx)
+		return r.softDeleteModuleInTx(tx, moduleID)
+	})
+}
+
+func (r *GormCourseRepository) SoftDeleteEnrollmentCascade(ctx context.Context, enrollmentID uuid.UUID) error {
+	return r.WithTransaction(ctx, func(ctx context.Context) error {
+		tx := r.dbFromCtx(ctx)
+		return r.softDeleteEnrollmentInTx(tx, enrollmentID)
+	})
+}
+
+// ValidateEducatorInInstitution checks whether the educator (by user ID) has an active
+// membership in the given institution. It matches either user_id or educator_id against
+// the provided educatorID, since migration 000013 made both columns nullable and backfilled
+// user_id from educator_profiles.
+func (r *GormCourseRepository) ValidateEducatorInInstitution(ctx context.Context, educatorID, institutionID uuid.UUID) (bool, error) {
+	var count int64
+	err := r.dbFromCtx(ctx).Table("educator_institution_memberships").
+		Where("institution_id = ? AND status = 'active' AND (user_id = ? OR educator_id = ?)", institutionID, educatorID, educatorID).
+		Count(&count).Error
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+// HasCourseEntitlement checks if a user has a premium entitlement for a course.
+func (r *GormCourseRepository) HasCourseEntitlement(ctx context.Context, courseID, userID uuid.UUID) (bool, error) {
+	var count int64
+	err := r.dbFromCtx(ctx).Table("course_entitlements").
+		Where("course_id = ? AND learner_id = ? AND deleted_at IS NULL AND (revoked_at IS NULL OR revoked_at > ?)", courseID, userID, time.Now()).
+		Count(&count).Error
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+// CreateCourseEntitlement creates a new course entitlement.
+func (r *GormCourseRepository) CreateCourseEntitlement(ctx context.Context, entitlement *domain.CourseEntitlement) error {
+	return r.dbFromCtx(ctx).Create(entitlement).Error
+}
+
+// GetCourseEntitlement retrieves an entitlement by course and learner ID.
+func (r *GormCourseRepository) GetCourseEntitlement(ctx context.Context, courseID, learnerID uuid.UUID) (*domain.CourseEntitlement, error) {
+	var entitlement domain.CourseEntitlement
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_id = ? AND learner_id = ?", courseID, learnerID).First(&entitlement).Error
+	if err != nil {
+		return nil, err
+	}
+	return &entitlement, nil
+}
+
+// ListCourseEntitlements lists entitlements for a course with pagination.
+func (r *GormCourseRepository) ListCourseEntitlements(ctx context.Context, courseID uuid.UUID, offset, limit int) ([]domain.CourseEntitlement, int64, error) {
+	var entitlements []domain.CourseEntitlement
+	var total int64
+
+	query := r.dbFromCtx(ctx).Model(&domain.CourseEntitlement{}).Where("course_id = ? AND deleted_at IS NULL", courseID)
+
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := query.Offset(offset).Limit(limit).Order("granted_at DESC").Find(&entitlements).Error; err != nil {
+		return nil, 0, err
+	}
+	return entitlements, total, nil
+}
+
+// UpdateCourseEntitlement updates an entitlement (e.g., for revocation).
+func (r *GormCourseRepository) UpdateCourseEntitlement(ctx context.Context, entitlement *domain.CourseEntitlement) error {
+	return r.dbFromCtx(ctx).Save(entitlement).Error
+}
+
+// ListPendingReviewCourses returns courses with pending_review status.
+func (r *GormCourseRepository) ListPendingReviewCourses(ctx context.Context, offset, limit int) ([]domain.Course, int64, error) {
+	var courses []domain.Course
+	var total int64
+
+	query := r.dbFromCtx(ctx).Model(&domain.Course{}).
+		Where("status = ? AND deleted_at IS NULL", domain.CourseStatusPendingReview)
+
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	if err := query.Offset(offset).Limit(limit).
+		Order("updated_at DESC").
+		Find(&courses).Error; err != nil {
+		return nil, 0, err
+	}
+
+	return courses, total, nil
+}
+
+// UpdateCourseStatusWithReview updates course status and review metadata atomically.
+// It only updates if the current status matches expectedStatus.
+func (r *GormCourseRepository) UpdateCourseStatusWithReview(ctx context.Context, courseID uuid.UUID, expectedStatus string, newStatus string, reviewedBy uuid.UUID, decision string, feedback string) (*domain.Course, error) {
+	var course domain.Course
+
+	err := r.dbFromCtx(ctx).Transaction(func(tx *gorm.DB) error {
+		// Lock the row for update
+		if err := tx.Set("gorm:query_option", "FOR UPDATE").
+			Where("id = ? AND status = ? AND deleted_at IS NULL", courseID, expectedStatus).
+			First(&course).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return gorm.ErrRecordNotFound
+			}
+			return err
+		}
+
+		// Update status and review metadata
+		updates := map[string]interface{}{
+			"status":          newStatus,
+			"reviewed_by":     reviewedBy,
+			"reviewed_at":     time.Now(),
+			"review_decision": decision,
+			"review_feedback": feedback,
+			"updated_at":      time.Now(),
+		}
+
+		if err := tx.Model(&course).Updates(updates).Error; err != nil {
+			return err
+		}
+
+		// Refresh the course with updated values
+		course.Status = newStatus
+		course.ReviewedBy = &reviewedBy
+		now := time.Now()
+		course.ReviewedAt = &now
+		course.ReviewDecision = decision
+		course.ReviewFeedback = feedback
+		course.UpdatedAt = now
+
+		return nil
+	})
+
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, gorm.ErrRecordNotFound
+		}
+		return nil, err
+	}
+
+	return &course, nil
+}

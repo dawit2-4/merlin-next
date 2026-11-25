@@ -236,6 +236,14 @@ func (m *mockInstitutionRepo) GetInstitutionByRepresentativeUserID(ctx context.C
 	return nil, domain.ErrInstitutionNotFound
 }
 
+func (m *mockInstitutionRepo) GetInstitutionsByUserID(ctx context.Context, userID uuid.UUID) ([]*domain.Institution, error) {
+	var insts []*domain.Institution
+	for _, inst := range m.institutions {
+		insts = append(insts, inst)
+	}
+	return insts, nil
+}
+
 func (m *mockInstitutionRepo) GetVerificationSummary(ctx context.Context) (*domain.VerificationSummary, error) {
 	summary := &domain.VerificationSummary{}
 	for _, req := range m.requestsByID {

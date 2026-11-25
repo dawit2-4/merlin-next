@@ -1,3 +1,14 @@
+-- Ensure centralized permissions support institution permission codes.
+ALTER TABLE permissions
+    ADD COLUMN IF NOT EXISTS code VARCHAR(255);
+
+ALTER TABLE permissions
+    ADD COLUMN IF NOT EXISTS module VARCHAR(100);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_permissions_code
+    ON permissions (code);
+
+
 -- 1. Insert institution-scoped permissions into centralized permissions table
 INSERT INTO permissions (code, module, description, created_at)
 VALUES

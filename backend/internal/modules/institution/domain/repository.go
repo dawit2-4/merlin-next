@@ -55,6 +55,10 @@ type InstitutionRepository interface {
 	// GetInstitutionByRepresentativeUserID returns the institution associated with a representative user ID.
 	GetInstitutionByRepresentativeUserID(ctx context.Context, userID uuid.UUID) (*Institution, error)
 
+	// GetInstitutionsByUserID returns all institutions where the user has an active membership,
+	// regardless of role. Used by educators to find their institution(s) for course creation.
+	GetInstitutionsByUserID(ctx context.Context, userID uuid.UUID) ([]*Institution, error)
+
 	// GetVerificationSummary returns summary counts of verification requests by review state.
 	GetVerificationSummary(ctx context.Context) (*VerificationSummary, error)
 

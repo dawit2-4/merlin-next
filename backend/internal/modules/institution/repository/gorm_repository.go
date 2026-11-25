@@ -735,6 +735,27 @@ func (r *GormInstitutionRepository) GetInstitutionByRepresentativeUserID(ctx con
 	return &inst, nil
 }
 
+// GetInstitutionsByUserID returns all institutions where the user has an active membership,
+// regardless of role. Used by educators to find their institution(s) for course creation.
+func (r *GormInstitutionRepository) GetInstitutionsByUserID(ctx context.Context, userID uuid.UUID) ([]*domain.Institution, error) {
+	var insts []*domain.Institution
+	query := r.db.WithContext(ctx).
+		Preload("Profile").
+		Preload("Representative").
+		Preload("Representative.User").
+		Table("institutions i").
+		Joins("JOIN educator_institution_memberships eim ON eim.institution_id = i.id").
+		Where("eim.status = ? AND (eim.user_id = ? OR eim.educator_id IN (SELECT id FROM educator_profiles WHERE user_id = ?))", domain.MembershipStatusActive, userID, userID).
+		Find(&insts)
+	if query.Error != nil {
+		return nil, query.Error
+	}
+	if len(insts) == 0 {
+		return nil, domain.ErrInstitutionNotFound
+	}
+	return insts, nil
+}
+
 // GetVerificationSummary returns counts of verification requests grouped by their statuses.
 func (r *GormInstitutionRepository) GetVerificationSummary(ctx context.Context) (*domain.VerificationSummary, error) {
 	summary := &domain.VerificationSummary{}

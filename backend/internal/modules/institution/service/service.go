@@ -123,6 +123,9 @@ type Service interface {
 	DeleteInstitutionRole(ctx context.Context, institutionID uuid.UUID, roleID uuid.UUID) error
 	AssignMemberRole(ctx context.Context, authUserID uuid.UUID, institutionID uuid.UUID, memberID uuid.UUID, roleID uuid.UUID) (*domain.InstitutionMember, error)
 
+	// User institution membership
+	GetInstitutionsForUser(ctx context.Context, userID uuid.UUID) ([]*domain.Institution, error)
+
 	// Dependency configuration
 	SetMailer(m emailInfra.Mailer)
 	SetUserRepo(ur authDomain.UserRepository)
@@ -298,6 +301,10 @@ func (s *institutionService) GetInstitutionBySlug(ctx context.Context, slug stri
 
 func (s *institutionService) GetInstitutionForUser(ctx context.Context, userID uuid.UUID) (*domain.Institution, error) {
 	return s.repo.GetInstitutionByRepresentativeUserID(ctx, userID)
+}
+
+func (s *institutionService) GetInstitutionsForUser(ctx context.Context, userID uuid.UUID) ([]*domain.Institution, error) {
+	return s.repo.GetInstitutionsByUserID(ctx, userID)
 }
 
 func (s *institutionService) ListVerificationRequests(ctx context.Context, filter domain.AdminVerificationFilter) ([]domain.AdminVerificationRequestItem, int64, error) {

@@ -37,6 +37,7 @@ func (h *Handler) RegisterPublicRoutes(rg *gin.RouterGroup) {
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	rg.POST("/institutions", h.RegisterInstitution)
 	rg.GET("/institutions/me", h.GetMyInstitution)
+	rg.GET("/institutions/my", h.GetMyInstitutions)
 	rg.GET("/institutions/:institution_id", h.GetInstitutionByID)
 	rg.POST("/institutions/:institution_id/verification-requests", h.SubmitVerificationRequest)
 
@@ -446,6 +447,32 @@ func (h *Handler) GetMyInstitution(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, "Institution retrieved successfully", inst)
+}
+
+// GetMyInstitutions retrieves all institutions where the authenticated user has an active membership.
+func (h *Handler) GetMyInstitutions(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID format is invalid")
+		return
+	}
+
+	instList, err := h.service.GetInstitutionsForUser(c.Request.Context(), authUserID)
+	if err != nil {
+		if errors.Is(err, domain.ErrInstitutionNotFound) {
+			response.Error(c, http.StatusNotFound, "Institutions not found", "No institutions found for this user")
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to retrieve institutions", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Institutions retrieved successfully", instList)
 }
 
 // GetInstitutionByID retrieves an institution by ID.
