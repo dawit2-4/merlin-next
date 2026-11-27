@@ -1,15 +1,13 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services";
 import { ModuleForm, LessonForm } from "@/features/course/components";
-import { EmptyState, ProgressBar } from "@/features/course/components";
-import { RequireEducator } from "@/features/course/components/RequireRole";
-import type { CourseModule, Lesson } from "@/types/course";
+import { EmptyState } from "@/features/course/components";
+import type { CourseModule, Lesson, CreateModuleRequest, UpdateModuleRequest, CreateLessonRequest, UpdateLessonRequest, Course } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
 import Link from "next/link";
+import { ChevronRight, ArrowLeft, BookOpen, LayoutDashboard, Plus, FileText } from "lucide-react";
 
 interface ModulePageProps {
   params: { id: string; moduleId: string };
@@ -17,22 +15,35 @@ interface ModulePageProps {
 
 export default function EducatorModulePage({ params }: ModulePageProps) {
   const { id, moduleId } = params;
-  const router = useRouter();
   const [modules, setModules] = useState<CourseModule[]>([]);
   const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [course, setCourse] = useState<Course | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"modules" | "lessons">("modules");
-  const [openForm, setOpenForm] = useState<"module" | "lesson" | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [openModuleForm, setOpenModuleForm] = useState(false);
+  const [editingModuleId, setEditingModuleId] = useState<string | null>(null);
+  const [openLessonModal, setOpenLessonModal] = useState(false);
+  const [editingLessonId, setEditingLessonId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const fetchCourse = useCallback(async () => {
+    try {
+      const res = await courseService.getCourse(id);
+      setCourse(res);
+    } catch (err) {
+      // Course fetch failure is non-critical, continue without it
+      console.warn("Failed to fetch course details:", err);
+    }
+  }, [id]);
 
   const fetchModules = useCallback(async () => {
     try {
       setLoading(true);
       const res = await courseService.listCourseModules(id);
       setModules(res);
-    } catch (err: any) {
-      setError(err.message || "Failed to load modules");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to load modules";
+      setError(message);
     } finally {
       setLoading(false);
     }
@@ -42,43 +53,47 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
     try {
       const res = await courseService.listLessons(id, moduleId);
       setLessons(res);
-    } catch (err: any) {
-      setError(err.message || "Failed to load lessons");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to load lessons";
+      setError(message);
     }
   }, [id, moduleId]);
 
   useEffect(() => {
+    fetchCourse();
     fetchModules();
     fetchLessons();
-  }, [fetchModules, fetchLessons]);
+  }, [fetchCourse, fetchModules, fetchLessons]);
 
-  const handleModuleSubmit = async (data: any) => {
+  const handleModuleSubmit = async (data: CreateModuleRequest | UpdateModuleRequest) => {
     try {
-      if (editingId) {
-        await courseService.updateModule(id, editingId, {
+      if (editingModuleId) {
+        await courseService.updateModule(id, editingModuleId, {
           title: data.title,
           description: data.description,
           order_index: data.order_index,
         });
       } else {
+        // For create, title is required
         await courseService.createModule(id, {
-          title: data.title,
+          title: data.title as string,
           description: data.description,
           order_index: data.order_index,
         });
       }
-      setOpenForm(null);
-      setEditingId(null);
+      setOpenModuleForm(false);
+      setEditingModuleId(null);
       fetchModules();
-    } catch (err: any) {
-      setError(err.message || "Failed to save module");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to save module";
+      setError(message);
     }
   };
 
-  const handleLessonSubmit = async (data: any) => {
+  const handleLessonSubmit = async (data: CreateLessonRequest | UpdateLessonRequest) => {
     try {
-      if (editingId) {
-        await courseService.updateLesson(id, moduleId, editingId, {
+      if (editingLessonId) {
+        await courseService.updateLesson(id, moduleId, editingLessonId, {
           title: data.title,
           content: data.content,
           video_url: data.video_url,
@@ -87,8 +102,9 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
           is_preview: data.is_preview,
         });
       } else {
+        // For create, title is required
         await courseService.createLesson(id, moduleId, {
-          title: data.title,
+          title: data.title as string,
           content: data.content,
           video_url: data.video_url,
           duration_min: data.duration_min,
@@ -96,31 +112,34 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
           is_preview: data.is_preview,
         });
       }
-      setOpenForm(null);
-      setEditingId(null);
+      setOpenLessonModal(false);
+      setEditingLessonId(null);
       fetchLessons();
-    } catch (err: any) {
-      setError(err.message || "Failed to save lesson");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to save lesson";
+      setError(message);
     }
   };
 
-  const handleDeleteModule = async (id: string) => {
+  const handleDeleteModule = async (moduleId: string) => {
     if (!window.confirm("Delete this module and all its lessons?")) return;
     try {
-      await courseService.deleteModule(id, id);
+      await courseService.deleteModule(id, moduleId);
       fetchModules();
-    } catch (err: any) {
-      setError(err.message || "Failed to delete module");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to delete module";
+      setError(message);
     }
   };
 
-  const handleDeleteLesson = async (id: string) => {
+  const handleDeleteLesson = async (lessonId: string) => {
     if (!window.confirm("Delete this lesson?")) return;
     try {
-      await courseService.deleteLesson(id, moduleId, id);
+      await courseService.deleteLesson(id, moduleId, lessonId);
       fetchLessons();
-    } catch (err: any) {
-      setError(err.message || "Failed to delete lesson");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to delete lesson";
+      setError(message);
     }
   };
 
@@ -138,41 +157,96 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
     <div className="min-h-screen bg-slate-50">
       <header className="bg-white border-b border-slate-200/60 sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+          {/* Breadcrumbs */}
+          <nav className="mb-4 flex items-center gap-1.5 text-sm" aria-label="Breadcrumb">
+            <Link
+              href={ROUTES.DASHBOARD_EDUCATOR}
+              className="flex items-center gap-1.5 text-slate-500 hover:text-[#FF6000] transition-colors"
+            >
+              <LayoutDashboard className="h-4 w-4" />
+              <span>Dashboard</span>
+            </Link>
+            <ChevronRight className="h-4 w-4 text-slate-300 flex-shrink-0" />
+            <Link
+              href={ROUTES.EDUCATOR_COURSES}
+              className="text-slate-500 hover:text-[#FF6000] transition-colors truncate max-w-[150px]"
+            >
+              My Courses
+            </Link>
+            {course && (
+              <>
+                <ChevronRight className="h-4 w-4 text-slate-300 flex-shrink-0" />
+                <Link
+                  href={ROUTES.EDUCATOR_COURSE_MANAGE(id)}
+                  className="text-slate-500 hover:text-[#FF6000] transition-colors truncate max-w-[200px]"
+                >
+                  {course.title}
+                </Link>
+              </>
+            )}
+            {currentModule && (
+              <>
+                <ChevronRight className="h-4 w-4 text-slate-300 flex-shrink-0" />
+                <span className="text-slate-500 truncate max-w-[200px]">
+                  {currentModule.title}
+                </span>
+              </>
+            )}
+            {(activeTab === "lessons" && currentModule) && (
+              <>
+                <ChevronRight className="h-4 w-4 text-slate-300 flex-shrink-0" />
+                <span className="text-[#FF6000] font-medium truncate max-w-[150px]">
+                  {editingLessonId ? "Edit Lesson" : "Add Lesson"}
+                </span>
+              </>
+            )}
+          </nav>
+
           <div className="flex items-center justify-between">
             <div>
               <Link
-                href={ROUTES.EDUCATOR_COURSES}
-                className="text-sm text-slate-500 hover:text-[#FF6000] hover:underline"
+                href={ROUTES.EDUCATOR_COURSE_MANAGE(id)}
+                className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-[#FF6000] hover:underline mb-2"
               >
-                ← My Courses
+                <ArrowLeft className="h-4 w-4" />
+                <span>Back to Course</span>
               </Link>
-              <h1 className="text-2xl font-bold text-slate-900 font-heading mt-1">
+              <h1 className="text-2xl font-bold text-slate-900 font-heading">
                 {currentModule ? currentModule.title : "Module Management"}
               </h1>
-              <p className="text-sm text-slate-500 mt-1">
-                Manage modules and lessons for this course
-              </p>
+              {course && (
+                <p className="text-sm text-slate-500 mt-1">
+                  Course: <span className="font-medium text-slate-700 dark:text-slate-300">{course.title}</span>
+                </p>
+              )}
+              {currentModule && (
+                <p className="text-sm text-slate-500 mt-0.5">
+                  Module: <span className="font-medium text-slate-700 dark:text-slate-300">{currentModule.title}</span>
+                </p>
+              )}
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
               <button
                 onClick={() => setActiveTab("modules")}
-                className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all ${
                   activeTab === "modules"
-                    ? "bg-[#FF6000] text-white"
-                    : "text-slate-600 hover:bg-slate-100"
+                    ? "bg-[#FF6000] text-white shadow-md shadow-orange-500/20"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 }`}
               >
+                <BookOpen className="h-4 w-4" />
                 Modules
               </button>
               <button
                 onClick={() => setActiveTab("lessons")}
-                className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all ${
                   activeTab === "lessons"
-                    ? "bg-[#FF6000] text-white"
-                    : "text-slate-600 hover:bg-slate-100"
+                    ? "bg-[#FF6000] text-white shadow-md shadow-orange-500/20"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 }`}
                 disabled={!currentModule}
               >
+                <FileText className="h-4 w-4" />
                 Lessons
               </button>
             </div>
@@ -193,12 +267,13 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
               <h2 className="text-lg font-bold text-slate-900">Modules</h2>
               <button
                 onClick={() => {
-                  setOpenForm("module");
-                  setEditingId(null);
+                  setEditingModuleId(null);
+                  setOpenModuleForm(true);
                 }}
-                className="px-4 py-2 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98]"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98]"
               >
-                + Add Module
+                <Plus className="h-4 w-4" />
+                Add Module
               </button>
             </div>
 
@@ -210,8 +285,8 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                 action={
                   <button
                     onClick={() => {
-                      setOpenForm("module");
-                      setEditingId(null);
+                      setEditingModuleId(null);
+                      setOpenModuleForm(true);
                     }}
                     className="px-4 py-2 rounded-xl bg-[#FF6000] text-white text-xs font-bold hover:bg-[#E85500] transition-colors"
                   >
@@ -255,8 +330,8 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                         </Link>
                         <button
                           onClick={() => {
-                            setOpenForm("module");
-                            setEditingId(module.id);
+                            setEditingModuleId(module.id);
+                            setOpenModuleForm(true);
                           }}
                           className="text-xs text-slate-500 hover:text-slate-900 px-2 py-1"
                         >
@@ -274,25 +349,6 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                 </div>
               </div>
             )}
-
-            {openForm === "module" && (
-              <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 sm:p-8 mt-6">
-                <h3 className="text-base font-bold text-slate-900 mb-4">
-                  {editingId ? "Edit Module" : "Add Module"}
-                </h3>
-                <ModuleForm
-                  initialData={editingId
-                    ? {
-                        title: currentModule?.title || "",
-                        description: currentModule?.description || "",
-                        order_index: currentModule?.order_index || 0,
-                      }
-                    : undefined}
-                  onSubmit={handleModuleSubmit}
-                  onCancel={() => setOpenForm(null)}
-                />
-              </div>
-            )}
           </div>
         ) : (
           <div className="space-y-6">
@@ -306,17 +362,23 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
             {currentModule && (
               <>
                 <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-bold text-slate-900">
-                    Lessons in "{currentModule.title}"
-                  </h2>
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900">
+                      Lessons in &ldquo;{currentModule.title}&rdquo;
+                    </h2>
+                    <p className="text-sm text-slate-500 mt-1">
+                      Course: <span className="font-medium text-slate-700 dark:text-slate-300">{course?.title || "Loading..."}</span>
+                    </p>
+                  </div>
                   <button
                     onClick={() => {
-                      setOpenForm("lesson");
-                      setEditingId(null);
+                      setEditingLessonId(null);
+                      setOpenLessonModal(true);
                     }}
-                    className="px-4 py-2 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98]"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98]"
                   >
-                    + Add Lesson
+                    <Plus className="h-4 w-4" />
+                    Add Lesson
                   </button>
                 </div>
 
@@ -328,8 +390,8 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                     action={
                       <button
                         onClick={() => {
-                          setOpenForm("lesson");
-                          setEditingId(null);
+                          setEditingLessonId(null);
+                          setOpenLessonModal(true);
                         }}
                         className="px-4 py-2 rounded-xl bg-[#FF6000] text-white text-xs font-bold hover:bg-[#E85500] transition-colors"
                       >
@@ -343,9 +405,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                       {lessons.map((lesson) => (
                         <div
                           key={lesson.id}
-                          className={`px-6 sm:px-8 py-4 flex items-center justify-between group ${
-                            editingId === lesson.id ? "bg-orange-50" : ""
-                          }`}
+                          className="px-6 sm:px-8 py-4 flex items-center justify-between group"
                         >
                           <div className="flex items-center gap-3 flex-1 min-w-0">
                             <span className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-500">
@@ -370,8 +430,8 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                           <div className="flex items-center gap-2">
                             <button
                               onClick={() => {
-                                setOpenForm("lesson");
-                                setEditingId(lesson.id);
+                                setEditingLessonId(lesson.id);
+                                setOpenLessonModal(true);
                               }}
                               className="text-xs text-[#FF6000] font-medium hover:underline px-2 py-1"
                             >
@@ -389,40 +449,77 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                     </div>
                   </div>
                 )}
-
-                {openForm === "lesson" && (
-                  <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 sm:p-8 mt-6">
-                    <h3 className="text-base font-bold text-slate-900 mb-4">
-                      {editingId ? "Edit Lesson" : "Add Lesson"}
-                    </h3>
-                    <LessonForm
-                      initialData={editingId
-                        ? {
-                            title: lessons.find((l) => l.id === editingId)?.title ||
-                              "",
-                            content: lessons.find((l) => l.id === editingId)
-                              ?.content || "",
-                            video_url:
-                              lessons.find((l) => l.id === editingId)
-                                ?.video_url || "",
-                            duration_min:
-                              lessons.find((l) => l.id === editingId)
-                                ?.duration_min || 0,
-                            order_index:
-                              lessons.find((l) => l.id === editingId)
-                                ?.order_index || 0,
-                            is_preview:
-                              lessons.find((l) => l.id === editingId)
-                                ?.is_preview || false,
-                          }
-                        : undefined}
-                      onSubmit={handleLessonSubmit}
-                      onCancel={() => setOpenForm(null)}
-                    />
-                  </div>
-                )}
               </>
             )}
+          </div>
+        )}
+
+        {/* Lesson Modal */}
+        {openLessonModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+            <div className="bg-white rounded-3xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+              {/* Context header */}
+              <div className="mb-4 p-4 bg-slate-50 rounded-t-3xl border-b border-slate-200">
+                <div className="flex items-center gap-2 text-sm text-slate-600">
+                  <BookOpen className="h-4 w-4 text-[#FF6000]" />
+                  <span className="font-medium">Course:</span>
+                  <span className="text-slate-900">{course?.title || "Loading..."}</span>
+                  <ChevronRight className="h-4 w-4 text-slate-300" />
+                  <span className="font-medium">Module:</span>
+                  <span className="text-slate-900">{currentModule?.title}</span>
+                  <ChevronRight className="h-4 w-4 text-slate-300" />
+                  <span className="font-medium text-[#FF6000]">
+                    {editingLessonId ? "Edit Lesson" : "Add Lesson"}
+                  </span>
+                </div>
+              </div>
+              <div className="p-6 sm:p-8">
+                <h3 className="text-base font-bold text-slate-900 mb-4">
+                  {editingLessonId ? "Edit Lesson" : "Add Lesson"}
+                </h3>
+                <LessonForm
+                  initialData={editingLessonId
+                    ? {
+                        title: lessons.find((l) => l.id === editingLessonId)?.title || "",
+                        content: lessons.find((l) => l.id === editingLessonId)?.content || "",
+                        video_url: lessons.find((l) => l.id === editingLessonId)?.video_url || "",
+                        duration_min: lessons.find((l) => l.id === editingLessonId)?.duration_min || 0,
+                        order_index: lessons.find((l) => l.id === editingLessonId)?.order_index || 0,
+                        is_preview: lessons.find((l) => l.id === editingLessonId)?.is_preview || false,
+                      }
+                    : undefined}
+                  onSubmit={handleLessonSubmit}
+                  onCancel={() => setOpenLessonModal(false)}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Module Form Modal */}
+        {openModuleForm && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+            <div className="bg-white rounded-3xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+              <div className="p-6 sm:p-8">
+                <h3 className="text-base font-bold text-slate-900 mb-4">
+                  {editingModuleId ? "Edit Module" : "Add Module"}
+                </h3>
+                <ModuleForm
+                  initialData={editingModuleId
+                    ? {
+                        title: modules.find((m) => m.id === editingModuleId)?.title || "",
+                        description: modules.find((m) => m.id === editingModuleId)?.description || "",
+                        order_index: modules.find((m) => m.id === editingModuleId)?.order_index || 0,
+                      }
+                    : undefined}
+                  onSubmit={handleModuleSubmit}
+                  onCancel={() => {
+                    setOpenModuleForm(false);
+                    setEditingModuleId(null);
+                  }}
+                />
+              </div>
+            </div>
           </div>
         )}
       </div>

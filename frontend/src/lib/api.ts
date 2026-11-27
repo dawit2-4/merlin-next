@@ -3,15 +3,42 @@ import { ApiResponse } from "@/types/common";
 
 export type { ApiResponse };
 
+export interface PublishValidationError {
+  missing_title?: boolean;
+  missing_description?: boolean;
+  missing_category?: boolean;
+  missing_modules?: boolean;
+  missing_lessons?: boolean;
+}
+
 export class ApiError extends Error {
   status: number;
   data?: unknown;
+  validationErrors?: PublishValidationError;
 
   constructor(message: string, status: number, data?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.data = data;
+
+    // Extract structured validation errors if present
+    if (data && typeof data === "object" && data !== null) {
+      const errorData = data as Record<string, unknown>;
+      if (errorData.error && typeof errorData.error === "object") {
+        const errorObj = errorData.error as Record<string, unknown>;
+        // Check if it's a structured publish validation error
+        if (
+          typeof errorObj.missing_title === "boolean" ||
+          typeof errorObj.missing_description === "boolean" ||
+          typeof errorObj.missing_category === "boolean" ||
+          typeof errorObj.missing_modules === "boolean" ||
+          typeof errorObj.missing_lessons === "boolean"
+        ) {
+          this.validationErrors = errorObj as PublishValidationError;
+        }
+      }
+    }
   }
 }
 

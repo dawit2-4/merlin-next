@@ -95,6 +95,14 @@ type Service interface {
 	RequestCourseRevisions(ctx context.Context, adminID uuid.UUID, courseID uuid.UUID, feedback string) (*domain.Course, error)
 	RejectCourse(ctx context.Context, adminID uuid.UUID, courseID uuid.UUID, reason string) (*domain.Course, error)
 
+	// Institution-level course review workflow
+	ListInstitutionPendingReviewCourses(ctx context.Context, representativeID uuid.UUID, institutionID uuid.UUID, offset, limit int) ([]domain.Course, int64, error)
+	ApproveCourseByInstitution(ctx context.Context, representativeID uuid.UUID, institutionID uuid.UUID, courseID uuid.UUID) (*domain.Course, error)
+	RequestCourseRevisionsByInstitution(ctx context.Context, representativeID uuid.UUID, institutionID uuid.UUID, courseID uuid.UUID, feedback string) (*domain.Course, error)
+	RejectCourseByInstitution(ctx context.Context, representativeID uuid.UUID, institutionID uuid.UUID, courseID uuid.UUID, reason string) (*domain.Course, error)
+	// Educator submits course for institution review
+	SubmitCourseForInstitutionReview(ctx context.Context, educatorID uuid.UUID, courseID uuid.UUID) (*domain.Course, error)
+
 	// Course entitlements (admin)
 	GrantEntitlement(ctx context.Context, adminID uuid.UUID, courseID, learnerID uuid.UUID) (*domain.CourseEntitlement, error)
 	RevokeEntitlement(ctx context.Context, adminID uuid.UUID, courseID, learnerID uuid.UUID) error
@@ -214,7 +222,47 @@ var (
 	ErrCourseNotPremium        = errors.New("course is not premium")
 	ErrEntitlementNotFound     = errors.New("entitlement not found")
 	ErrCannotRevokeNonPremium  = errors.New("cannot revoke entitlement for non-premium course")
+	ErrInstitutionRepresentativeNotFound = errors.New("institution representative not found")
+	ErrNotInstitutionRepresentative = errors.New("user is not an institution representative")
+	ErrCourseNotInstitutionPendingReview = errors.New("course is not pending institution review")
 )
+
+// PublishValidationError represents detailed validation failures for course publishing.
+type PublishValidationError struct {
+	MissingTitle       bool `json:"missing_title"`
+	MissingDescription bool `json:"missing_description"`
+	MissingCategory    bool `json:"missing_category"`
+	MissingModules     bool `json:"missing_modules"`
+	MissingLessons     bool `json:"missing_lessons"`
+}
+
+func (e *PublishValidationError) Error() string {
+	var issues []string
+	if e.MissingTitle {
+		issues = append(issues, "Course title is required")
+	}
+	if e.MissingDescription {
+		issues = append(issues, "Course description is required")
+	}
+	if e.MissingCategory {
+		issues = append(issues, "Course category is required")
+	}
+	if e.MissingModules {
+		issues = append(issues, "At least one module is required")
+	}
+	if e.MissingLessons {
+		issues = append(issues, "At least one module must have at least one lesson")
+	}
+	if len(issues) == 0 {
+		return "publish validation failed"
+	}
+	return strings.Join(issues, "; ")
+}
+
+// HasErrors returns true if any validation errors exist.
+func (e *PublishValidationError) HasErrors() bool {
+	return e.MissingTitle || e.MissingDescription || e.MissingCategory || e.MissingModules || e.MissingLessons
+}
 
 // courseService implements Service.
 type courseService struct {
@@ -253,6 +301,9 @@ func (s *courseService) CreateCourse(ctx context.Context, educatorID uuid.UUID, 
 		return nil, ErrPublishValidation
 	}
 
+	// New courses start as draft - educator must explicitly submit for institution review
+	initialStatus := domain.CourseStatusDraft
+
 	course := &domain.Course{
 		Title:            strings.TrimSpace(input.Title),
 		Slug:             strings.TrimSpace(input.Slug),
@@ -263,7 +314,7 @@ func (s *courseService) CreateCourse(ctx context.Context, educatorID uuid.UUID, 
 		EducatorID:       educatorID,
 		Price:            input.Price,
 		Currency:         input.Currency,
-		Status:           domain.CourseStatusDraft,
+		Status:           initialStatus,
 		Level:            input.Level,
 	}
 
@@ -329,14 +380,18 @@ func (s *courseService) PublishCourse(ctx context.Context, educatorID uuid.UUID,
 		return nil, ErrCourseNotFound
 	}
 
-	// Validate course information
-	if strings.TrimSpace(course.Title) == "" || strings.TrimSpace(course.Description) == "" {
-		return nil, ErrPublishValidation
+	// Validate course information - collect all validation errors
+	validationErr := &PublishValidationError{}
+	if strings.TrimSpace(course.Title) == "" {
+		validationErr.MissingTitle = true
+	}
+	if strings.TrimSpace(course.Description) == "" {
+		validationErr.MissingDescription = true
 	}
 
 	// Category is mandatory at publishing
 	if course.CategoryID == nil {
-		return nil, ErrPublishValidation
+		validationErr.MissingCategory = true
 	}
 
 	// Require at least one module with at least one lesson
@@ -345,22 +400,26 @@ func (s *courseService) PublishCourse(ctx context.Context, educatorID uuid.UUID,
 		return nil, fmt.Errorf("failed to list modules: %w", err)
 	}
 	if len(modules) == 0 {
-		return nil, ErrPublishValidation
+		validationErr.MissingModules = true
+	} else {
+		hasLesson := false
+		for _, m := range modules {
+			lessons, err := s.repo.ListLessonsByModule(ctx, m.ID)
+			if err != nil {
+				return nil, fmt.Errorf("failed to list lessons: %w", err)
+			}
+			if len(lessons) > 0 {
+				hasLesson = true
+				break
+			}
+		}
+		if !hasLesson {
+			validationErr.MissingLessons = true
+		}
 	}
 
-	hasLesson := false
-	for _, m := range modules {
-		lessons, err := s.repo.ListLessonsByModule(ctx, m.ID)
-		if err != nil {
-			return nil, fmt.Errorf("failed to list lessons: %w", err)
-		}
-		if len(lessons) > 0 {
-			hasLesson = true
-			break
-		}
-	}
-	if !hasLesson {
-		return nil, ErrPublishValidation
+	if validationErr.HasErrors() {
+		return nil, validationErr
 	}
 
 	course.Status = domain.CourseStatusPublished
@@ -400,7 +459,7 @@ func (s *courseService) ListCourses(ctx context.Context, requesterID uuid.UUID, 
 	}
 
 	// educator_id filter requires authentication and ownership verification
-	if educatorIDStr, ok := filters["educator_id = ?"].(string); ok {
+	if educatorIDStr, ok := filters["educator_id"].(string); ok {
 		educatorID, err := uuid.Parse(educatorIDStr)
 		if err != nil {
 			return nil, 0, ErrUnauthorized
@@ -414,7 +473,7 @@ func (s *courseService) ListCourses(ctx context.Context, requesterID uuid.UUID, 
 	}
 
 	// institution_id filter requires authentication and institution access verification
-	if institutionIDStr, ok := filters["institution_id = ?"].(string); ok {
+	if institutionIDStr, ok := filters["institution_id"].(string); ok {
 		institutionID, err := uuid.Parse(institutionIDStr)
 		if err != nil {
 			return nil, 0, ErrUnauthorized
@@ -432,9 +491,9 @@ func (s *courseService) ListCourses(ctx context.Context, requesterID uuid.UUID, 
 	}
 
 	// Public browsing (no educator_id or institution_id filter): only published courses
-	if _, hasEdu := filters["educator_id = ?"]; !hasEdu {
-		if _, hasInst := filters["institution_id = ?"]; !hasInst {
-			filters["status = ?"] = domain.CourseStatusPublished
+	if _, hasEdu := filters["educator_id"]; !hasEdu {
+		if _, hasInst := filters["institution_id"]; !hasInst {
+			filters["status"] = domain.CourseStatusPublished
 		}
 	}
 
@@ -1196,14 +1255,18 @@ func (s *courseService) SubmitCourseForReview(ctx context.Context, educatorID uu
 		return nil, ErrInvalidStatusTransition
 	}
 
-	// Validate course has minimum required information
-	if strings.TrimSpace(course.Title) == "" || strings.TrimSpace(course.Description) == "" {
-		return nil, ErrPublishValidation
+	// Validate course has minimum required information - collect all validation errors
+	validationErr := &PublishValidationError{}
+	if strings.TrimSpace(course.Title) == "" {
+		validationErr.MissingTitle = true
+	}
+	if strings.TrimSpace(course.Description) == "" {
+		validationErr.MissingDescription = true
 	}
 
 	// Category is mandatory
 	if course.CategoryID == nil {
-		return nil, ErrPublishValidation
+		validationErr.MissingCategory = true
 	}
 
 	// Require at least one module with at least one lesson
@@ -1212,22 +1275,26 @@ func (s *courseService) SubmitCourseForReview(ctx context.Context, educatorID uu
 		return nil, fmt.Errorf("failed to list modules: %w", err)
 	}
 	if len(modules) == 0 {
-		return nil, ErrPublishValidation
+		validationErr.MissingModules = true
+	} else {
+		hasLesson := false
+		for _, m := range modules {
+			lessons, err := s.repo.ListLessonsByModule(ctx, m.ID)
+			if err != nil {
+				return nil, fmt.Errorf("failed to list lessons: %w", err)
+			}
+			if len(lessons) > 0 {
+				hasLesson = true
+				break
+			}
+		}
+		if !hasLesson {
+			validationErr.MissingLessons = true
+		}
 	}
 
-	hasLesson := false
-	for _, m := range modules {
-		lessons, err := s.repo.ListLessonsByModule(ctx, m.ID)
-		if err != nil {
-			return nil, fmt.Errorf("failed to list lessons: %w", err)
-		}
-		if len(lessons) > 0 {
-			hasLesson = true
-			break
-		}
-	}
-	if !hasLesson {
-		return nil, ErrPublishValidation
+	if validationErr.HasErrors() {
+		return nil, validationErr
 	}
 
 	// Update status to pending_review
@@ -1240,6 +1307,78 @@ func (s *courseService) SubmitCourseForReview(ctx context.Context, educatorID uu
 
 	if err := s.repo.UpdateCourse(ctx, course); err != nil {
 		return nil, fmt.Errorf("failed to submit course for review: %w", err)
+	}
+
+	return course, nil
+}
+
+// SubmitCourseForInstitutionReview allows an educator to submit their draft course for institution review.
+func (s *courseService) SubmitCourseForInstitutionReview(ctx context.Context, educatorID uuid.UUID, courseID uuid.UUID) (*domain.Course, error) {
+	course, err := s.repo.GetCourseByID(ctx, courseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
+	if course.EducatorID != educatorID {
+		return nil, ErrCourseNotFound
+	}
+
+	// Validate status transition - only draft or revision_required courses can be submitted
+	if course.Status != domain.CourseStatusDraft && course.Status != domain.CourseStatusRevisionRequired {
+		return nil, ErrInvalidStatusTransition
+	}
+
+	// Validate course has minimum required information - collect all validation errors
+	validationErr := &PublishValidationError{}
+	if strings.TrimSpace(course.Title) == "" {
+		validationErr.MissingTitle = true
+	}
+	if strings.TrimSpace(course.Description) == "" {
+		validationErr.MissingDescription = true
+	}
+
+	// Category is mandatory
+	if course.CategoryID == nil {
+		validationErr.MissingCategory = true
+	}
+
+	// Require at least one module with at least one lesson
+	modules, err := s.repo.ListModulesByCourse(ctx, courseID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list modules: %w", err)
+	}
+	if len(modules) == 0 {
+		validationErr.MissingModules = true
+	} else {
+		hasLesson := false
+		for _, m := range modules {
+			lessons, err := s.repo.ListLessonsByModule(ctx, m.ID)
+			if err != nil {
+				return nil, fmt.Errorf("failed to list lessons: %w", err)
+			}
+			if len(lessons) > 0 {
+				hasLesson = true
+				break
+			}
+		}
+		if !hasLesson {
+			validationErr.MissingLessons = true
+		}
+	}
+
+	if validationErr.HasErrors() {
+		return nil, validationErr
+	}
+
+	// Update status to institution_pending_review
+	course.Status = domain.CourseStatusInstitutionPendingReview
+	// Clear previous review metadata on resubmission
+	course.ReviewedBy = nil
+	course.ReviewedAt = nil
+	course.ReviewDecision = ""
+	course.ReviewFeedback = ""
+
+	if err := s.repo.UpdateCourse(ctx, course); err != nil {
+		return nil, fmt.Errorf("failed to submit course for institution review: %w", err)
 	}
 
 	return course, nil
@@ -1303,6 +1442,151 @@ func (s *courseService) RejectCourse(ctx context.Context, adminID uuid.UUID, cou
 
 	// Notify educator
 	go s.notifyEducator(ctx, course.EducatorID, "course_rejected", fmt.Sprintf("Your course '%s' has been rejected: %s", course.Title, reason))
+
+	return course, nil
+}
+
+// ---------- Institution-level course review workflow ----------
+
+// ListInstitutionPendingReviewCourses returns courses pending institution review.
+func (s *courseService) ListInstitutionPendingReviewCourses(ctx context.Context, representativeID uuid.UUID, institutionID uuid.UUID, offset, limit int) ([]domain.Course, int64, error) {
+	// Verify representative has the representative role for this institution
+	isRep, err := s.repo.HasInstitutionRole(ctx, institutionID, representativeID, "institution_representative")
+	if err != nil {
+		return nil, 0, err
+	}
+	if !isRep {
+		return nil, 0, ErrNotInstitutionRepresentative
+	}
+
+	return s.repo.ListInstitutionPendingReviewCourses(ctx, institutionID, offset, limit)
+}
+
+// ApproveCourseByInstitution approves a course pending institution review.
+func (s *courseService) ApproveCourseByInstitution(ctx context.Context, representativeID uuid.UUID, institutionID uuid.UUID, courseID uuid.UUID) (*domain.Course, error) {
+	// Verify representative has the representative role for this institution
+	isRep, err := s.repo.HasInstitutionRole(ctx, institutionID, representativeID, "institution_representative")
+	if err != nil {
+		return nil, err
+	}
+	if !isRep {
+		return nil, ErrNotInstitutionRepresentative
+	}
+
+	// Get course and verify it belongs to the institution
+	course, err := s.repo.GetCourseByID(ctx, courseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
+	if course.InstitutionID != institutionID {
+		return nil, ErrCourseNotFound
+	}
+
+	// Validate status - must be institution_pending_review
+	if course.Status != domain.CourseStatusInstitutionPendingReview {
+		return nil, ErrCourseNotInstitutionPendingReview
+	}
+
+	// Update status to pending_review (admin review) or published if no admin review needed
+	// For now, we'll send it to admin review (pending_review)
+	course, err = s.repo.UpdateCourseStatusWithReview(ctx, courseID, domain.CourseStatusInstitutionPendingReview, domain.CourseStatusPendingReview, representativeID, "institution_approved", "")
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrCourseNotInstitutionPendingReview
+		}
+		return nil, err
+	}
+
+	// Notify educator
+	go s.notifyEducator(ctx, course.EducatorID, "course_institution_approved", fmt.Sprintf("Your course '%s' has been approved by your institution and is now pending admin review.", course.Title))
+
+	return course, nil
+}
+
+// RequestCourseRevisionsByInstitution requests revisions for a course pending institution review.
+func (s *courseService) RequestCourseRevisionsByInstitution(ctx context.Context, representativeID uuid.UUID, institutionID uuid.UUID, courseID uuid.UUID, feedback string) (*domain.Course, error) {
+	// Verify representative has the representative role for this institution
+	isRep, err := s.repo.HasInstitutionRole(ctx, institutionID, representativeID, "institution_representative")
+	if err != nil {
+		return nil, err
+	}
+	if !isRep {
+		return nil, ErrNotInstitutionRepresentative
+	}
+
+	if strings.TrimSpace(feedback) == "" {
+		return nil, ErrReviewFeedbackRequired
+	}
+
+	// Get course and verify it belongs to the institution
+	course, err := s.repo.GetCourseByID(ctx, courseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
+	if course.InstitutionID != institutionID {
+		return nil, ErrCourseNotFound
+	}
+
+	// Validate status - must be institution_pending_review
+	if course.Status != domain.CourseStatusInstitutionPendingReview {
+		return nil, ErrCourseNotInstitutionPendingReview
+	}
+
+	// Update status to revision_required (back to educator)
+	course, err = s.repo.UpdateCourseStatusWithReview(ctx, courseID, domain.CourseStatusInstitutionPendingReview, domain.CourseStatusRevisionRequired, representativeID, "institution_revision_requested", feedback)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrCourseNotInstitutionPendingReview
+		}
+		return nil, err
+	}
+
+	// Notify educator
+	go s.notifyEducator(ctx, course.EducatorID, "course_institution_revision_requested", fmt.Sprintf("Your course '%s' requires revisions by your institution: %s", course.Title, feedback))
+
+	return course, nil
+}
+
+// RejectCourseByInstitution rejects a course pending institution review.
+func (s *courseService) RejectCourseByInstitution(ctx context.Context, representativeID uuid.UUID, institutionID uuid.UUID, courseID uuid.UUID, reason string) (*domain.Course, error) {
+	// Verify representative has the representative role for this institution
+	isRep, err := s.repo.HasInstitutionRole(ctx, institutionID, representativeID, "institution_representative")
+	if err != nil {
+		return nil, err
+	}
+	if !isRep {
+		return nil, ErrNotInstitutionRepresentative
+	}
+
+	if strings.TrimSpace(reason) == "" {
+		return nil, ErrReviewFeedbackRequired
+	}
+
+	// Get course and verify it belongs to the institution
+	course, err := s.repo.GetCourseByID(ctx, courseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
+	if course.InstitutionID != institutionID {
+		return nil, ErrCourseNotFound
+	}
+
+	// Validate status - must be institution_pending_review
+	if course.Status != domain.CourseStatusInstitutionPendingReview {
+		return nil, ErrCourseNotInstitutionPendingReview
+	}
+
+	// Update status to rejected
+	course, err = s.repo.UpdateCourseStatusWithReview(ctx, courseID, domain.CourseStatusInstitutionPendingReview, domain.CourseStatusRejected, representativeID, "institution_rejected", reason)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrCourseNotInstitutionPendingReview
+		}
+		return nil, err
+	}
+
+	// Notify educator
+	go s.notifyEducator(ctx, course.EducatorID, "course_institution_rejected", fmt.Sprintf("Your course '%s' has been rejected by your institution: %s", course.Title, reason))
 
 	return course, nil
 }

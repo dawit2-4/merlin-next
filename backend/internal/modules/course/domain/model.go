@@ -9,12 +9,13 @@ import (
 
 // Course status constants.
 const (
-	CourseStatusDraft           = "draft"
-	CourseStatusPublished       = "published"
-	CourseStatusArchived        = "archived"
-	CourseStatusPendingReview   = "pending_review"
-	CourseStatusRevisionRequired = "revision_required"
-	CourseStatusRejected        = "rejected"
+	CourseStatusDraft                   = "draft"
+	CourseStatusPublished               = "published"
+	CourseStatusArchived                = "archived"
+	CourseStatusPendingReview           = "pending_review"
+	CourseStatusRevisionRequired        = "revision_required"
+	CourseStatusRejected                = "rejected"
+	CourseStatusInstitutionPendingReview = "inst_pending_review"
 )
 
 // Course access type constants.
@@ -65,9 +66,12 @@ type Course struct {
 	CategoryID       *uuid.UUID `gorm:"type:uuid;index" json:"category_id,omitempty"`
 	InstitutionID    uuid.UUID `gorm:"type:uuid;not null;index" json:"institution_id"`
 	EducatorID       uuid.UUID `gorm:"type:uuid;not null;index" json:"educator_id"`
+	// Populated via joins, not stored in DB
+	EducatorName     string    `gorm:"-" json:"educator_name,omitempty"`
+	InstitutionName  string    `gorm:"-" json:"institution_name,omitempty"`
 	Price            *float64  `gorm:"type:decimal(12,2)" json:"price,omitempty"`
 	Currency         string    `gorm:"type:varchar(3);not null;default:'USD'" json:"currency"`
-	Status           string    `gorm:"type:varchar(20);not null;default:'draft';index" json:"status"`
+	Status           string    `gorm:"type:varchar(30);not null;default:'draft';index" json:"status"`
 	Level            string    `gorm:"type:varchar(20);not null;default:'beginner'" json:"level"`
 	AccessType       string    `gorm:"type:varchar(20);not null;default:'free';index" json:"access_type"`
 	ReviewedBy       *uuid.UUID `gorm:"type:uuid;index" json:"reviewed_by,omitempty"`

@@ -2,21 +2,41 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { MoreHorizontal, ArrowRight, BookOpen, Users, Clock, CheckCircle2, FileText, Archive } from "lucide-react";
 import Image from "next/image";
+import {
+  MoreHorizontal,
+  ArrowRight,
+  BookOpen,
+  Users,
+  Clock,
+  Star,
+  FileText,
+  Archive,
+  Heart,
+  Share2,
+  GraduationCap,
+  Sparkles,
+} from "lucide-react";
+
 import { cn } from "@/utils/cn";
 import type { Course } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
-import { StatusBadge } from "./StatusBadge";
+import { StatusBadge, StatusDot } from "./StatusBadge";
 import { LevelBadge } from "./LevelBadge";
-import { formatDistanceToNow, formatPrice, getInitials, formatDuration } from "@/utils/formatters";
+import {
+  formatDistanceToNow,
+  formatPrice,
+  getInitials,
+  formatDuration,
+} from "@/utils/formatters";
 
 interface CourseCardProps {
   course: Course;
   educatorName?: string;
-  variant?: "default" | "compact";
+  variant?: "default" | "compact" | "featured";
   showManageButton?: boolean;
-  // Extended fields from joined queries
+  showActions?: boolean;
+
   thumbnailUrl?: string;
   categoryName?: string;
   modulesCount?: number;
@@ -24,16 +44,25 @@ interface CourseCardProps {
   totalDuration?: number;
   studentsCount?: number;
   educatorAvatar?: string;
+  rating?: number;
+  reviewsCount?: number;
 }
 
 const baseClasses =
-  "group bg-white rounded-3xl border border-slate-200/80 shadow-sm hover:shadow-md transition-all overflow-hidden";
+  "group relative flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden transition-all duration-300";
+
+const orangeButton =
+  "bg-gradient-to-r from-[#FF6000] to-[#E85500] hover:from-[#E85500] hover:to-[#D94C00] text-white shadow-sm shadow-orange-500/20";
+
+const neutralButton =
+  "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700";
 
 export const CourseCard: React.FC<CourseCardProps> = ({
   course,
   educatorName,
   variant = "default",
-  showManageButton,
+  showManageButton = false,
+  showActions = true,
   thumbnailUrl,
   categoryName,
   modulesCount = 0,
@@ -41,292 +70,646 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   totalDuration = 0,
   studentsCount = 0,
   educatorAvatar,
+  rating,
+  reviewsCount,
 }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const [isOwner, setIsOwner] = useState(false);
+  const [isWishlisted, setIsWishlisted] = useState(false);
 
-  // Check if current user is the course educator
-  useEffect(() => {
-    // This would ideally come from auth context, but we'll check via educator_id
-    // For now, we'll show the dropdown if showManageButton is true
-    setIsOwner(showManageButton ?? false);
-  }, [showManageButton]);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   const isPublished = course.status === "published";
   const priceText = formatPrice(course.price, course.currency);
-  const educatorInitials = educatorAvatar
-    ? null
-    : getInitials(educatorName || "Educator");
+  const description = course.short_description || course.description || "";
+  const educatorInitials = getInitials(educatorName || "Educator");
   const updatedAgo = formatDistanceToNow(course.updated_at);
 
-  // Close dropdown when clicking outside
+  const detailUrl = ROUTES.COURSE_DETAIL(course.id);
+
+  // Close the dropdown when clicking outside.
   useEffect(() => {
+    if (!isDropdownOpen) return;
+
     const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
         setIsDropdownOpen(false);
       }
     };
 
-    if (isDropdownOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsDropdownOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
   }, [isDropdownOpen]);
 
-  // Thumbnail fallback with colored background based on category or title
-  const getThumbnailFallback = () => {
-    const colors = [
-      "bg-gradient-to-br from-orange-100 to-orange-200",
-      "bg-gradient-to-br from-blue-100 to-blue-200",
-      "bg-gradient-to-br from-green-100 to-green-200",
-      "bg-gradient-to-br from-purple-100 to-purple-200",
-      "bg-gradient-to-br from-pink-100 to-pink-200",
-      "bg-gradient-to-br from-indigo-100 to-indigo-200",
-    ];
-    const index = course.title.charCodeAt(0) % colors.length;
-    return colors[index];
+  // Stable visual fallback based on the course title.
+  const titleSeed = course.title?.charCodeAt(0) || 0;
+
+  const fallbackThemes = [
+    {
+      background: "from-orange-500/20 via-orange-400/10 to-amber-500/20",
+      foreground: "text-orange-500",
+    },
+    {
+      background: "from-blue-500/20 via-blue-400/10 to-cyan-500/20",
+      foreground: "text-blue-500",
+    },
+    {
+      background: "from-emerald-500/20 via-emerald-400/10 to-teal-500/20",
+      foreground: "text-emerald-500",
+    },
+    {
+      background: "from-purple-500/20 via-purple-400/10 to-violet-500/20",
+      foreground: "text-purple-500",
+    },
+    {
+      background: "from-rose-500/20 via-rose-400/10 to-pink-500/20",
+      foreground: "text-rose-500",
+    },
+    {
+      background: "from-indigo-500/20 via-indigo-400/10 to-blue-500/20",
+      foreground: "text-indigo-500",
+    },
+  ];
+
+  const theme = fallbackThemes[titleSeed % fallbackThemes.length];
+
+  const Thumbnail = ({
+    heightClass,
+    iconSize = "h-12 w-12",
+    imageSizes,
+  }: {
+    heightClass: string;
+    iconSize?: string;
+    imageSizes?: string;
+  }) => (
+    <div
+      className={cn(
+        "relative isolate overflow-hidden bg-slate-100 dark:bg-slate-800",
+        heightClass,
+      )}
+    >
+      {thumbnailUrl ? (
+        <Image
+          src={thumbnailUrl}
+          alt={`${course.title} course thumbnail`}
+          fill
+          className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+          sizes={
+            imageSizes ||
+            "(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
+          }
+          priority={variant === "featured"}
+        />
+      ) : (
+        <div
+          className={cn(
+            "absolute inset-0 flex items-center justify-center bg-gradient-to-br",
+            theme.background,
+          )}
+        >
+          <div className="absolute inset-0 bg-gradient-to-t from-black/[0.04] to-transparent" />
+
+          <div className="relative flex flex-col items-center gap-2">
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/40 bg-white/40 shadow-sm backdrop-blur-sm dark:border-white/10 dark:bg-slate-900/30">
+              <BookOpen className={cn(iconSize, theme.foreground)} />
+            </div>
+
+            <span className="max-w-[80%] text-center text-xs font-semibold tracking-wide text-slate-500/80 dark:text-slate-400/80 line-clamp-1">
+              {categoryName || "Learning"}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Image contrast overlay */}
+      {thumbnailUrl && (
+        <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-black/10 pointer-events-none" />
+      )}
+
+      {/* Status and level */}
+      <div className="absolute left-3 top-3 z-10 flex flex-wrap items-center gap-1.5">
+        <StatusBadge status={course.status} size="sm" />
+        <LevelBadge level={course.level} size="sm" variant="soft" />
+      </div>
+
+      {/* Category */}
+      {categoryName && (
+        <div className="absolute bottom-3 left-3 z-10 max-w-[calc(100%-24px)]">
+          <span className="inline-flex max-w-full items-center rounded-lg border border-white/20 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-sm backdrop-blur-md dark:bg-slate-900/90 dark:text-slate-200">
+            <span className="truncate">{categoryName}</span>
+          </span>
+        </div>
+      )}
+    </div>
+  );
+
+  const Rating = ({ compact = false }: { compact?: boolean }) => {
+    if (rating == null) return null;
+
+    return (
+      <div
+        className={cn(
+          "inline-flex items-center gap-1 text-amber-500",
+          compact ? "text-xs" : "text-sm",
+        )}
+        aria-label={`Rating ${rating.toFixed(1)} out of 5`}
+      >
+        <Star className="h-3.5 w-3.5 fill-current" />
+
+        <span className="font-semibold">{rating.toFixed(1)}</span>
+
+        {reviewsCount != null && reviewsCount > 0 && (
+          <span className="text-slate-400 dark:text-slate-500 font-normal">
+            ({reviewsCount})
+          </span>
+        )}
+      </div>
+    );
   };
+
+  const Educator = ({
+    avatarSize = 8,
+    showRole = false,
+  }: {
+    avatarSize?: number;
+    showRole?: boolean;
+  }) => (
+    <div className="flex min-w-0 items-center gap-2">
+      {educatorAvatar ? (
+        <Image
+          src={educatorAvatar}
+          alt={educatorName || "Educator"}
+          width={avatarSize * 4}
+          height={avatarSize * 4}
+          className={cn(
+            "shrink-0 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700",
+            `h-${avatarSize} w-${avatarSize}`,
+          )}
+        />
+      ) : (
+        <span
+          className={cn(
+            "flex shrink-0 items-center justify-center rounded-full bg-orange-50 font-bold text-orange-600 dark:bg-orange-950/40 dark:text-orange-400",
+            `h-${avatarSize} w-${avatarSize}`,
+            avatarSize <= 6 ? "text-[9px]" : "text-xs",
+          )}
+        >
+          {educatorInitials}
+        </span>
+      )}
+
+      <div className="min-w-0">
+        <p className="truncate text-xs font-semibold text-slate-700 dark:text-slate-300">
+          {educatorName || "Educator"}
+        </p>
+
+        {showRole && (
+          <p className="text-[10px] text-slate-400 dark:text-slate-500">
+            Instructor
+          </p>
+        )}
+      </div>
+    </div>
+  );
+
+  const MetaItem = ({
+    icon: Icon,
+    children,
+  }: {
+    icon: React.ElementType;
+    children: React.ReactNode;
+  }) => (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
+      <Icon className="h-3.5 w-3.5 shrink-0" />
+      {children}
+    </span>
+  );
+
+  const CourseMeta = ({ compact = false }: { compact?: boolean }) => (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      {modulesCount > 0 && (
+        <MetaItem icon={BookOpen}>
+          {modulesCount} {modulesCount === 1 ? "module" : "modules"}
+        </MetaItem>
+      )}
+
+      {lessonsCount > 0 && (
+        <MetaItem icon={FileText}>
+          {lessonsCount} {lessonsCount === 1 ? "lesson" : "lessons"}
+        </MetaItem>
+      )}
+
+      {totalDuration > 0 && (
+        <MetaItem icon={Clock}>{formatDuration(totalDuration)}</MetaItem>
+      )}
+
+      {studentsCount > 0 && (
+        <MetaItem icon={Users}>
+          {studentsCount.toLocaleString()} students
+        </MetaItem>
+      )}
+
+      {!compact && <Rating compact />}
+    </div>
+  );
+
+  const WishlistButton = ({ size = "h-9 w-9" }: { size?: string }) => (
+    <button
+      type="button"
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        setIsWishlisted((previous) => !previous);
+      }}
+      className={cn(
+        "flex items-center justify-center rounded-full backdrop-blur-md transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2",
+        size,
+        isWishlisted
+          ? "bg-rose-500 text-white shadow-lg shadow-rose-500/20"
+          : "bg-white/90 text-slate-600 hover:bg-rose-50 hover:text-rose-500 dark:bg-slate-900/90 dark:text-slate-300 dark:hover:bg-rose-950/50",
+      )}
+      aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
+      aria-pressed={isWishlisted}
+    >
+      <Heart
+        className={cn(
+          "h-4 w-4 transition-transform",
+          isWishlisted && "scale-110 fill-current",
+        )}
+      />
+    </button>
+  );
+
+  const ShareButton = ({ size = "h-9 w-9" }: { size?: string }) => {
+    const handleShare = async (event: React.MouseEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+
+      const url = `${window.location.origin}${detailUrl}`;
+
+      try {
+        if (navigator.share) {
+          await navigator.share({
+            title: course.title,
+            text: description,
+            url,
+          });
+        } else {
+          await navigator.clipboard.writeText(url);
+        }
+      } catch (error) {
+        // Ignore user cancellation. Other errors should not break the card.
+        if (error instanceof Error && error.name !== "AbortError") {
+          console.error("Unable to share course:", error);
+        }
+      }
+    };
+
+    return (
+      <button
+        type="button"
+        onClick={handleShare}
+        className={cn(
+          "flex items-center justify-center rounded-full bg-white/90 text-slate-600 backdrop-blur-md transition-all hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 dark:bg-slate-900/90 dark:text-slate-300 dark:hover:bg-slate-800",
+          size,
+        )}
+        aria-label="Share course"
+      >
+        <Share2 className="h-4 w-4" />
+      </button>
+    );
+  };
+
+  const OwnerMenu = () => {
+    if (!showManageButton || !showActions) return null;
+
+    return (
+      <div className="relative" ref={dropdownRef}>
+        <button
+          type="button"
+          onClick={() => setIsDropdownOpen((previous) => !previous)}
+          className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+          aria-label="Course options"
+          aria-expanded={isDropdownOpen}
+          aria-haspopup="menu"
+        >
+          <MoreHorizontal className="h-5 w-5" />
+        </button>
+
+        {isDropdownOpen && (
+          <div
+            className="absolute right-0 top-full z-30 mt-2 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-800"
+            role="menu"
+          >
+            <Link
+              href={ROUTES.EDUCATOR_COURSE_MANAGE(course.id)}
+              className="flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-slate-700 transition-colors hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-700"
+              role="menuitem"
+              onClick={() => setIsDropdownOpen(false)}
+            >
+              <BookOpen className="h-4 w-4" />
+              Manage Course
+            </Link>
+
+            <Link
+              href={ROUTES.EDUCATOR_COURSE_EDIT(course.id)}
+              className="flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-slate-700 transition-colors hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-700"
+              role="menuitem"
+              onClick={() => setIsDropdownOpen(false)}
+            >
+              <FileText className="h-4 w-4" />
+              Edit Details
+            </Link>
+
+            <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
+
+            <button
+              type="button"
+              className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm text-amber-600 transition-colors hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/20"
+              role="menuitem"
+              onClick={() => setIsDropdownOpen(false)}
+            >
+              <Archive className="h-4 w-4" />
+              Archive
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const CourseButton = ({
+    fullWidth = true,
+    large = false,
+  }: {
+    fullWidth?: boolean;
+    large?: boolean;
+  }) => (
+    <Link
+      href={detailUrl}
+      className={cn(
+        "inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-all duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2",
+        large ? "px-4 py-3 text-sm" : "px-3 py-2.5 text-xs",
+        fullWidth && "w-full",
+        isPublished ? orangeButton : neutralButton,
+      )}
+    >
+      {isPublished ? "View Course" : "Preview"}
+      <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+    </Link>
+  );
+
+  // ---------------------------------------------------------------------------
+  // COMPACT CARD
+  // ---------------------------------------------------------------------------
 
   if (variant === "compact") {
     return (
-      <article className={cn(baseClasses, "rounded-2xl", "flex")}>
+      <article
+        className={cn(
+          baseClasses,
+          "flex-row rounded-xl hover:border-slate-300 hover:shadow-md dark:hover:border-slate-700",
+        )}
+      >
         <Link
-          href={ROUTES.COURSE_DETAIL(course.id)}
-          className="flex items-center gap-4 p-4 w-full"
+          href={detailUrl}
+          className="flex min-w-0 flex-1 items-center gap-3 p-3 sm:gap-4 sm:p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-500"
         >
-          <div className="w-20 h-20 rounded-xl flex-shrink-0 overflow-hidden relative">
+          <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl sm:h-24 sm:w-24">
             {thumbnailUrl ? (
               <Image
                 src={thumbnailUrl}
                 alt=""
                 fill
-                className="object-cover"
-                sizes="80px"
+                sizes="96px"
+                className="object-cover transition-transform duration-300 group-hover:scale-105"
               />
             ) : (
-              <div className={cn("w-full h-full flex items-center justify-center", getThumbnailFallback())}>
-                <BookOpen className="w-7 h-7 text-slate-400" />
+              <div
+                className={cn(
+                  "flex h-full w-full items-center justify-center bg-gradient-to-br",
+                  theme.background,
+                )}
+              >
+                <BookOpen className={cn("h-7 w-7", theme.foreground)} />
               </div>
             )}
-            <StatusBadge status={course.status} size="xs" className="absolute top-1 left-1" />
+
+            <div className="absolute left-1.5 top-1.5">
+              <StatusDot status={course.status} size="sm" />
+            </div>
           </div>
 
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900 leading-tight truncate">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 transition-colors group-hover:text-[#FF6000] dark:text-white">
                 {course.title}
               </h3>
-              <span className="text-xs font-semibold text-slate-900 whitespace-nowrap">
+
+              <span className="shrink-0 text-xs font-bold text-slate-900 dark:text-white">
                 {priceText}
               </span>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5 truncate">
-              {course.short_description || course.description.slice(0, 100)}
+
+            <p className="mt-1 line-clamp-1 text-xs text-slate-500 dark:text-slate-400">
+              {description}
             </p>
-            <div className="mt-2 flex items-center gap-3 text-[10px] text-slate-400">
+
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
               {modulesCount > 0 && (
-                <span className="flex items-center gap-1">
-                  <BookOpen className="w-2.5 h-2.5" />
-                  {modulesCount} mods
-                </span>
+                <MetaItem icon={BookOpen}>
+                  {modulesCount} {modulesCount === 1 ? "module" : "modules"}
+                </MetaItem>
               )}
-              {lessonsCount > 0 && (
-                <span className="flex items-center gap-1">
-                  <FileText className="w-2.5 h-2.5" />
-                  {lessonsCount} lessons
-                </span>
-              )}
+
               {totalDuration > 0 && (
-                <span className="flex items-center gap-1">
-                  <Clock className="w-2.5 h-2.5" />
+                <MetaItem icon={Clock}>
                   {formatDuration(totalDuration)}
-                </span>
+                </MetaItem>
               )}
-              {studentsCount > 0 && (
-                <span className="flex items-center gap-1">
-                  <Users className="w-2.5 h-2.5" />
-                  {studentsCount} students
-                </span>
-              )}
+
+              <Rating compact />
             </div>
           </div>
-
-          <div className="flex flex-col items-end gap-1.5 px-2">
-            <StatusBadge status={course.status} size="sm" />
-            <span className="text-xs font-bold text-[#FF6000] hover:text-[#E85500] flex items-center gap-1 cursor-pointer">
-              <ArrowRight className="w-3.5 h-3.5" />
-            </span>
-          </div>
         </Link>
+
+        <div className="hidden shrink-0 flex-col items-center justify-center gap-2 border-l border-slate-100 px-3 dark:border-slate-800 sm:flex">
+          <LevelBadge level={course.level} size="xs" variant="soft" />
+          <ArrowRight className="h-4 w-4 text-[#FF6000]" />
+        </div>
       </article>
     );
   }
 
-  return (
-    <article className={baseClasses}>
-      {/* Thumbnail */}
-      <div className="relative h-48 bg-slate-100 overflow-hidden">
-        {thumbnailUrl ? (
-          <Image
-            src={thumbnailUrl}
-            alt=""
-            fill
-            className="object-cover group-hover:scale-105 transition-transform duration-300"
-            sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
-          />
-        ) : (
-          <div className={cn("absolute inset-0 flex items-center justify-center", getThumbnailFallback())}>
-            <BookOpen className="w-10 h-10 text-slate-300" />
-          </div>
+  // ---------------------------------------------------------------------------
+  // FEATURED CARD
+  // ---------------------------------------------------------------------------
+
+  if (variant === "featured") {
+    return (
+      <article
+        className={cn(
+          baseClasses,
+          "rounded-3xl shadow-sm hover:-translate-y-1 hover:border-slate-300 hover:shadow-xl dark:hover:border-slate-700",
         )}
-        <div className="absolute top-2 left-2">
-          <StatusBadge status={course.status} size="sm" />
+      >
+        <div className="relative">
+          <Thumbnail heightClass="h-56 sm:h-64" iconSize="h-14 w-14" />
+
+          <div className="absolute right-3 top-3 z-10 flex flex-col gap-2">
+            <WishlistButton />
+            <ShareButton />
+          </div>
+
+          {isPublished && (
+            <div className="absolute bottom-3 right-3 z-10">
+              <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/40 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-md">
+                <Sparkles className="h-3.5 w-3.5" />
+                Available
+              </span>
+            </div>
+          )}
         </div>
-        <div className="absolute top-2 right-2">
-          <LevelBadge level={course.level} size="sm" />
+
+        <div className="flex flex-1 flex-col p-5 sm:p-6">
+          <div className="mb-3 flex items-start justify-between gap-3">
+            <h3 className="line-clamp-2 text-xl font-bold leading-snug text-slate-900 transition-colors group-hover:text-[#FF6000] dark:text-white">
+              {course.title}
+            </h3>
+
+            <Rating />
+          </div>
+
+          <p className="mb-5 line-clamp-3 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+            {description}
+          </p>
+
+          <CourseMeta />
+
+          <div className="my-5 border-t border-slate-100 dark:border-slate-800" />
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Educator showRole />
+
+            <div className="text-right">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                Course price
+              </p>
+              <p className="text-lg font-bold text-slate-900 dark:text-white">
+                {priceText}
+              </p>
+            </div>
+          </div>
+
+          {updatedAgo && (
+            <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
+              Updated {updatedAgo}
+            </p>
+          )}
+
+          {showActions && (
+            <div className="mt-5 flex items-center gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+              <OwnerMenu />
+              <CourseButton large />
+            </div>
+          )}
+        </div>
+      </article>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // DEFAULT CARD
+  // ---------------------------------------------------------------------------
+
+  return (
+    <article
+      className={cn(
+        baseClasses,
+        "hover:-translate-y-1 hover:border-slate-300 hover:shadow-lg dark:hover:border-slate-700",
+      )}
+    >
+      <div className="relative">
+        <Thumbnail heightClass="h-44 sm:h-48" />
+
+        <div className="absolute right-2.5 top-2.5 z-10 flex flex-col gap-1.5">
+          <WishlistButton size="h-8 w-8" />
+          <ShareButton size="h-8 w-8" />
         </div>
       </div>
 
-      <div className="p-5">
-        {/* Title + Category */}
-        <div className="flex items-start justify-between gap-2 mb-2">
-          <h3 className="text-base font-bold text-slate-900 leading-snug line-clamp-1">
-            {course.title}
-          </h3>
-          {categoryName && (
-            <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 whitespace-nowrap">
-              {categoryName}
-            </span>
-          )}
-        </div>
+      <div className="flex flex-1 flex-col p-4 sm:p-5">
+        {/* Title */}
+        <h3 className="mb-2 line-clamp-2 min-h-[2.75rem] text-base font-bold leading-snug text-slate-900 transition-colors group-hover:text-[#FF6000] dark:text-white">
+          {course.title}
+        </h3>
 
         {/* Description */}
-        <p className="text-sm text-slate-500 mb-3 line-clamp-2">
-          {course.short_description || course.description}
+        <p className="mb-4 line-clamp-2 min-h-[2.5rem] text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+          {description}
         </p>
 
-        {/* Meta Row: Modules, Lessons, Duration, Students */}
-        <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 mb-3">
-          {modulesCount > 0 && (
-            <span className="flex items-center gap-1">
-              <BookOpen className="w-3 h-3" />
-              {modulesCount} module{modulesCount !== 1 ? "s" : ""}
-            </span>
-          )}
-          {lessonsCount > 0 && (
-            <span className="flex items-center gap-1">
-              <FileText className="w-3 h-3" />
-              {lessonsCount} lesson{lessonsCount !== 1 ? "s" : ""}
-            </span>
-          )}
-          {totalDuration > 0 && (
-            <span className="flex items-center gap-1">
-              <Clock className="w-3 h-3" />
-              {formatDuration(totalDuration)}
-            </span>
-          )}
-          {studentsCount > 0 && (
-            <span className="flex items-center gap-1">
-              <Users className="w-3 h-3" />
-              {studentsCount} student{studentsCount !== 1 ? "s" : ""}
-            </span>
-          )}
-        </div>
+        {/* Course information */}
+        <CourseMeta compact />
 
-        {/* Bottom Row: Status, Price, Educator, Updated */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <StatusBadge status={course.status} size="sm" />
-            <span className="text-xs font-semibold text-slate-900">{priceText}</span>
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-slate-400">
-            {educatorAvatar ? (
-              <img
-                src={educatorAvatar}
-                alt=""
-                className="w-6 h-6 rounded-full"
-              />
-            ) : (
-              <span className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 text-[10px] font-bold">
-                {educatorInitials}
+        {/* Rating and student count */}
+        {(rating != null || studentsCount > 0) && (
+          <div className="mt-3 flex items-center gap-3">
+            <Rating />
+
+            {studentsCount > 0 && (
+              <span className="text-xs text-slate-400 dark:text-slate-500">
+                {studentsCount.toLocaleString()} enrolled
               </span>
             )}
-            <span className="hidden sm:inline">
-              {educatorName || "Educator"}
-            </span>
+          </div>
+        )}
+
+        {/* Divider */}
+        <div className="my-4 border-t border-slate-100 dark:border-slate-800" />
+
+        {/* Educator and price */}
+        <div className="flex items-center justify-between gap-2">
+          <Educator />
+
+          <div className="shrink-0 text-right">
+            <p className="text-[10px] text-slate-400 dark:text-slate-500">
+              Price
+            </p>
+
+            <p className="text-sm font-bold text-slate-900 dark:text-white">
+              {priceText}
+            </p>
           </div>
         </div>
 
-        {/* Updated date */}
         {updatedAgo && (
-          <p className="mt-2 text-[10px] text-slate-400">
+          <p className="mt-3 text-[10px] text-slate-400 dark:text-slate-500">
             Updated {updatedAgo}
           </p>
         )}
       </div>
 
-      {/* Actions Footer */}
-      <div className="border-t border-slate-100 p-4 bg-slate-50/50 dark:bg-slate-800/50 flex items-center justify-between gap-2">
-        {isOwner && (
-          <div className="relative" ref={dropdownRef}>
-            <button
-              type="button"
-              onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-              className="text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-[#FF6000] dark:hover:text-[#FF6000] flex items-center gap-1 p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
-              aria-label="More options"
-              aria-expanded={isDropdownOpen}
-            >
-              <MoreHorizontal className="w-3.5 h-3.5" />
-            </button>
-
-            {isDropdownOpen && (
-              <div
-                className="absolute right-0 top-full mt-1 w-44 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 py-1 z-10 animate-in fade-in zoom-in-95 duration-150"
-                role="menu"
-              >
-                <Link
-                  href={ROUTES.EDUCATOR_COURSE_MANAGE(course.id)}
-                  className="block px-3 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
-                  role="menuitem"
-                  onClick={() => setIsDropdownOpen(false)}
-                >
-                  Manage Course
-                </Link>
-                <Link
-                  href={ROUTES.EDUCATOR_COURSE_EDIT(course.id)}
-                  className="block px-3 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
-                  role="menuitem"
-                  onClick={() => setIsDropdownOpen(false)}
-                >
-                  Edit Details
-                </Link>
-                <hr className="my-1 border-slate-200 dark:border-slate-700" />
-                <button
-                  type="button"
-                  className="w-full text-left px-3 py-2 text-sm text-amber-600 dark:text-amber-400 hover:bg-slate-50 dark:hover:bg-slate-700"
-                  role="menuitem"
-                  onClick={() => setIsDropdownOpen(false)}
-                >
-                  Archive
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        <Link
-          href={ROUTES.COURSE_DETAIL(course.id)}
-          className={cn(
-            "flex-1 py-2.5 rounded-xl text-white text-xs font-bold text-center transition-all shadow-md active:scale-[0.98]",
-            isPublished
-              ? "bg-[#FF6000] hover:bg-[#E85500] shadow-orange-500/20"
-              : "bg-slate-400 hover:bg-slate-500",
-          )}
-        >
-          {isPublished ? "View Course" : "Preview"}
-        </Link>
-      </div>
+      {/* Footer */}
+      {showActions && (
+        <div className="flex items-center gap-2 border-t border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/30 sm:p-4">
+          <OwnerMenu />
+          <CourseButton />
+        </div>
+      )}
     </article>
   );
 };

@@ -4,8 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services";
-import { EmptyState, CertificateView, EnrollmentCard } from "@/features/course/components";
-import { RequireStudent } from "@/features/course/components/RequireRole";
+import { EmptyState, CertificateView } from "@/features/course/components";
 import type { CourseCertificate } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
 import Link from "next/link";
@@ -35,8 +34,9 @@ export default function StudentCertificatesPage() {
         }
       }
       setCertificates(certs);
-    } catch (err: any) {
-      setError(err.message || "Failed to load certificates");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to load certificates";
+      setError(message);
     } finally {
       setLoading(false);
     }

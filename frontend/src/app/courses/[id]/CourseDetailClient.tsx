@@ -9,7 +9,6 @@ import {
   User,
   Clock,
   ChevronRight,
-  Monitor,
   FileText,
   ChevronDown,
   Settings,
@@ -22,10 +21,23 @@ import {
   Building2,
   MessageSquare,
   CheckCircle2,
+  Heart,
+  Share2,
+  ArrowRight,
+  GraduationCap,
+  Users,
+  Lock,
+  Sparkles,
+  Globe,
+  ClipboardList,
+  Loader2,
+  ExternalLink,
 } from "lucide-react";
+
 import { cn } from "@/utils/cn";
 import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services";
+
 import {
   ReviewList,
   ReviewForm,
@@ -33,6 +45,7 @@ import {
   StatusBadge,
   LevelBadge,
 } from "@/features/course/components";
+
 import type {
   Course,
   CourseModuleWithLessons,
@@ -40,6 +53,7 @@ import type {
   CourseMaterial,
   Enrollment,
 } from "@/types/course";
+
 import { ROUTES } from "@/constants/routes";
 import { formatDuration, getInitials, formatPrice } from "@/utils/formatters";
 
@@ -51,6 +65,21 @@ interface CourseDetailClientProps {
   initialEnrollment: Enrollment | null;
 }
 
+type CourseSection =
+  | "overview"
+  | "curriculum"
+  | "materials"
+  | "reviews"
+  | "instructor";
+
+const SECTION_CONFIG = [
+  { id: "overview" as const, label: "Overview", icon: BookOpen },
+  { id: "curriculum" as const, label: "Curriculum", icon: ClipboardList },
+  { id: "materials" as const, label: "Materials", icon: FileText },
+  { id: "reviews" as const, label: "Reviews", icon: MessageSquare },
+  { id: "instructor" as const, label: "Instructor", icon: User },
+];
+
 export default function CourseDetailClient({
   initialCourse,
   initialModules,
@@ -59,891 +88,1637 @@ export default function CourseDetailClient({
   initialEnrollment,
 }: CourseDetailClientProps) {
   const { isAuthenticated, activeRole, user } = useAuth();
-  const [course] = useState<Course>(initialCourse);
-  const [modules, setModules] = useState<CourseModuleWithLessons[]>(initialModules);
-  const [reviews, setReviews] = useState<(CourseReview & { user_name?: string })[]>(initialReviews);
-  const [materials, setMaterials] = useState<CourseMaterial[]>(initialMaterials);
-  const [enrollment, setEnrollment] = useState<Enrollment | null>(initialEnrollment);
 
-  // UI State
-  const [activeSection, setActiveSection] = useState<"overview" | "curriculum" | "materials" | "reviews" | "instructor">("overview");
-  const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set());
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const course = initialCourse;
 
-  // Expand first module by default
-  useEffect(() => {
-    if (modules.length > 0 && expandedModules.size === 0) {
-      setExpandedModules(new Set([modules[0].id]));
-    }
-  }, [modules, expandedModules.size]);
+  const [modules, setModules] = useState<CourseModuleWithLessons[]>(
+    initialModules ?? [],
+  );
 
-  const fetchModules = useCallback(async () => {
-    try {
-      const res = await courseService.listCourseModules(course.id);
-      const modsWithLessons: CourseModuleWithLessons[] = [];
-      for (const m of res) {
-        const lessons = await courseService.listLessons(course.id, m.id);
-        modsWithLessons.push({ ...m, lessons });
-      }
-      setModules(modsWithLessons);
-    } catch (err) {
-      console.error("Failed to load modules:", err);
-    }
-  }, [course.id]);
+  const [reviews, setReviews] = useState<
+    (CourseReview & { user_name?: string })[]
+  >(initialReviews ?? []);
 
-  const fetchReviews = useCallback(async () => {
-    try {
-      const res = await courseService.listCourseReviews(course.id);
-      setReviews(res as (CourseReview & { user_name?: string })[]);
-    } catch (err) {
-      console.error("Failed to load reviews:", err);
-    }
-  }, [course.id]);
+  const [materials, setMaterials] = useState<CourseMaterial[]>(
+    initialMaterials ?? [],
+  );
 
-  const fetchMaterials = useCallback(async () => {
-    try {
-      const res = await courseService.listCourseMaterials(course.id);
-      setMaterials(res);
-    } catch (err) {
-      console.error("Failed to load materials:", err);
-    }
-  }, [course.id]);
+  const [enrollment, setEnrollment] = useState<Enrollment | null>(
+    initialEnrollment,
+  );
+
+  const [enrollmentLoading, setEnrollmentLoading] = useState(false);
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+
+  const [activeSection, setActiveSection] = useState<CourseSection>("overview");
+
+  const [expandedModules, setExpandedModules] = useState<Set<string>>(
+    () => new Set(initialModules?.[0] ? [initialModules[0].id] : []),
+  );
+
+  const [isWishlisted, setIsWishlisted] = useState(false);
+  const [shareMessage, setShareMessage] = useState("");
+  const [reviewError, setReviewError] = useState("");
+
+  // ---------------------------------------------------------------------------
+  // Enrollment
+  // ---------------------------------------------------------------------------
 
   const fetchEnrollment = useCallback(async () => {
-    if (!isAuthenticated || activeRole !== "student" || !user) return;
+    if (!isAuthenticated || activeRole !== "student" || !user) {
+      setEnrollment(null);
+      return;
+    }
+
+    setEnrollmentLoading(true);
+
     try {
       const enrollments = await courseService.listEnrollments();
-      const found = enrollments.find(e => e.course_id === course.id && e.status === "active");
-      if (found) {
-        setEnrollment(found);
-      }
-    } catch (err) {
-      console.error("Failed to load enrollment:", err);
+
+      const found = enrollments.find(
+        (item) => item.course_id === course.id && item.status === "active",
+      );
+
+      setEnrollment(found ?? null);
+    } catch (error) {
+      console.error("Failed to load enrollment:", error);
+    } finally {
+      setEnrollmentLoading(false);
     }
   }, [course.id, isAuthenticated, activeRole, user]);
 
   useEffect(() => {
-    fetchModules();
-    fetchReviews();
-    fetchMaterials();
     fetchEnrollment();
-  }, [fetchModules, fetchReviews, fetchMaterials, fetchEnrollment]);
+  }, [fetchEnrollment]);
 
-  // Section navigation items - only show if content exists
-  const sections = useMemo(
-    () => [
-      { id: "overview" as const, label: "Overview", icon: BookOpen, alwaysShow: true },
-      { id: "curriculum" as const, label: "Curriculum", icon: FileText, count: modules.length, show: modules.length > 0 },
-      { id: "materials" as const, label: "Materials", icon: File, count: materials.length, show: materials.length > 0 },
-      { id: "reviews" as const, label: "Reviews", icon: MessageSquare, count: reviews.length, show: reviews.length > 0 },
-      { id: "instructor" as const, label: "Instructor", icon: User, alwaysShow: true },
-    ],
-    [modules.length, materials.length, reviews.length]
+  // ---------------------------------------------------------------------------
+  // Reviews
+  // ---------------------------------------------------------------------------
+
+  const fetchReviews = useCallback(async () => {
+    try {
+      const result = await courseService.listCourseReviews(course.id);
+
+      setReviews(
+        (result ?? []) as (CourseReview & {
+          user_name?: string;
+        })[],
+      );
+    } catch (error) {
+      console.error("Failed to load reviews:", error);
+    }
+  }, [course.id]);
+
+  const handleReviewSubmit = async (
+    data: Parameters<typeof courseService.createReview>[1],
+  ) => {
+    setReviewSubmitting(true);
+    setReviewError("");
+
+    try {
+      await courseService.createReview(course.id, data);
+      await fetchReviews();
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to submit your review. Please try again.";
+
+      setReviewError(message);
+      throw error;
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // Course statistics
+  // ---------------------------------------------------------------------------
+
+  const totalLessons = useMemo(
+    () =>
+      modules.reduce(
+        (total, module) => total + (module.lessons?.length ?? 0),
+        0,
+      ),
+    [modules],
   );
 
-  const visibleSections = sections.filter((s) => s.alwaysShow || s.show);
-
-  const totalLessons = modules.reduce((sum, m) => sum + (m.lessons?.length || 0), 0);
-  const totalDuration = modules.reduce(
-    (sum, m) =>
-      sum +
-      (m.lessons?.reduce((ls, l) => ls + l.duration_min, 0) || 0),
-    0
+  const totalDuration = useMemo(
+    () =>
+      modules.reduce(
+        (total, module) =>
+          total +
+          (module.lessons?.reduce(
+            (lessonTotal, lesson) => lessonTotal + (lesson.duration_min || 0),
+            0,
+          ) ?? 0),
+        0,
+      ),
+    [modules],
   );
-  const isEducatorOwner = isAuthenticated && activeRole === "educator" && course.educator_id === user?.id;
-  const isEnrolled = !!enrollment;
 
-  // Thumbnail fallback
-  const getThumbnailFallback = () => {
-    const colors = [
-      "bg-gradient-to-br from-orange-500 to-orange-600",
-      "bg-gradient-to-br from-blue-500 to-blue-600",
-      "bg-gradient-to-br from-green-500 to-green-600",
-      "bg-gradient-to-br from-purple-500 to-purple-600",
-      "bg-gradient-to-br from-pink-500 to-pink-600",
-      "bg-gradient-to-br from-indigo-500 to-indigo-600",
-    ];
-    const index = course.title.charCodeAt(0) % colors.length;
-    return colors[index];
+  const isEducatorOwner =
+    isAuthenticated &&
+    activeRole === "educator" &&
+    course.educator_id === user?.id;
+
+  const isEnrolled = enrollment?.status === "active";
+
+  const isPublished = course.status === "published";
+
+  const isStudent = isAuthenticated && activeRole === "student";
+
+  const canEnroll = isPublished && isStudent && !isEnrolled;
+
+  const visibleSections = useMemo(() => {
+    return SECTION_CONFIG.filter((section) => {
+      if (section.id === "curriculum") return modules.length > 0;
+      if (section.id === "materials") return materials.length > 0;
+      return true;
+    });
+  }, [modules.length, materials.length]);
+
+  // ---------------------------------------------------------------------------
+  // Navigation
+  // ---------------------------------------------------------------------------
+
+  const handleSectionChange = (section: CourseSection) => {
+    setActiveSection(section);
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   };
 
   const toggleModule = (moduleId: string) => {
-    setExpandedModules((prev) => {
-      const next = new Set(prev);
+    setExpandedModules((previous) => {
+      const next = new Set(previous);
+
       if (next.has(moduleId)) {
         next.delete(moduleId);
       } else {
         next.add(moduleId);
       }
+
       return next;
     });
   };
 
-  // File type icon helper
-  const getFileIcon = (fileType: string) => {
-    const type = fileType.toLowerCase();
-    if (type.includes("pdf")) return <File className="w-4 h-4" />;
-    if (type.includes("video")) return <Video className="w-4 h-4" />;
-    if (type.includes("audio")) return <Music className="w-4 h-4" />;
-    if (type.includes("image")) return <ImageIcon className="w-4 h-4" />;
-    if (type.includes("zip") || type.includes("compressed")) return <Archive className="w-4 h-4" />;
-    return <FileText className="w-4 h-4" />;
+  const expandAllModules = () => {
+    setExpandedModules(new Set(modules.map((module) => module.id)));
   };
 
-  const getFileIconBg = (fileType: string) => {
-    const type = fileType.toLowerCase();
-    if (type.includes("pdf")) return "bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-400";
-    if (type.includes("video")) return "bg-purple-50 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400";
-    if (type.includes("audio")) return "bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400";
-    if (type.includes("image")) return "bg-green-50 text-green-600 dark:bg-green-900/30 dark:text-green-400";
-    if (type.includes("zip") || type.includes("compressed")) return "bg-slate-50 text-slate-600 dark:bg-slate-700 dark:text-slate-400";
-    return "bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400";
+  const collapseAllModules = () => {
+    setExpandedModules(new Set());
   };
+
+  // ---------------------------------------------------------------------------
+  // Share
+  // ---------------------------------------------------------------------------
+
+  const handleShare = async () => {
+    const shareData = {
+      title: course.title,
+      text: course.short_description || course.description,
+      url: window.location.href,
+    };
+
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else {
+        await navigator.clipboard.writeText(shareData.url);
+        setShareMessage("Link copied!");
+
+        window.setTimeout(() => {
+          setShareMessage("");
+        }, 2500);
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        return;
+      }
+
+      // Clipboard fallback
+      try {
+        await navigator.clipboard.writeText(shareData.url);
+        setShareMessage("Link copied!");
+
+        window.setTimeout(() => {
+          setShareMessage("");
+        }, 2500);
+      } catch {
+        console.error("Share failed:", error);
+        setShareMessage("Unable to share link");
+
+        window.setTimeout(() => {
+          setShareMessage("");
+        }, 2500);
+      }
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // File helpers
+  // ---------------------------------------------------------------------------
+
+  const getFileIcon = (fileType: string) => {
+    const type = (fileType || "").toLowerCase();
+
+    if (type.includes("pdf")) return FileText;
+    if (type.includes("video")) return Video;
+    if (type.includes("audio")) return Music;
+    if (type.includes("image")) return ImageIcon;
+    if (type.includes("zip") || type.includes("compressed")) return Archive;
+
+    return File;
+  };
+
+  const getFileColor = (fileType: string) => {
+    const type = (fileType || "").toLowerCase();
+
+    if (type.includes("pdf"))
+      return "bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400";
+
+    if (type.includes("video"))
+      return "bg-purple-50 text-purple-600 dark:bg-purple-950/40 dark:text-purple-400";
+
+    if (type.includes("audio"))
+      return "bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400";
+
+    if (type.includes("image"))
+      return "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400";
+
+    if (type.includes("zip") || type.includes("compressed"))
+      return "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400";
+
+    return "bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400";
+  };
+
+  const formatFileSize = (bytes: number) => {
+    if (!bytes || bytes <= 0) return "Unknown size";
+
+    if (bytes < 1024) return `${bytes} B`;
+
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+
+    if (bytes < 1024 * 1024 * 1024)
+      return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+    return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
+  };
+
+  // ---------------------------------------------------------------------------
+  // Course theme
+  // ---------------------------------------------------------------------------
+
+  const gradients = [
+    "from-orange-500 via-orange-600 to-amber-500",
+    "from-blue-500 via-blue-600 to-cyan-500",
+    "from-emerald-500 via-emerald-600 to-teal-500",
+    "from-purple-500 via-purple-600 to-violet-500",
+    "from-rose-500 via-rose-600 to-pink-500",
+    "from-indigo-500 via-indigo-600 to-blue-500",
+  ];
+
+  const themeIndex = (course.title?.charCodeAt(0) ?? 0) % gradients.length;
+
+  const accentGradient = gradients[themeIndex];
+
+  // ---------------------------------------------------------------------------
+  // Reusable components
+  // ---------------------------------------------------------------------------
+
+  const SectionHeading = ({
+    icon: Icon,
+    title,
+    description,
+    count,
+  }: {
+    icon: React.ElementType;
+    title: string;
+    description?: string;
+    count?: number;
+  }) => (
+    <div className="mb-6 flex items-start justify-between gap-4">
+      <div className="flex items-start gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-[#FF6000] dark:bg-orange-950/40 dark:text-orange-400">
+          <Icon className="h-5 w-5" />
+        </div>
+
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+            {title}
+          </h2>
+
+          {description && (
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              {description}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {count !== undefined && (
+        <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+          {count}
+        </span>
+      )}
+    </div>
+  );
+
+  const StatCard = ({
+    icon: Icon,
+    label,
+    value,
+    color = "orange",
+  }: {
+    icon: React.ElementType;
+    label: string;
+    value: string | number;
+    color?: string;
+  }) => (
+    <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+      <div
+        className={cn(
+          "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
+          color === "orange" &&
+            "bg-orange-50 text-orange-600 dark:bg-orange-950/40 dark:text-orange-400",
+          color === "blue" &&
+            "bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400",
+          color === "purple" &&
+            "bg-purple-50 text-purple-600 dark:bg-purple-950/40 dark:text-purple-400",
+          color === "green" &&
+            "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400",
+          color === "amber" &&
+            "bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400",
+        )}
+      >
+        <Icon className="h-5 w-5" />
+      </div>
+
+      <div className="min-w-0">
+        <p className="text-lg font-bold text-slate-900 dark:text-white">
+          {value}
+        </p>
+
+        <p className="text-xs text-slate-500 dark:text-slate-400">{label}</p>
+      </div>
+    </div>
+  );
+
+  const MaterialCard = ({ material }: { material: CourseMaterial }) => {
+    const Icon = getFileIcon(material.file_type);
+
+    return (
+      <div className="group flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 transition-all hover:border-orange-200 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:hover:border-orange-900/50">
+        <div
+          className={cn(
+            "flex h-12 w-12 shrink-0 items-center justify-center rounded-xl",
+            getFileColor(material.file_type),
+          )}
+        >
+          <Icon className="h-5 w-5" />
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+            {material.title}
+          </h3>
+
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span>{material.file_type.toUpperCase()}</span>
+            <span>•</span>
+            <span>{formatFileSize(material.file_size)}</span>
+          </div>
+        </div>
+
+        <a
+          href={material.file_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex shrink-0 items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-[#FF6000] transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
+          aria-label={`Open ${material.title}`}
+        >
+          <ExternalLink className="h-4 w-4" />
+          <span className="hidden sm:inline">Open</span>
+        </a>
+      </div>
+    );
+  };
+
+  // ---------------------------------------------------------------------------
+  // Render
+  // ---------------------------------------------------------------------------
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      {/* Hero Section */}
-      <header className="relative bg-slate-900 text-white overflow-hidden">
-        {/* Thumbnail / Fallback */}
-        <div className="absolute inset-0 z-0">
-          <div className={cn("absolute inset-0 flex items-center justify-center", getThumbnailFallback())}>
-            <BookOpen className="w-24 h-24 text-white/20" />
-          </div>
-          {/* Gradient overlay */}
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-900/90 via-slate-900/30 to-transparent" />
+      {/* ===================================================================== */}
+      {/* HERO */}
+      {/* ===================================================================== */}
+
+      <header className="relative overflow-hidden bg-slate-950 text-white">
+        {/* Decorative background */}
+        <div className="absolute inset-0">
+          <div
+            className={cn(
+              "absolute inset-0 bg-gradient-to-br opacity-50",
+              accentGradient,
+            )}
+          />
+
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/70 to-slate-950/20" />
+
+          <div className="absolute -right-32 -top-32 h-96 w-96 rounded-full bg-orange-500/10 blur-3xl" />
+
+          <div className="absolute -bottom-32 -left-32 h-96 w-96 rounded-full bg-purple-500/10 blur-3xl" />
         </div>
 
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 lg:py-16">
-          {/* Status & Level badges */}
-          <div className="flex flex-wrap items-center gap-2 mb-4">
-            <StatusBadge status={course.status} size="sm" />
-            <LevelBadge level={course.level} size="sm" />
+        <div className="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8 lg:py-16">
+          {/* Breadcrumb */}
+          <div className="mb-6 flex items-center gap-2 text-xs text-slate-400">
+            <Link
+              href={ROUTES.COURSES}
+              className="transition-colors hover:text-white"
+            >
+              Courses
+            </Link>
+
+            <ChevronRight className="h-3.5 w-3.5" />
+
+            <span className="max-w-[200px] truncate text-slate-300">
+              {course.title}
+            </span>
           </div>
 
-          {/* Title */}
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold font-heading mb-4 leading-tight">
-            {course.title}
-          </h1>
+          {/* Badges */}
+          <div className="mb-5 flex flex-wrap items-center gap-2">
+            <StatusBadge status={course.status} size="md" variant="outline" />
 
-          {/* Short description */}
-          {course.short_description && (
-            <p className="text-lg text-slate-300 mb-6 max-w-3xl leading-relaxed">
-              {course.short_description}
-            </p>
-          )}
+            <LevelBadge level={course.level} size="md" variant="pill" />
 
-          {/* Meta info */}
-          <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-sm text-slate-400">
-            <div className="flex items-center gap-1.5">
-              <User className="w-4 h-4" />
-              <span>Educator</span>
+            {course.access_type === "free" ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-400/20">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Free Course
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-300 ring-1 ring-amber-400/20">
+                <Lock className="h-3.5 w-3.5" />
+                Premium Course
+              </span>
+            )}
+          </div>
+
+          {/* Title and description */}
+          <div className="max-w-4xl">
+            <h1 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
+              {course.title}
+            </h1>
+
+            {course.short_description && (
+              <p className="mt-5 max-w-3xl text-base leading-7 text-slate-300 sm:text-lg">
+                {course.short_description}
+              </p>
+            )}
+          </div>
+
+          {/* Course stats */}
+          <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-slate-300">
+            <div className="flex items-center gap-2">
+              <BookOpen className="h-4 w-4 text-orange-400" />
+              <span>
+                {totalLessons} lesson{totalLessons !== 1 ? "s" : ""}
+              </span>
             </div>
-            <div className="flex items-center gap-1.5">
-              <Clock className="w-4 h-4" />
-              <span>{totalLessons} lesson{totalLessons !== 1 ? "s" : ""}</span>
-            </div>
+
+            {modules.length > 0 && (
+              <div className="flex items-center gap-2">
+                <ClipboardList className="h-4 w-4 text-orange-400" />
+                <span>
+                  {modules.length} module
+                  {modules.length !== 1 ? "s" : ""}
+                </span>
+              </div>
+            )}
+
             {totalDuration > 0 && (
-              <div className="flex items-center gap-1.5">
-                <Clock className="w-4 h-4" />
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-orange-400" />
                 <span>{formatDuration(totalDuration)}</span>
               </div>
             )}
-            {materials.length > 0 && (
-              <div className="flex items-center gap-1.5">
-                <FileText className="w-4 h-4" />
-                <span>{materials.length} material{materials.length !== 1 ? "s" : ""}</span>
-              </div>
-            )}
-          </div>
 
-          {/* Price */}
-          {course.price && course.price > 0 && (
-            <div className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 backdrop-blur-sm">
-              <span className="text-lg font-bold text-white">{formatPrice(course.price, course.currency)}</span>
-            </div>
-          )}
-        </div>
-      </header>
-
-      {/* Sticky Section Navigation */}
-      {visibleSections.length > 1 && (
-        <nav
-          className="sticky top-0 z-40 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800"
-          aria-label="Course sections"
-        >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex overflow-x-auto gap-1 pb-1" role="tablist">
-              {/* Mobile menu button */}
-              <button
-                type="button"
-                className="lg:hidden flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
-                onClick={() => setMobileNavOpen(!mobileNavOpen)}
-                aria-expanded={mobileNavOpen}
-                aria-controls="mobile-nav"
-              >
-                <BookOpen className="w-4 h-4" />
-                Sections
-                <ChevronDown className={cn("w-4 h-4 transition-transform", mobileNavOpen && "rotate-180")} />
-              </button>
-
-              {/* Desktop tabs */}
-              <div
-                id="mobile-nav"
-                className={cn(
-                  "hidden lg:flex items-center gap-1",
-                  mobileNavOpen && "lg:flex"
-                )}
-                role="tablist"
-              >
-                {visibleSections.map((section) => (
-                  <button
-                    key={section.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeSection === section.id}
-                    aria-controls={`${section.id}-panel`}
-                    id={`${section.id}-tab`}
-                    onClick={() => setActiveSection(section.id)}
-                    className={cn(
-                      "flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap",
-                      activeSection === section.id
-                        ? "bg-[#FF6000] text-white shadow-sm shadow-orange-500/20"
-                        : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-                    )}
-                  >
-                    <section.icon className="w-4 h-4" />
-                    {section.label}
-                    {section.count !== undefined && section.count > 0 && (
-                      <span className={cn(
-                        "px-1.5 py-0.5 rounded-full text-[10px] font-bold",
-                        activeSection === section.id
-                          ? "bg-white/20 text-white"
-                          : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
-                      )}>
-                        {section.count}
-                      </span>
-                    )}
-                  </button>
-                ))}
-
-                {/* Educator action button */}
-                {isEducatorOwner && (
-                  <div className="ml-auto flex items-center gap-2 lg:ml-4">
-                    <Link
-                      href={ROUTES.EDUCATOR_COURSE_MANAGE(course.id)}
-                      className="hidden lg:flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                    >
-                      <Settings className="w-4 h-4" />
-                      Manage
-                    </Link>
-                    <Link
-                      href={ROUTES.EDUCATOR_COURSE_EDIT(course.id)}
-                      className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium bg-[#FF6000] hover:bg-[#E85500] text-white shadow-sm shadow-orange-500/20 transition-all"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                      Edit
-                    </Link>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Mobile dropdown */}
-            {mobileNavOpen && (
-              <div className="lg:hidden py-2 border-t border-slate-200 dark:border-slate-800" role="tabpanel">
-                <div className="flex flex-col gap-1">
-                  {visibleSections.map((section) => (
-                    <button
-                      key={section.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={activeSection === section.id}
-                      onClick={() => {
-                        setActiveSection(section.id);
-                        setMobileNavOpen(false);
-                      }}
-                      className={cn(
-                        "flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
-                        activeSection === section.id
-                          ? "bg-[#FF6000] text-white"
-                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                      )}
-                    >
-                      <span className="flex items-center gap-2">
-                        <section.icon className="w-4 h-4" />
-                        {section.label}
-                      </span>
-                      {section.count !== undefined && section.count > 0 && (
-                        <span className={cn(
-                          "px-2 py-0.5 rounded-full text-[10px] font-bold",
-                          activeSection === section.id
-                            ? "bg-white/20 text-white"
-                            : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
-                        )}>
-                          {section.count}
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                  {isEducatorOwner && (
-                    <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-2">
-                      <Link
-                        href={ROUTES.EDUCATOR_COURSE_MANAGE(course.id)}
-                        className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                        onClick={() => setMobileNavOpen(false)}
-                      >
-                        <Settings className="w-4 h-4" />
-                        Manage Course
-                      </Link>
-                      <Link
-                        href={ROUTES.EDUCATOR_COURSE_EDIT(course.id)}
-                        className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium bg-[#FF6000] hover:bg-[#E85500] text-white"
-                        onClick={() => setMobileNavOpen(false)}
-                      >
-                        <Edit3 className="w-4 h-4" />
-                        Edit Details
-                      </Link>
-                    </div>
-                  )}
+            {course.students_count !== undefined &&
+              course.students_count > 0 && (
+                <div className="flex items-center gap-2">
+                  <Users className="h-4 w-4 text-orange-400" />
+                  <span>{course.students_count.toLocaleString()} students</span>
                 </div>
-              </div>
-            )}
-          </div>
-        </nav>
-      )}
+              )}
 
-      {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Enrollment CTA */}
-        {!isAuthenticated && (
-          <div className="mb-8 bg-orange-50 dark:bg-orange-900/20 border border-orange-100/50 dark:border-orange-900/30 rounded-2xl p-4 sm:p-6 flex items-center gap-4">
-            <Monitor className="w-6 h-6 text-[#FF6000] flex-shrink-0" />
-            <div className="flex-1">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Enroll to start learning</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Log in or create an account to enroll in this course.
-              </p>
-            </div>
-            <Link
-              href={ROUTES.LOGIN}
-              className="px-4 py-2 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-xs font-bold transition-colors whitespace-nowrap"
-            >
-              Log In
-            </Link>
-          </div>
-        )}
-
-        {isAuthenticated && activeRole === "student" && !isEnrolled && course.status === "published" && (
-          <div className="mb-8">
-            <button
-              onClick={() => {
-                window.location.href = ROUTES.COURSE_ENROLL(course.id);
-              }}
-              className="w-full py-3.5 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-base font-bold shadow-lg shadow-orange-500/30 transition-all active:scale-[0.98] flex items-center justify-center gap-2"
-            >
-              <Play className="w-5 h-5" />
+            <div className="flex items-center gap-2">
+              <MessageSquare className="h-4 w-4 text-orange-400" />
               <span>
-                {course.access_type === "free" ? "Enroll for Free" : "Enroll in Course"}
+                {reviews.length} review
+                {reviews.length !== 1 ? "s" : ""}
               </span>
-              {course.price && course.price > 0 && (
-                <span className="text-sm font-normal opacity-90">
-                  {formatPrice(course.price, course.currency)}
+            </div>
+          </div>
+
+          {/* Hero actions */}
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsWishlisted((value) => !value)}
+              className={cn(
+                "flex h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-all",
+                isWishlisted
+                  ? "border-rose-400/30 bg-rose-500/15 text-rose-300"
+                  : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white",
+              )}
+              aria-pressed={isWishlisted}
+            >
+              <Heart
+                className={cn("h-4 w-4", isWishlisted && "fill-current")}
+              />
+              {isWishlisted ? "Saved" : "Save Course"}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShare}
+              className="relative flex h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 text-sm font-semibold text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <Share2 className="h-4 w-4" />
+              Share
+              {shareMessage && (
+                <span className="absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-white shadow-lg">
+                  {shareMessage}
                 </span>
               )}
             </button>
-          </div>
-        )}
 
-        {isAuthenticated && activeRole === "student" && isEnrolled && (
-          <div className="mb-8 bg-green-50 dark:bg-green-900/20 border border-green-100 dark:border-green-900/30 rounded-2xl p-4 sm:p-6 flex items-center justify-between">
+            {isEducatorOwner && (
+              <>
+                <Link
+                  href={ROUTES.EDUCATOR_COURSE_MANAGE(course.id)}
+                  className="flex h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 text-sm font-semibold text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  <Settings className="h-4 w-4" />
+                  Manage
+                </Link>
+
+                <Link
+                  href={ROUTES.EDUCATOR_COURSE_EDIT(course.id)}
+                  className="flex h-11 items-center gap-2 rounded-xl bg-[#FF6000] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#E85500]"
+                >
+                  <Edit3 className="h-4 w-4" />
+                  Edit Course
+                </Link>
+              </>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* ===================================================================== */}
+      {/* SECTION NAVIGATION */}
+      {/* ===================================================================== */}
+
+      <nav
+        className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90"
+        aria-label="Course sections"
+      >
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-1 overflow-x-auto py-2 scrollbar-hide">
+            {visibleSections.map((section) => {
+              const Icon = section.icon;
+              const active = activeSection === section.id;
+
+              const count =
+                section.id === "curriculum"
+                  ? modules.length
+                  : section.id === "materials"
+                    ? materials.length
+                    : section.id === "reviews"
+                      ? reviews.length
+                      : undefined;
+
+              return (
+                <button
+                  key={section.id}
+                  type="button"
+                  onClick={() => handleSectionChange(section.id)}
+                  className={cn(
+                    "flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all",
+                    active
+                      ? "bg-orange-50 text-[#FF6000] dark:bg-orange-950/40 dark:text-orange-400"
+                      : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white",
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+
+                  {section.label}
+
+                  {count !== undefined && (
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-[10px] font-bold",
+                        active
+                          ? "bg-orange-100 text-orange-700 dark:bg-orange-900/50 dark:text-orange-300"
+                          : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400",
+                      )}
+                    >
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </nav>
+
+      {/* ===================================================================== */}
+      {/* MAIN */}
+      {/* ===================================================================== */}
+
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+        {/* Enrollment notice */}
+        {!isAuthenticated && (
+          <div className="mb-8 flex flex-col gap-4 rounded-2xl border border-orange-200 bg-orange-50 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-orange-900/40 dark:bg-orange-950/20">
             <div className="flex items-center gap-3">
-              <CheckCircle2 className="w-6 h-6 text-green-600 dark:text-green-400 flex-shrink-0" />
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-[#FF6000] dark:bg-orange-900/40">
+                <GraduationCap className="h-5 w-5" />
+              </div>
+
               <div>
-                <p className="text-sm font-bold text-slate-900 dark:text-white">You&apos;re enrolled in this course</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Continue your learning journey</p>
+                <h3 className="font-bold text-slate-900 dark:text-white">
+                  Start learning today
+                </h3>
+
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                  Sign in to enroll and access your learning journey.
+                </p>
               </div>
             </div>
+
             <Link
-              href={ROUTES.STUDENT_ENROLLMENTS}
-              className="px-4 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold transition-colors whitespace-nowrap flex items-center gap-1"
+              href={ROUTES.LOGIN}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#FF6000] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#E85500]"
             >
-              <Play className="w-4 h-4" />
-              Continue Learning
+              Sign In
+              <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
         )}
 
-        {isAuthenticated && activeRole === "student" && course.status !== "published" && (
-          <div className="mb-8 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 rounded-2xl p-4 sm:p-6">
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              This course is not currently available for enrollment.
+        {/* Enrollment loading */}
+        {isStudent && enrollmentLoading && (
+          <div className="mb-8 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <Loader2 className="h-5 w-5 animate-spin text-[#FF6000]" />
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Checking your enrollment...
             </p>
           </div>
         )}
 
-        {/* Educator Owner Banner */}
-        {isEducatorOwner && (
-          <div className="mb-8 bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/30 rounded-2xl p-4 flex items-center justify-between">
+        {/* Enrolled banner */}
+        {isStudent && isEnrolled && (
+          <div className="mb-8 flex flex-col gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-900/40 dark:bg-emerald-950/20">
             <div className="flex items-center gap-3">
-              <Building2 className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400">
+                <CheckCircle2 className="h-5 w-5" />
+              </div>
+
               <div>
-                <p className="text-sm font-bold text-slate-900 dark:text-white">You&apos;re the instructor</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Manage this course from your educator dashboard</p>
+                <h3 className="font-bold text-slate-900 dark:text-white">
+                  You're enrolled!
+                </h3>
+
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                  Continue learning from where you left off.
+                </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+
+            <Link
+              href={ROUTES.STUDENT_ENROLLMENTS}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-emerald-700"
+            >
+              <Play className="h-4 w-4" />
+              My Learning
+            </Link>
+          </div>
+        )}
+
+        {/* Educator banner */}
+        {isEducatorOwner && (
+          <div className="mb-8 flex flex-col gap-4 rounded-2xl border border-blue-200 bg-blue-50 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-blue-900/40 dark:bg-blue-950/20">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-600 dark:bg-blue-900/40 dark:text-blue-400">
+                <Building2 className="h-5 w-5" />
+              </div>
+
+              <div>
+                <h3 className="font-bold text-slate-900 dark:text-white">
+                  You're the course instructor
+                </h3>
+
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                  Manage your course content and settings.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex gap-2">
               <Link
                 href={ROUTES.EDUCATOR_COURSE_MANAGE(course.id)}
-                className="px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="rounded-xl border border-blue-200 px-4 py-2.5 text-sm font-semibold text-blue-700 transition-colors hover:bg-blue-100 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950/50"
               >
                 Manage
               </Link>
+
               <Link
                 href={ROUTES.EDUCATOR_COURSE_EDIT(course.id)}
-                className="px-3 py-1.5 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white transition-colors"
+                className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
               >
-                Edit
+                Edit Course
               </Link>
             </div>
           </div>
         )}
 
-        {/* Section Panels */}
-        {visibleSections.map((section) => (
-          <section
-            key={section.id}
-            id={`${section.id}-panel`}
-            role="tabpanel"
-            aria-labelledby={`${section.id}-tab`}
-            hidden={activeSection !== section.id}
-            className="animate-in fade-in duration-200"
-          >
-            {/* Overview Section */}
-            {section.id === "overview" && (
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                <div className="lg:col-span-2 space-y-6">
-                  {/* About this course */}
-                  <article className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-6 sm:p-8">
-                    <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4">About this course</h2>
-                    <div className="prose prose-slate dark:prose-invert max-w-none">
-                      <p className="text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
-                        {course.description}
-                      </p>
-                    </div>
-                  </article>
+        {/* Course unavailable */}
+        {isStudent && !isPublished && !isEnrolled && (
+          <div className="mb-8 rounded-2xl border border-amber-200 bg-amber-50 p-5 dark:border-amber-900/40 dark:bg-amber-950/20">
+            <div className="flex items-center gap-3">
+              <Clock className="h-5 w-5 text-amber-600 dark:text-amber-400" />
 
-                  {/* Course Materials */}
-                  {materials.length > 0 && (
-                    <article className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-6 sm:p-8">
-                      <div className="flex items-center justify-between mb-6">
-                        <h2 className="text-lg font-bold text-slate-900 dark:text-white">Course Materials</h2>
-                        <span className="text-xs text-slate-500 dark:text-slate-400">{materials.length} items</span>
-                      </div>
-                      <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {materials.map((material) => (
-                          <div
-                            key={material.id}
-                            className="flex items-center justify-between gap-3 py-4"
-                          >
-                            <div className="flex items-center gap-3 flex-1 min-w-0">
-                              <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0", getFileIconBg(material.file_type))}>
-                                {getFileIcon(material.file_type)}
-                              </div>
-                              <div className="min-w-0">
-                                <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
-                                  {material.title}
-                                </p>
-                                <p className="text-[10px] text-slate-400 dark:text-slate-500">
-                                  {material.file_type.toUpperCase()} • {(material.file_size / 1024 / 1024).toFixed(2)} MB
-                                </p>
-                              </div>
-                            </div>
-                            <a
-                              href={material.file_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-xs font-semibold text-[#FF6000] hover:underline px-3 py-1.5 rounded-lg bg-orange-50 dark:bg-orange-900/30 hover:bg-orange-100 dark:hover:bg-orange-900/50 transition-colors whitespace-nowrap"
-                            >
-                              Open
-                            </a>
-                          </div>
-                        ))}
-                      </div>
-                    </article>
-                  )}
+              <div>
+                <h3 className="font-semibold text-slate-900 dark:text-white">
+                  Course currently unavailable
+                </h3>
 
-                  {materials.length === 0 && (
-                    <article className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-6 sm:p-8">
-                      <div className="text-center py-8">
-                        <FileText className="w-12 h-12 mx-auto text-slate-300 dark:text-slate-700 mb-3" />
-                        <h3 className="text-lg font-medium text-slate-900 dark:text-white mb-1">No materials available</h3>
-                        <p className="text-sm text-slate-500 dark:text-slate-400">
-                          The instructor hasn&apos;t added any downloadable resources yet.
-                        </p>
-                      </div>
-                    </article>
-                  )}
-                </div>
-
-                {/* Sidebar */}
-                <div className="space-y-6">
-                  {/* Course Details */}
-                  <article className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-6 sm:p-8">
-                    <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4">Course Details</h2>
-                    <div className="space-y-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
-                          <BookOpen className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium text-slate-900 dark:text-white">{totalLessons} Lessons</p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">Across {modules.length} module{modules.length !== 1 ? "s" : ""}</p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
-                          <Star className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium text-slate-900 dark:text-white">{reviews.length} Review{reviews.length !== 1 ? "s" : ""}</p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">Learner ratings</p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
-                          <FileText className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium text-slate-900 dark:text-white">{materials.length} Material{materials.length !== 1 ? "s" : ""}</p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">Downloadable resources</p>
-                        </div>
-                      </div>
-                      {totalDuration > 0 && (
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
-                            <Clock className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <p className="text-sm font-medium text-slate-900 dark:text-white">{formatDuration(totalDuration)}</p>
-                            <p className="text-xs text-slate-500 dark:text-slate-400">Total course duration</p>
-                          </div>
-                        </div>
-                      )}
-                      {course.price !== undefined && (
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
-                            <FileText className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <p className="text-sm font-medium text-slate-900 dark:text-white">{formatPrice(course.price, course.currency)}</p>
-                            <p className="text-xs text-slate-500 dark:text-slate-400">Course price</p>
-                          </div>
-                        </div>
-                      )}
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
-                          <LevelBadge level={course.level} size="sm" className="w-auto h-auto p-0" />
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium text-slate-900 dark:text-white">
-                            {course.level.charAt(0).toUpperCase() + course.level.slice(1)}
-                          </p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">Difficulty level</p>
-                        </div>
-                      </div>
-                      {course.category_id && (
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
-                            <File className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <p className="text-sm font-medium text-slate-900 dark:text-white">Category ID: {course.category_id.slice(0, 8)}...</p>
-                            <p className="text-xs text-slate-500 dark:text-slate-400">Category</p>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </article>
-
-                  {/* Instructor Info */}
-                  <article className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-6 sm:p-8">
-                    <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4">Instructor</h2>
-                    <div className="flex items-center gap-4">
-                      <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 text-xl font-bold">
-                        {getInitials("Educator")}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-bold text-slate-900 dark:text-white truncate">Course Instructor</p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">Educator ID: {course.educator_id.slice(0, 8)}...</p>
-                      </div>
-                    </div>
-                  </article>
-                </div>
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                  This course is not currently open for enrollment.
+                </p>
               </div>
-            )}
+            </div>
+          </div>
+        )}
 
-            {/* Curriculum Section */}
-            {section.id === "curriculum" && (
-              <article className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
-                <div className="p-6 sm:p-8 border-b border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-lg font-bold text-slate-900 dark:text-white">Course Curriculum</h2>
-                    <span className="text-sm text-slate-500 dark:text-slate-400">{modules.length} module{modules.length !== 1 ? "s" : ""}</span>
-                  </div>
-                </div>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {modules.length === 0 ? (
-                    <EmptyState
-                      icon={<BookOpen className="w-12 h-12 text-slate-300 dark:text-slate-700" />}
-                      title="No modules yet"
-                      description="This course doesn&apos;t have any modules published yet."
-                    />
-                  ) : (
-                    modules.map((module) => {
-                      const moduleLessons = module.lessons || [];
-                      const moduleDuration = moduleLessons.reduce((sum, l) => sum + l.duration_min, 0);
-                      const isExpanded = expandedModules.has(module.id);
+        {/* ================================================================= */}
+        {/* OVERVIEW */}
+        {/* ================================================================= */}
 
-                      return (
-                        <div key={module.id}>
-                          {/* Module Header */}
-                          <button
-                            type="button"
-                            onClick={() => toggleModule(module.id)}
-                            className="w-full px-6 sm:px-8 py-4 flex items-center justify-between gap-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-left"
-                            aria-expanded={isExpanded}
-                            aria-controls={`module-${module.id}-content`}
-                          >
-                            <div className="flex items-center gap-3 flex-1 min-w-0">
-                              <span className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-500 dark:text-slate-400 flex-shrink-0">
-                                {module.order_index + 1}
-                              </span>
-                              <div className="flex-1 min-w-0">
-                                <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">{module.title}</h3>
-                                <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                                  {moduleLessons.length} lesson{moduleLessons.length !== 1 ? "s" : ""}
-                                  {moduleDuration > 0 && (
-                                    <> · {formatDuration(moduleDuration)}</>
-                                  )}
-                                </p>
-                              </div>
-                            </div>
-                            <ChevronDown className={cn(
-                              "w-4 h-4 text-slate-400 flex-shrink-0 transition-transform",
-                              isExpanded && "rotate-180"
-                            )} />
-                          </button>
+        {activeSection === "overview" && (
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+            {/* Left */}
+            <div className="space-y-6 lg:col-span-2">
+              {/* Description */}
+              <article className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+                <SectionHeading
+                  icon={BookOpen}
+                  title="About this course"
+                  description="Everything you need to know before you start."
+                />
 
-                          {/* Module Lessons - Collapsible */}
-                          <div
-                            id={`module-${module.id}-content`}
-                            role="region"
-                            aria-label={`${module.title} lessons`}
-                            className={cn("overflow-hidden transition-all duration-200", isExpanded ? "" : "max-h-0")}
-                          >
-                            <div className="px-6 sm:px-8 pb-4 divide-y divide-slate-50 dark:divide-slate-800/50">
-                              {moduleLessons.length === 0 ? (
-                                <div className="py-4 text-center text-sm text-slate-500 dark:text-slate-400">
-                                  No lessons in this module yet
-                                </div>
-                              ) : (
-                                moduleLessons.map((lesson) => (
-                                  <div
-                                    key={lesson.id}
-                                    className="py-3 flex items-center justify-between group"
-                                  >
-                                    <div className="flex items-center gap-3 flex-1 min-w-0">
-                                      <div className={cn(
-                                        "w-2 h-2 rounded-full flex-shrink-0",
-                                        lesson.is_preview
-                                          ? "bg-[#FF6000]"
-                                          : isEnrolled
-                                            ? "bg-green-500"
-                                            : "bg-slate-300 dark:bg-slate-600"
-                                      )} />
-                                      <div className="flex items-center gap-2 min-w-0">
-                                        <span className="text-sm font-medium text-slate-900 dark:text-white truncate">
-                                          {lesson.title}
-                                        </span>
-                                        {lesson.is_preview && (
-                                          <span className="px-1.5 py-0.5 rounded bg-orange-50 dark:bg-orange-900/30 text-[#FF6000] dark:text-orange-400 text-[10px] font-bold whitespace-nowrap">
-                                            Preview
-                                          </span>
-                                        )}
-                                        {!lesson.is_preview && !isEnrolled && (
-                                          <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-bold whitespace-nowrap">
-                                            Locked
-                                          </span>
-                                        )}
-                                      </div>
-                                      {lesson.duration_min > 0 && (
-                                        <p className="text-[10px] text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                                          {lesson.duration_min} min
-                                        </p>
-                                      )}
-                                    </div>
-                                    {lesson.is_preview && isEnrolled && (
-                                      <Link
-                                        href={ROUTES.STUDENT_LESSON(enrollment!.id, lesson.id)}
-                                        className="text-xs font-semibold text-[#FF6000] hover:underline px-2"
-                                      >
-                                        Start Lesson
-                                      </Link>
-                                    )}
-                                    {lesson.is_preview && !isEnrolled && isAuthenticated && activeRole === "student" && (
-                                      <Link
-                                        href={ROUTES.COURSE_ENROLL(course.id)}
-                                        className="text-xs font-semibold text-[#FF6000] hover:underline px-2"
-                                      >
-                                        Enroll to Start
-                                      </Link>
-                                    )}
-                                    {lesson.is_preview && !isAuthenticated && (
-                                      <Link
-                                        href={ROUTES.COURSE_ENROLL(course.id)}
-                                        className="text-xs font-semibold text-[#FF6000] hover:underline px-2"
-                                      >
-                                        Enroll
-                                      </Link>
-                                    )}
-                                    {!lesson.is_preview && isEnrolled && (
-                                      <Link
-                                        href={ROUTES.STUDENT_LESSON(enrollment!.id, lesson.id)}
-                                        className="text-xs font-semibold text-[#FF6000] hover:underline px-2"
-                                      >
-                                        Start Lesson
-                                      </Link>
-                                    )}
-                                    {!lesson.is_preview && isEnrolled && (
-                                      <CheckCircle2 className="w-3 h-3 text-green-500 flex-shrink-0" />
-                                    )}
-                                    {!lesson.is_preview && !isEnrolled && (
-                                      <span className="text-xs text-slate-400 dark:text-slate-500 px-2">Enroll to access</span>
-                                    )}
-                                    <ChevronRight className="w-3 h-3 text-slate-300 dark:text-slate-600 group-hover:text-[#FF6000] dark:group-hover:text-orange-400 transition-colors flex-shrink-0" />
-                                  </div>
-                                ))
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
+                <div className="prose prose-slate max-w-none dark:prose-invert">
+                  <p className="whitespace-pre-wrap text-sm leading-7 text-slate-600 dark:text-slate-300 sm:text-base">
+                    {course.description ||
+                      course.short_description ||
+                      "No course description has been provided yet."}
+                  </p>
                 </div>
               </article>
-            )}
 
-            {/* Materials Section */}
-            {section.id === "materials" && (
-              <article className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-6 sm:p-8">
-                <div className="flex items-center justify-between mb-6">
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">Course Materials</h2>
-                  <span className="text-sm text-slate-500 dark:text-slate-400">{materials.length} items</span>
-                </div>
-                {materials.length === 0 ? (
-                  <div className="text-center py-12">
-                    <FileText className="w-12 h-12 mx-auto text-slate-300 dark:text-slate-700 mb-3" />
-                    <h3 className="text-lg font-medium text-slate-900 dark:text-white mb-1">No materials available</h3>
-                    <p className="text-sm text-slate-500 dark:text-slate-400">
-                      The instructor hasn&apos;t added any downloadable resources yet.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {materials.map((material) => (
+              {/* Course at a glance */}
+              <article className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+                <SectionHeading
+                  icon={Sparkles}
+                  title="Course at a glance"
+                  description="Explore the learning content included in this course."
+                />
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {[
+                    {
+                      icon: BookOpen,
+                      title: `${totalLessons} Lessons`,
+                      description: "Structured learning content",
+                    },
+                    {
+                      icon: ClipboardList,
+                      title: `${modules.length} Modules`,
+                      description: "Organized learning sections",
+                    },
+                    {
+                      icon: Clock,
+                      title:
+                        totalDuration > 0
+                          ? formatDuration(totalDuration)
+                          : "Self-paced",
+                      description: "Course learning duration",
+                    },
+                    {
+                      icon: FileText,
+                      title: `${materials.length} Resources`,
+                      description: "Course materials and resources",
+                    },
+                  ].map((item) => {
+                    const Icon = item.icon;
+
+                    return (
                       <div
-                        key={material.id}
-                        className="flex items-center justify-between gap-3 py-4"
+                        key={item.title}
+                        className="flex items-center gap-3 rounded-2xl bg-slate-50 p-4 dark:bg-slate-800/60"
                       >
-                        <div className="flex items-center gap-3 flex-1 min-w-0">
-                          <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0", getFileIconBg(material.file_type))}>
-                            {getFileIcon(material.file_type)}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
-                              {material.title}
-                            </p>
-                            <p className="text-[10px] text-slate-400 dark:text-slate-500">
-                              {material.file_type.toUpperCase()} • {(material.file_size / 1024 / 1024).toFixed(2)} MB
-                            </p>
-                          </div>
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#FF6000] shadow-sm dark:bg-slate-900">
+                          <Icon className="h-5 w-5" />
                         </div>
-                        <a
-                          href={material.file_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-xs font-semibold text-[#FF6000] hover:underline px-3 py-1.5 rounded-lg bg-orange-50 dark:bg-orange-900/30 hover:bg-orange-100 dark:hover:bg-orange-900/50 transition-colors whitespace-nowrap"
-                        >
-                          Open
-                        </a>
+
+                        <div>
+                          <p className="text-sm font-bold text-slate-900 dark:text-white">
+                            {item.title}
+                          </p>
+
+                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                            {item.description}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </article>
+
+              {/* Materials preview */}
+              {materials.length > 0 && (
+                <article className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="mb-6 flex items-center justify-between gap-4">
+                    <SectionHeading
+                      icon={FileText}
+                      title="Learning resources"
+                      description="Files and materials included with this course."
+                      count={materials.length}
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("materials")}
+                      className="shrink-0 text-sm font-semibold text-[#FF6000] hover:underline"
+                    >
+                      View all
+                    </button>
+                  </div>
+
+                  <div className="space-y-3">
+                    {materials.slice(0, 3).map((material) => (
+                      <MaterialCard key={material.id} material={material} />
+                    ))}
+                  </div>
+                </article>
+              )}
+
+              {/* Curriculum preview */}
+              {modules.length > 0 && (
+                <article className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="mb-6 flex items-center justify-between gap-4">
+                    <SectionHeading
+                      icon={ClipboardList}
+                      title="Course curriculum"
+                      description="Get a preview of the course structure."
+                      count={modules.length}
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("curriculum")}
+                      className="shrink-0 text-sm font-semibold text-[#FF6000] hover:underline"
+                    >
+                      View all
+                    </button>
+                  </div>
+
+                  <div className="space-y-3">
+                    {modules.slice(0, 3).map((module, index) => (
+                      <div
+                        key={module.id}
+                        className="flex items-center gap-4 rounded-2xl border border-slate-200 p-4 dark:border-slate-800"
+                      >
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 font-bold text-[#FF6000] dark:bg-orange-950/40">
+                          {index + 1}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                            {module.title}
+                          </h3>
+
+                          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                            {module.lessons?.length ?? 0} lessons
+                          </p>
+                        </div>
+
+                        <ChevronRight className="h-4 w-4 text-slate-400" />
                       </div>
                     ))}
                   </div>
+                </article>
+              )}
+
+              {/* Reviews preview */}
+              <article className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+                <SectionHeading
+                  icon={MessageSquare}
+                  title="Learner feedback"
+                  description="See what learners think about this course."
+                  count={reviews.length}
+                />
+
+                {reviews.length > 0 ? (
+                  <ReviewList reviews={reviews.slice(0, 3)} />
+                ) : (
+                  <div className="rounded-2xl bg-slate-50 py-10 text-center dark:bg-slate-800/50">
+                    <Star className="mx-auto mb-3 h-8 w-8 text-slate-300 dark:text-slate-600" />
+
+                    <h3 className="font-semibold text-slate-900 dark:text-white">
+                      No reviews yet
+                    </h3>
+
+                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                      Be the first learner to share your experience.
+                    </p>
+                  </div>
+                )}
+
+                {reviews.length > 3 && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection("reviews")}
+                    className="mt-4 text-sm font-semibold text-[#FF6000] hover:underline"
+                  >
+                    See all reviews
+                  </button>
                 )}
               </article>
-            )}
+            </div>
 
-            {/* Reviews Section */}
-            {section.id === "reviews" && (
-              <>
-                <div className="flex items-center justify-between mb-6">
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">Learner Reviews</h2>
-                  {reviews.length > 0 && (
-                    <Link
-                      href="#reviews"
-                      className="text-xs font-semibold text-[#FF6000] hover:underline"
-                    >
-                      View all →
-                    </Link>
-                  )}
-                </div>
-                <ReviewList reviews={reviews} />
-              </>
-            )}
+            {/* Right sidebar */}
+            <aside className="space-y-6 lg:sticky lg:top-24 lg:self-start">
+              {/* Enrollment card */}
+              <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div className={cn("h-2 bg-gradient-to-r", accentGradient)} />
 
-            {/* Instructor Section */}
-            {section.id === "instructor" && (
-              <article className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-6 sm:p-8">
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-6">Instructor</h2>
-                <div className="flex items-start gap-4">
-                  <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 text-xl font-bold flex-shrink-0">
-                    {getInitials("Educator")}
+                <div className="p-6">
+                  {/* Price */}
+                  <div className="mb-5">
+                    {course.access_type === "free" ? (
+                      <div>
+                        <p className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">
+                          Free
+                        </p>
+
+                        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                          Enroll and start learning.
+                        </p>
+                      </div>
+                    ) : (
+                      <div>
+                        <p className="text-3xl font-extrabold text-slate-900 dark:text-white">
+                          {formatPrice(course.price ?? 0, course.currency)}
+                        </p>
+
+                        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                          Course access
+                        </p>
+                      </div>
+                    )}
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">Course Instructor</h3>
-                    <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">
-                      Educator ID: {course.educator_id}
-                    </p>
-                    <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
-                      <Building2 className="w-4 h-4" />
-                      <span>Institution ID: {course.institution_id.slice(0, 8)}...</span>
+
+                  {/* CTA */}
+                  {isEnrolled && isStudent ? (
+                    <Link
+                      href={ROUTES.STUDENT_ENROLLMENTS}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white transition-colors hover:bg-emerald-700"
+                    >
+                      <Play className="h-4 w-4" />
+                      Continue Learning
+                    </Link>
+                  ) : isStudent && canEnroll ? (
+                    <Link
+                      href={ROUTES.COURSE_ENROLL(course.id)}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF6000] to-[#E85500] py-3 text-sm font-bold text-white shadow-lg shadow-orange-500/20 transition-all hover:shadow-xl hover:shadow-orange-500/30"
+                    >
+                      <Play className="h-4 w-4" />
+                      {course.access_type === "free"
+                        ? "Enroll for Free"
+                        : "Enroll Now"}
+                    </Link>
+                  ) : !isAuthenticated ? (
+                    <Link
+                      href={ROUTES.LOGIN}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF6000] to-[#E85500] py-3 text-sm font-bold text-white transition-colors hover:from-[#E85500] hover:to-[#FF6000]"
+                    >
+                      Sign In to Enroll
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  ) : isEducatorOwner ? (
+                    <Link
+                      href={ROUTES.EDUCATOR_COURSE_MANAGE(course.id)}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 py-3 text-sm font-bold text-white transition-colors hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600"
+                    >
+                      <Settings className="h-4 w-4" />
+                      Manage Course
+                    </Link>
+                  ) : (
+                    <div className="rounded-xl bg-slate-100 px-4 py-3 text-center text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                      Enrollment unavailable
+                    </div>
+                  )}
+
+                  <div className="mt-5 space-y-3">
+                    {[
+                      `${totalLessons} lessons`,
+                      `${modules.length} modules`,
+                      totalDuration > 0
+                        ? `${formatDuration(totalDuration)} content`
+                        : "Self-paced learning",
+                      `${materials.length} downloadable resources`,
+                    ].map((item) => (
+                      <div
+                        key={item}
+                        className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400"
+                      >
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                        {item}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </article>
+
+              {/* Course details */}
+              <article className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+                <h3 className="mb-4 font-bold text-slate-900 dark:text-white">
+                  Course information
+                </h3>
+
+                <div className="space-y-4">
+                  <div className="flex items-center gap-3">
+                    <BookOpen className="h-4 w-4 text-slate-400" />
+
+                    <div className="flex-1">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Lessons
+                      </p>
+
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                        {totalLessons}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <ClipboardList className="h-4 w-4 text-slate-400" />
+
+                    <div className="flex-1">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Modules
+                      </p>
+
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                        {modules.length}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <Clock className="h-4 w-4 text-slate-400" />
+
+                    <div className="flex-1">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Duration
+                      </p>
+
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                        {totalDuration > 0
+                          ? formatDuration(totalDuration)
+                          : "Not specified"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <GraduationCap className="h-4 w-4 text-slate-400" />
+
+                    <div className="flex-1">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Level
+                      </p>
+
+                      <p className="text-sm font-semibold capitalize text-slate-900 dark:text-white">
+                        {course.level}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <Globe className="h-4 w-4 text-slate-400" />
+
+                    <div className="flex-1">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Access
+                      </p>
+
+                      <p className="text-sm font-semibold capitalize text-slate-900 dark:text-white">
+                        {course.access_type}
+                      </p>
                     </div>
                   </div>
                 </div>
               </article>
+
+              {/* Instructor */}
+              <article className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+                <h3 className="mb-4 font-bold text-slate-900 dark:text-white">
+                  Course instructor
+                </h3>
+
+                <div className="flex items-center gap-3">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-100 to-amber-100 text-sm font-bold text-orange-700 dark:from-orange-950/50 dark:to-amber-950/50 dark:text-orange-300">
+                    {getInitials("Educator")}
+                  </div>
+
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-900 dark:text-white">
+                      Course Instructor
+                    </p>
+
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Educator
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-4 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Educator
+                  </p>
+
+                  <p className="mt-1 break-all text-xs font-medium text-slate-700 dark:text-slate-300">
+                    {course.educator_name || "Not available"}
+                  </p>
+                </div>
+
+                {course.institution_name && (
+                  <div className="mt-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Institution
+                    </p>
+
+                    <p className="mt-1 break-all text-xs font-medium text-slate-700 dark:text-slate-300">
+                      {course.institution_name}
+                    </p>
+                  </div>
+                )}
+              </article>
+            </aside>
+          </div>
+        )}
+
+        {/* ================================================================= */}
+        {/* CURRICULUM */}
+        {/* ================================================================= */}
+
+        {activeSection === "curriculum" && (
+          <section className="rounded-3xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+            <div className="border-b border-slate-200 p-6 sm:p-8 dark:border-slate-800">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+                    Course curriculum
+                  </h2>
+
+                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                    {modules.length} modules · {totalLessons} lessons
+                    {totalDuration > 0 && ` · ${formatDuration(totalDuration)}`}
+                  </p>
+                </div>
+
+                {modules.length > 1 && (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={expandAllModules}
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800"
+                    >
+                      Expand all
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={collapseAllModules}
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800"
+                    >
+                      Collapse all
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {modules.length === 0 ? (
+              <div className="p-8">
+                <EmptyState
+                  variant="default"
+                  icon={
+                    <FileText className="h-12 w-12 text-slate-300 dark:text-slate-700" />
+                  }
+                  title="No modules available"
+                  description="The instructor hasn't added any course modules yet."
+                />
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                {modules.map((module, moduleIndex) => {
+                  const lessons = module.lessons ?? [];
+
+                  const moduleDuration = lessons.reduce(
+                    (total, lesson) => total + (lesson.duration_min || 0),
+                    0,
+                  );
+
+                  const expanded = expandedModules.has(module.id);
+
+                  return (
+                    <div key={module.id}>
+                      {/* Module header */}
+                      <button
+                        type="button"
+                        onClick={() => toggleModule(module.id)}
+                        className="flex w-full items-center gap-4 px-5 py-5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40 sm:px-8"
+                        aria-expanded={expanded}
+                      >
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-sm font-bold text-[#FF6000] dark:bg-orange-950/40 dark:text-orange-400">
+                          {moduleIndex + 1}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <h3 className="font-semibold text-slate-900 dark:text-white">
+                            {module.title}
+                          </h3>
+
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                            <span>
+                              {lessons.length} lesson
+                              {lessons.length !== 1 ? "s" : ""}
+                            </span>
+
+                            {moduleDuration > 0 && (
+                              <>
+                                <span>·</span>
+                                <span>{formatDuration(moduleDuration)}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <ChevronDown
+                          className={cn(
+                            "h-5 w-5 shrink-0 text-slate-400 transition-transform",
+                            expanded && "rotate-180",
+                          )}
+                        />
+                      </button>
+
+                      {/* Lessons */}
+                      {expanded && (
+                        <div className="bg-slate-50/70 px-4 pb-4 dark:bg-slate-950/30 sm:px-8">
+                          {lessons.length === 0 ? (
+                            <div className="rounded-xl bg-white py-6 text-center text-sm text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+                              No lessons in this module yet.
+                            </div>
+                          ) : (
+                            <div className="divide-y divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+                              {lessons.map((lesson, lessonIndex) => {
+                                const isPreview = lesson.is_preview;
+
+                                return (
+                                  <div
+                                    key={lesson.id}
+                                    className="flex flex-col gap-3 p-4 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40 sm:flex-row sm:items-center"
+                                  >
+                                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                                      <div
+                                        className={cn(
+                                          "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
+                                          isPreview
+                                            ? "bg-orange-50 text-[#FF6000] dark:bg-orange-950/40 dark:text-orange-400"
+                                            : isEnrolled
+                                              ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
+                                              : "bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500",
+                                        )}
+                                      >
+                                        {isPreview ? (
+                                          <Play className="h-4 w-4" />
+                                        ) : isEnrolled ? (
+                                          <BookOpen className="h-4 w-4" />
+                                        ) : (
+                                          <Lock className="h-4 w-4" />
+                                        )}
+                                      </div>
+
+                                      <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <h4 className="text-sm font-medium text-slate-900 dark:text-white">
+                                            {lesson.title}
+                                          </h4>
+
+                                          {isPreview && (
+                                            <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-[#FF6000] dark:bg-orange-950/40 dark:text-orange-400">
+                                              <Play className="h-2.5 w-2.5" />
+                                              Preview
+                                            </span>
+                                          )}
+
+                                          {!isPreview && !isEnrolled && (
+                                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                                              <Lock className="h-2.5 w-2.5" />
+                                              Locked
+                                            </span>
+                                          )}
+                                        </div>
+
+                                        <div className="mt-1 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                                          <span>Lesson {lessonIndex + 1}</span>
+
+                                          {lesson.duration_min > 0 && (
+                                            <>
+                                              <span>·</span>
+                                              <span>
+                                                {lesson.duration_min} min
+                                              </span>
+                                            </>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    {/* Lesson actions */}
+                                    <div className="flex shrink-0 items-center gap-2 sm:justify-end">
+                                      {isEnrolled && enrollment && (
+                                        <Link
+                                          href={ROUTES.STUDENT_LESSON(
+                                            enrollment.id,
+                                            lesson.id,
+                                          )}
+                                          className="inline-flex items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-[#FF6000] transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
+                                        >
+                                          <Play className="h-3.5 w-3.5" />
+                                          Start lesson
+                                        </Link>
+                                      )}
+
+                                      {!isEnrolled &&
+                                        isStudent &&
+                                        isPublished && (
+                                          <Link
+                                            href={ROUTES.COURSE_ENROLL(
+                                              course.id,
+                                            )}
+                                            className="inline-flex items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-[#FF6000] transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
+                                          >
+                                            Enroll
+                                            <ArrowRight className="h-3.5 w-3.5" />
+                                          </Link>
+                                        )}
+
+                                      {!isAuthenticated && isPreview && (
+                                        <Link
+                                          href={ROUTES.LOGIN}
+                                          className="inline-flex items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-[#FF6000] transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
+                                        >
+                                          Sign in
+                                          <ArrowRight className="h-3.5 w-3.5" />
+                                        </Link>
+                                      )}
+
+                                      {!isEnrolled &&
+                                        !isPreview &&
+                                        !isStudent && (
+                                          <span className="text-xs text-slate-400">
+                                            Enroll to access
+                                          </span>
+                                        )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </section>
-        ))}
+        )}
 
-        {/* Add Review Form */}
-        {isAuthenticated && activeRole === "student" && (
-          <div className="mt-12">
-            <ReviewForm
-              courseId={course.id}
-              onSubmit={async (data) => {
-                try {
-                  await courseService.createReview(course.id, data);
-                  fetchReviews();
-                  window.location.reload();
-                } catch (err) {
-                  const error = err as { message?: string };
-                  alert(error.message || "Failed to submit review");
-                }
-              }}
-              loading={false}
+        {/* ================================================================= */}
+        {/* MATERIALS */}
+        {/* ================================================================= */}
+
+        {activeSection === "materials" && (
+          <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+            <SectionHeading
+              icon={FileText}
+              title="Course materials"
+              description="Resources shared by the course instructor."
+              count={materials.length}
             />
-          </div>
+
+            {materials.length === 0 ? (
+              <EmptyState
+                variant="default"
+                icon={
+                  <FileText className="h-12 w-12 text-slate-300 dark:text-slate-700" />
+                }
+                title="No materials available"
+                description="The instructor hasn't uploaded any resources yet."
+              />
+            ) : (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {materials.map((material) => (
+                  <MaterialCard key={material.id} material={material} />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* ================================================================= */}
+        {/* REVIEWS */}
+        {/* ================================================================= */}
+
+        {activeSection === "reviews" && (
+          <section className="space-y-6">
+            <article className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+              <SectionHeading
+                icon={MessageSquare}
+                title="Learner reviews"
+                description="Feedback and experiences from learners."
+                count={reviews.length}
+              />
+
+              {reviews.length > 0 ? (
+                <ReviewList reviews={reviews} />
+              ) : (
+                <div className="rounded-2xl bg-slate-50 py-12 text-center dark:bg-slate-800/50">
+                  <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-amber-400 dark:bg-slate-900">
+                    <Star className="h-7 w-7" />
+                  </div>
+
+                  <h3 className="font-semibold text-slate-900 dark:text-white">
+                    No reviews yet
+                  </h3>
+
+                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                    Be the first to leave a review.
+                  </p>
+                </div>
+              )}
+            </article>
+          </section>
+        )}
+
+        {/* ================================================================= */}
+        {/* INSTRUCTOR */}
+        {/* ================================================================= */}
+
+        {activeSection === "instructor" && (
+          <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <article className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+              <SectionHeading
+                icon={User}
+                title="Course instructor"
+                description="Information about the educator responsible for this course."
+              />
+
+              <div className="flex items-center gap-4 rounded-2xl bg-slate-50 p-5 dark:bg-slate-800/50">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-100 to-amber-100 text-xl font-bold text-orange-700 dark:from-orange-950/50 dark:to-amber-950/50 dark:text-orange-300">
+                  {getInitials("Educator")}
+                </div>
+
+                <div className="min-w-0">
+                  <h3 className="font-bold text-slate-900 dark:text-white">
+                    Course Instructor
+                  </h3>
+
+                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                    Educator
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-5 space-y-3">
+                <div className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Educator
+                  </p>
+
+                  <p className="mt-2 break-all text-sm font-semibold text-slate-900 dark:text-white">
+                    {course.educator_name || "Not available"}
+                  </p>
+                </div>
+
+                {course.institution_name && (
+                  <div className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
+                    <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Institution
+                    </p>
+
+                    <p className="mt-2 break-all text-sm font-semibold text-slate-900 dark:text-white">
+                      {course.institution_name}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </article>
+
+            <article className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+              <SectionHeading
+                icon={GraduationCap}
+                title="About this course"
+                description="Course information and learning structure."
+              />
+
+              <div className="grid grid-cols-2 gap-3">
+                <StatCard
+                  icon={BookOpen}
+                  label="Lessons"
+                  value={totalLessons}
+                />
+
+                <StatCard
+                  icon={ClipboardList}
+                  label="Modules"
+                  value={modules.length}
+                  color="blue"
+                />
+
+                <StatCard
+                  icon={Clock}
+                  label="Duration"
+                  value={
+                    totalDuration > 0 ? formatDuration(totalDuration) : "N/A"
+                  }
+                  color="purple"
+                />
+
+                <StatCard
+                  icon={Users}
+                  label="Students"
+                  value={course.students_count ?? 0}
+                  color="green"
+                />
+              </div>
+            </article>
+          </section>
+        )}
+
+        {/* ================================================================= */}
+        {/* REVIEW FORM */}
+        {/* ================================================================= */}
+
+        {isStudent && (
+          <section className="mt-8">
+            <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+              <SectionHeading
+                icon={Star}
+                title="Share your experience"
+                description="Help other learners decide whether this course is right for them."
+              />
+
+              {reviewError && (
+                <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-400">
+                  {reviewError}
+                </div>
+              )}
+
+              <ReviewForm
+                courseId={course.id}
+                onSubmit={handleReviewSubmit}
+                loading={reviewSubmitting}
+              />
+            </div>
+          </section>
         )}
       </main>
     </div>

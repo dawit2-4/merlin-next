@@ -11,43 +11,89 @@ interface PageProps {
   params: Promise<{ id: string }>;
 }
 
+/**
+ * Fetch lessons for all modules concurrently.
+ * If one module's lessons fail, the remaining modules still load.
+ */
+async function fetchModulesWithLessons(
+  courseId: string,
+): Promise<CourseModuleWithLessons[]> {
+  try {
+    const modules = await courseService.listCourseModules(courseId);
+
+    if (!modules?.length) {
+      return [];
+    }
+
+    return await Promise.all(
+      modules.map(async (module) => {
+        try {
+          const lessons = await courseService.listLessons(courseId, module.id);
+
+          return {
+            ...module,
+            lessons: lessons ?? [],
+          };
+        } catch (error) {
+          console.error(
+            `Failed to fetch lessons for module ${module.id}:`,
+            error,
+          );
+
+          return {
+            ...module,
+            lessons: [],
+          };
+        }
+      }),
+    );
+  } catch (error) {
+    console.error("Failed to fetch course modules:", error);
+    return [];
+  }
+}
+
 export default async function CourseDetailPage({ params }: PageProps) {
   const { id } = await params;
 
-  // Fetch all data server-side
-  const [course, modulesRes, reviews, materials] = await Promise.allSettled([
-    courseService.getCourse(id),
-    courseService.listCourseModules(id),
-    courseService.listCourseReviews(id),
-    courseService.listCourseMaterials(id),
-  ]);
+  // Fetch independent resources concurrently.
+  const [courseResult, modulesResult, reviewsResult, materialsResult] =
+    await Promise.allSettled([
+      courseService.getCourse(id),
+      fetchModulesWithLessons(id),
+      courseService.listCourseReviews(id),
+      courseService.listCourseMaterials(id),
+    ]);
 
-  // Handle course not found
-  if (course.status === "rejected" || !course.value) {
+  // A course is the essential resource.
+  if (courseResult.status === "rejected" || !courseResult.value) {
     notFound();
   }
 
-  const courseData = course.value;
+  const courseData = courseResult.value;
 
-  // Build modules with lessons
-  let modules: CourseModuleWithLessons[] = [];
-  if (modulesRes.status === "fulfilled" && modulesRes.value) {
-    modules = await Promise.all(
-      modulesRes.value.map(async (m) => {
-        const lessons = await courseService.listLessons(id, m.id).catch(() => []);
-        return { ...m, lessons };
-      })
-    );
-  }
+  // Modules and lessons
+  const modules: CourseModuleWithLessons[] =
+    modulesResult.status === "fulfilled" ? modulesResult.value : [];
 
-  // Extract reviews
-  const reviewsData = reviews.status === "fulfilled" ? (reviews.value as (CourseReview & { user_name?: string })[]) : [];
+  // Reviews
+  const reviewsData: (CourseReview & {
+    user_name?: string;
+  })[] =
+    reviewsResult.status === "fulfilled" && reviewsResult.value
+      ? (reviewsResult.value as (CourseReview & {
+          user_name?: string;
+        })[])
+      : [];
 
-  // Extract materials
-  const materialsData = materials.status === "fulfilled" ? materials.value : [];
+  // Materials
+  const materialsData =
+    materialsResult.status === "fulfilled" && materialsResult.value
+      ? materialsResult.value
+      : [];
 
-  // Enrollment cannot be fetched server-side without auth context
-  // It will be fetched client-side in the Client Component
+  // Enrollment is fetched client-side because authentication
+  // context is not available in this server component.
   const enrollmentData: Enrollment | null = null;
 
   return (

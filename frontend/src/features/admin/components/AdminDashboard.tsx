@@ -179,18 +179,18 @@ const CourseReviewDetailModal: React.FC<CourseReviewDetailModalProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-4 pt-4 border-t border-slate-200/60 dark:border-slate-700/60">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Educator ID
+                  Educator
                 </p>
                 <p className="text-sm font-mono text-slate-700 dark:text-slate-300 truncate">
-                  {course.educator_id}
+                  {course.educator_name || "Not available"}
                 </p>
               </div>
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Institution ID
+                  Institution
                 </p>
                 <p className="text-sm font-mono text-slate-700 dark:text-slate-300 truncate">
-                  {course.institution_id}
+                  {course.institution_name || "Not available"}
                 </p>
               </div>
               <div>
@@ -2937,10 +2937,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               </div>
                             </td>
                             <td className="p-4 text-slate-600 dark:text-slate-400">
-                              {course.educator_id}
+                              {course.educator_name || "Not available"}
                             </td>
                             <td className="p-4 text-slate-600 dark:text-slate-400">
-                              {course.institution_id}
+                              {course.institution_name || "Not available"}
                             </td>
                             <td className="p-4">
                               <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-900/40">

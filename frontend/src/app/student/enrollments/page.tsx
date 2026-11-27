@@ -22,8 +22,9 @@ export default function StudentEnrollmentsPage() {
       setLoading(true);
       const res = await courseService.listEnrollments();
       setEnrollments(res);
-    } catch (err: any) {
-      setError(err.message || "Failed to load enrollments");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to load enrollments";
+      setError(message);
     } finally {
       setLoading(false);
     }

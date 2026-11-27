@@ -6,9 +6,8 @@ import type { CourseModule } from "@/types/course";
 
 interface CourseModuleFormProps {
   courseId: string;
-  onCreate: (data: any) => void;
-  onUpdate: (data: any) => void;
-  onClose: () => void;
+  onSubmit: (data: { title: string; description?: string; order_index?: number }) => void | Promise<void>;
+  onCancel: () => void;
   initialData?: CourseModule | null;
   isEditing?: boolean;
   setShowCreate?: (value: boolean) => void;
@@ -22,24 +21,27 @@ interface CourseModuleFormProps {
 
 export const CourseModuleForm: React.FC<CourseModuleFormProps> = ({
   courseId,
-  onCreate,
-  onUpdate,
-  onClose,
+  onSubmit,
+  onCancel,
   initialData,
   isEditing = false,
   setShowCreate,
   setEditingModuleId,
   setModuleFormData,
 }) => {
+  void courseId;
+  void setShowCreate;
+  void setEditingModuleId;
+  void setModuleFormData;
   const [data, setData] = useState({
     title: initialData?.title || "",
     description: initialData?.description || "",
     order_index: initialData?.order_index ?? 0,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [submitting, setSubmitting] = useState(false);
+  const [submitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const newErrors: Record<string, string> = {};
 
@@ -49,19 +51,11 @@ export const CourseModuleForm: React.FC<CourseModuleFormProps> = ({
     setErrors(newErrors);
     if (Object.keys(newErrors).length > 0) return;
 
-    if (isEditing) {
-      onUpdate({
-        title: data.title.trim(),
-        description: data.description.trim(),
-        order_index: data.order_index,
-      });
-    } else {
-      onCreate({
-        title: data.title.trim(),
-        description: data.description.trim(),
-        order_index: data.order_index,
-      });
-    }
+    await onSubmit({
+      title: data.title.trim(),
+      description: data.description.trim() || undefined,
+      order_index: data.order_index,
+    });
   };
 
   return (
@@ -170,7 +164,7 @@ export const CourseModuleForm: React.FC<CourseModuleFormProps> = ({
         <div className="pt-4 flex items-center gap-3">
           <button
             type="button"
-            onClick={onClose}
+            onClick={onCancel}
             disabled={submitting}
             className="px-3 py-2 text-xs text-slate-500 hover:text-slate-700 transition-colors disabled:opacity-50"
           >

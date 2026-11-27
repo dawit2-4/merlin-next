@@ -138,7 +138,7 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
           console.warn("Could not fetch enrollment data:", err);
         });
     }
-  }, []);
+  }, [isAuthenticated, activeRole, user?.id]);
 
   const handleLogout = () => {
     authService.logout();

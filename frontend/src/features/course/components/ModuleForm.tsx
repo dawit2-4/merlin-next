@@ -32,7 +32,7 @@ const FormField: React.FC<FormFieldProps> = ({
 
 interface ModuleFormProps {
   initialData?: Partial<CreateModuleRequest & UpdateModuleRequest>;
-  onSubmit: (data: CreateModuleRequest | UpdateModuleRequest) => void;
+  onSubmit: (data: CreateModuleRequest | UpdateModuleRequest) => void | Promise<void>;
   onCancel?: () => void;
   loading?: boolean;
   mode?: "create" | "edit";

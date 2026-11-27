@@ -109,6 +109,13 @@ func NewRouter(cfg *config.Config, db *database.Database) *gin.Engine {
 			cSvc := courseService.NewService(cRepo, notifRepo)
 			cHandler := courseHandler.NewHandler(cSvc)
 
+			// Institution course review endpoints (protected by Authenticate)
+			institutionCourseReviewGroup := instGroup.Group("/institutions/:institution_id/courses")
+			institutionCourseReviewGroup.GET("/pending-review", cHandler.ListInstitutionPendingReviewCourses)
+			institutionCourseReviewGroup.POST("/:id/approve", cHandler.ApproveCourseByInstitution)
+			institutionCourseReviewGroup.POST("/:id/request-revisions", cHandler.RequestCourseRevisionsByInstitution)
+			institutionCourseReviewGroup.POST("/:id/reject", cHandler.RejectCourseByInstitution)
+
 			coursePublic := apiV1.Group("/courses")
 			coursePublic.Use(middleware.AuthenticateOptional(jwtManager))
 			coursePublic.GET("", cHandler.ListCourses)
@@ -127,6 +134,7 @@ func NewRouter(cfg *config.Config, db *database.Database) *gin.Engine {
 			courseAuth.PUT("/:id", cHandler.UpdateCourse)
 			courseAuth.POST("/:id/archive", cHandler.ArchiveCourse)
 			courseAuth.POST("/:id/submit-review", cHandler.SubmitCourseForReview)
+			courseAuth.POST("/:id/submit-institution-review", cHandler.SubmitCourseForInstitutionReview)
 			courseAuth.POST("/:id/modules", cHandler.CreateCourseModule)
 			courseAuth.PUT("/:id/modules/:moduleId", cHandler.UpdateCourseModule)
 			courseAuth.DELETE("/:id/modules/:moduleId", cHandler.DeleteCourseModule)

@@ -1,11 +1,10 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services";
 import { EmptyState, CertificateView } from "@/features/course/components";
-import { RequireStudent } from "@/features/course/components/RequireRole";
 import type { CourseCertificate, Enrollment } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
 import Link from "next/link";
@@ -31,7 +30,7 @@ export default function StudentCertificatePage({
     try {
       const res = await courseService.getEnrollment(enrollmentId);
       setEnrollment(res);
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to load enrollment:", err);
     }
   }, [enrollmentId]);
@@ -41,8 +40,9 @@ export default function StudentCertificatePage({
       setLoading(true);
       const res = await courseService.getCertificate(enrollmentId);
       setCertificate(res);
-    } catch (err: any) {
-      setError(err.message || "Failed to load certificate");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to load certificate";
+      setError(message);
     } finally {
       setLoading(false);
     }

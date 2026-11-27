@@ -112,6 +112,10 @@ type submitCourseForReviewRequest struct {
 	// No additional fields needed - course ID is in URL
 }
 
+type submitCourseForInstitutionReviewRequest struct {
+	// No additional fields needed - course ID is in URL
+}
+
 type approveCourseRequest struct {
 	// No additional fields needed - course ID is in URL
 }
@@ -122,6 +126,26 @@ type requestRevisionsRequest struct {
 
 type rejectCourseRequest struct {
 	Reason string `json:"reason" binding:"required"`
+}
+
+// Institution review workflow request types
+type institutionApproveCourseRequest struct {
+	// No additional fields needed - course ID is in URL
+}
+
+type institutionRequestRevisionsRequest struct {
+	Feedback string `json:"feedback" binding:"required"`
+}
+
+type institutionRejectCourseRequest struct {
+	Reason string `json:"reason" binding:"required"`
+}
+
+type listInstitutionPendingReviewResponse struct {
+	Courses []interface{} `json:"courses"`
+	Total   int64         `json:"total"`
+	Offset  int           `json:"offset"`
+	Limit   int           `json:"limit"`
 }
 
 type grantEntitlementRequest struct {
@@ -401,6 +425,12 @@ func (h *Handler) PublishCourse(c *gin.Context) {
 	if err != nil {
 		if errors.Is(err, service.ErrCourseNotFound) {
 			response.Error(c, http.StatusNotFound, "Course not found", err.Error())
+			return
+		}
+		// Check for structured validation error
+		var validationErr *service.PublishValidationError
+		if errors.As(err, &validationErr) {
+			response.ValidationError(c, validationErr)
 			return
 		}
 		if errors.Is(err, service.ErrPublishValidation) {
@@ -700,8 +730,33 @@ func (h *Handler) ListCourses(c *gin.Context) {
 		}
 	}
 
-	// No filters for now
+	// Parse query parameters for filtering
 	filters := map[string]interface{}{}
+
+	if status := c.Query("status"); status != "" {
+		filters["status"] = status
+	}
+	if educatorIDStr := c.Query("educator_id"); educatorIDStr != "" {
+		if _, err := uuid.Parse(educatorIDStr); err == nil {
+			filters["educator_id"] = educatorIDStr
+		}
+	}
+	if institutionIDStr := c.Query("institution_id"); institutionIDStr != "" {
+		if _, err := uuid.Parse(institutionIDStr); err == nil {
+			filters["institution_id"] = institutionIDStr
+		}
+	}
+	if categoryIDStr := c.Query("category_id"); categoryIDStr != "" {
+		if _, err := uuid.Parse(categoryIDStr); err == nil {
+			filters["category_id"] = categoryIDStr
+		}
+	}
+	if search := c.Query("search"); search != "" {
+		filters["search"] = search
+	}
+	if accessType := c.Query("access_type"); accessType != "" {
+		filters["access_type"] = accessType
+	}
 
 	courses, total, err := h.service.ListCourses(c.Request.Context(), userID, isAuthenticated, offset, limit, filters)
 	if err != nil {
@@ -1434,6 +1489,12 @@ func (h *Handler) SubmitCourseForReview(c *gin.Context) {
 			response.Error(c, http.StatusBadRequest, "Invalid status transition", err.Error())
 			return
 		}
+		// Check for structured validation error
+		var validationErr *service.PublishValidationError
+		if errors.As(err, &validationErr) {
+			response.ValidationError(c, validationErr)
+			return
+		}
 		if errors.Is(err, service.ErrPublishValidation) {
 			response.Error(c, http.StatusBadRequest, "Course validation failed", err.Error())
 			return
@@ -1443,6 +1504,61 @@ func (h *Handler) SubmitCourseForReview(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, "Course submitted for review successfully", course)
+}
+
+// SubmitCourseForInstitutionReview godoc
+// @Summary      Submit a course for institution review
+// @Description  Submit a draft or revision-required course for institution review. Only the course educator can submit.
+// @Tags         courses
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path string true "Course UUID"
+// @Success      200 {object} response.Response{data=domain.Course}
+// @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Failure      403 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Router       /courses/{id}/submit-institution-review [post]
+func (h *Handler) SubmitCourseForInstitutionReview(c *gin.Context) {
+	userID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+
+	courseID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid course ID", "id must be a valid UUID")
+		return
+	}
+
+	course, err := h.service.SubmitCourseForInstitutionReview(c.Request.Context(), userID, courseID)
+	if err != nil {
+		if errors.Is(err, service.ErrCourseNotFound) {
+			response.Error(c, http.StatusNotFound, "Course not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrInvalidStatusTransition) {
+			response.Error(c, http.StatusBadRequest, "Invalid status transition", err.Error())
+			return
+		}
+		// Check for structured validation error
+		var validationErr *service.PublishValidationError
+		if errors.As(err, &validationErr) {
+			response.ValidationError(c, validationErr)
+			return
+		}
+		if errors.Is(err, service.ErrPublishValidation) {
+			response.Error(c, http.StatusBadRequest, "Course validation failed", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to submit course for institution review", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Course submitted for institution review successfully", course)
 }
 
 // ListPendingReviewCourses godoc
@@ -1862,4 +1978,249 @@ func (h *Handler) GetEntitlement(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, "Entitlement retrieved successfully", entitlement)
+}
+
+// -------- Institution review workflow handlers --------
+
+// ListInstitutionPendingReviewCourses godoc
+// @Summary      List courses pending institution review
+// @Description  List all courses with status 'institution_pending_review' for a specific institution. Institution representative only.
+// @Tags         courses
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institutionId path string true "Institution UUID"
+// @Param        page query int false "Page number" default(1)
+// @Param        limit query int false "Items per page" default(10)
+// @Success      200 {object} response.Response{data=listInstitutionPendingReviewResponse}
+// @Failure      401 {object} response.Response
+// @Failure      403 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Router       /institutions/{institutionId}/courses/pending-review [get]
+func (h *Handler) ListInstitutionPendingReviewCourses(c *gin.Context) {
+	representativeID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+
+	institutionID, err := parseUUIDParam(c, "institution_id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", "institutionId must be a valid UUID")
+		return
+	}
+
+	offset, limit := paginate(c)
+
+	courses, total, err := h.service.ListInstitutionPendingReviewCourses(c.Request.Context(), representativeID, institutionID, offset, limit)
+	if err != nil {
+		if errors.Is(err, service.ErrNotInstitutionRepresentative) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to list institution pending review courses", err.Error())
+		return
+	}
+
+	courseList := make([]interface{}, len(courses))
+	for i, course := range courses {
+		courseList[i] = course
+	}
+
+	response.Success(c, http.StatusOK, "Institution pending review courses retrieved successfully", listInstitutionPendingReviewResponse{
+		Courses: courseList,
+		Total:   total,
+		Offset:  offset,
+		Limit:   limit,
+	})
+}
+
+// ApproveCourseByInstitution godoc
+// @Summary      Approve a course pending institution review
+// @Description  Approve a course with status 'institution_pending_review' and forward it to admin review. Institution representative only.
+// @Tags         courses
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institutionId path string true "Institution UUID"
+// @Param        id path string true "Course UUID"
+// @Success      200 {object} response.Response{data=domain.Course}
+// @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Failure      403 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Router       /institutions/{institutionId}/courses/{id}/approve [post]
+func (h *Handler) ApproveCourseByInstitution(c *gin.Context) {
+	representativeID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+
+	institutionID, err := parseUUIDParam(c, "institution_id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", "institutionId must be a valid UUID")
+		return
+	}
+
+	courseID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid course ID", "id must be a valid UUID")
+		return
+	}
+
+	course, err := h.service.ApproveCourseByInstitution(c.Request.Context(), representativeID, institutionID, courseID)
+	if err != nil {
+		if errors.Is(err, service.ErrCourseNotFound) {
+			response.Error(c, http.StatusNotFound, "Course not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrNotInstitutionRepresentative) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrCourseNotInstitutionPendingReview) {
+			response.Error(c, http.StatusBadRequest, "Course not in institution pending review", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to approve course by institution", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Course approved by institution and forwarded to admin review", course)
+}
+
+// RequestCourseRevisionsByInstitution godoc
+// @Summary      Request revisions for a course pending institution review
+// @Description  Request revisions for a course with status 'institution_pending_review'. Institution representative only. Requires feedback.
+// @Tags         courses
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institutionId path string true "Institution UUID"
+// @Param        id path string true "Course UUID"
+// @Param        request body institutionRequestRevisionsRequest true "Revision feedback"
+// @Success      200 {object} response.Response{data=domain.Course}
+// @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Failure      403 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Router       /institutions/{institutionId}/courses/{id}/request-revisions [post]
+func (h *Handler) RequestCourseRevisionsByInstitution(c *gin.Context) {
+	representativeID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+
+	institutionID, err := parseUUIDParam(c, "institution_id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", "institutionId must be a valid UUID")
+		return
+	}
+
+	courseID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid course ID", "id must be a valid UUID")
+		return
+	}
+
+	var req institutionRequestRevisionsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ValidationError(c, err)
+		return
+	}
+
+	course, err := h.service.RequestCourseRevisionsByInstitution(c.Request.Context(), representativeID, institutionID, courseID, req.Feedback)
+	if err != nil {
+		if errors.Is(err, service.ErrCourseNotFound) {
+			response.Error(c, http.StatusNotFound, "Course not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrNotInstitutionRepresentative) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrCourseNotInstitutionPendingReview) {
+			response.Error(c, http.StatusBadRequest, "Course not in institution pending review", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrReviewFeedbackRequired) {
+			response.Error(c, http.StatusBadRequest, "Feedback required", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to request revisions by institution", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Revisions requested by institution successfully", course)
+}
+
+// RejectCourseByInstitution godoc
+// @Summary      Reject a course pending institution review
+// @Description  Reject a course with status 'institution_pending_review'. Institution representative only. Requires reason.
+// @Tags         courses
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        institutionId path string true "Institution UUID"
+// @Param        id path string true "Course UUID"
+// @Param        request body institutionRejectCourseRequest true "Rejection reason"
+// @Success      200 {object} response.Response{data=domain.Course}
+// @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Failure      403 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Router       /institutions/{institutionId}/courses/{id}/reject [post]
+func (h *Handler) RejectCourseByInstitution(c *gin.Context) {
+	representativeID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+
+	institutionID, err := parseUUIDParam(c, "institution_id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid institution ID", "institutionId must be a valid UUID")
+		return
+	}
+
+	courseID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid course ID", "id must be a valid UUID")
+		return
+	}
+
+	var req institutionRejectCourseRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ValidationError(c, err)
+		return
+	}
+
+	course, err := h.service.RejectCourseByInstitution(c.Request.Context(), representativeID, institutionID, courseID, req.Reason)
+	if err != nil {
+		if errors.Is(err, service.ErrCourseNotFound) {
+			response.Error(c, http.StatusNotFound, "Course not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrNotInstitutionRepresentative) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrCourseNotInstitutionPendingReview) {
+			response.Error(c, http.StatusBadRequest, "Course not in institution pending review", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrReviewFeedbackRequired) {
+			response.Error(c, http.StatusBadRequest, "Reason required", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to reject course by institution", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Course rejected by institution successfully", course)
 }

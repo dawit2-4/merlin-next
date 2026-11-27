@@ -61,7 +61,7 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
             for successfully completing the course
           </p>
           <h3 className="text-xl font-bold text-slate-900 mb-1">
-            "{courseTitle}"
+            &ldquo;{courseTitle}&rdquo;
           </h3>
           <p className="text-xs text-slate-500 mt-1">
             AdadiNEXT Learning Platform
