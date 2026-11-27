@@ -64,6 +64,9 @@ export interface Course {
   category_id?: string;
   institution_id: string;
   educator_id: string;
+  // Populated via joins on backend
+  educator_name?: string;
+  institution_name?: string;
   price?: number;
   currency: string;
   status: CourseStatus;
@@ -75,6 +78,7 @@ export interface Course {
   review_feedback?: string;
   created_at: string;
   updated_at: string;
+  students_count?: number;
 }
 
 export interface CourseModule {

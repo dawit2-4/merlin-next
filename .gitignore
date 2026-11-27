@@ -13,3 +13,4 @@
 # Go build artifacts
 *.exe
 *.out
+node_modules/

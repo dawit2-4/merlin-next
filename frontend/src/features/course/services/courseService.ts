@@ -106,6 +106,14 @@ export const courseService = {
     return res.data!;
   },
 
+  async submitCourseForInstitutionReview(courseId: string): Promise<Course> {
+    const res = await apiRequest<Course>(`/courses/${courseId}/submit-institution-review`, {
+      method: "POST",
+    });
+
+    return res.data!;
+  },
+
   // -------- Review workflow (admin) --------
 
   async listPendingReviewCourses(params?: { page?: number; limit?: number }): Promise<{ courses: Course[]; total: number; offset: number; limit: number }> {
@@ -141,6 +149,55 @@ export const courseService = {
 
   async rejectCourse(courseId: string, reason: string): Promise<Course> {
     const res = await apiRequest<Course>(`/admin/courses/${courseId}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+
+    return res.data!;
+  },
+
+  // -------- Review workflow (institution) --------
+
+  async listInstitutionPendingReviewCourses(
+    institutionId: string,
+    params?: { page?: number; limit?: number }
+  ): Promise<{ courses: Course[]; total: number; offset: number; limit: number }> {
+    const queryParams = new URLSearchParams();
+    if (params?.page) queryParams.set("page", String(params.page));
+    if (params?.limit) queryParams.set("limit", String(params.limit));
+    const query = queryParams.toString() ? `?${queryParams.toString()}` : "";
+
+    const res = await apiRequest<{ courses: Course[]; total: number; offset: number; limit: number }>(
+      `/institutions/${institutionId}/courses/pending-review${query}`,
+      { method: "GET" }
+    );
+
+    return res.data!;
+  },
+
+  async approveCourseByInstitution(institutionId: string, courseId: string): Promise<Course> {
+    const res = await apiRequest<Course>(`/institutions/${institutionId}/courses/${courseId}/approve`, {
+      method: "POST",
+    });
+
+    return res.data!;
+  },
+
+  async requestCourseRevisionsByInstitution(
+    institutionId: string,
+    courseId: string,
+    feedback: string
+  ): Promise<Course> {
+    const res = await apiRequest<Course>(`/institutions/${institutionId}/courses/${courseId}/request-revisions`, {
+      method: "POST",
+      body: JSON.stringify({ feedback }),
+    });
+
+    return res.data!;
+  },
+
+  async rejectCourseByInstitution(institutionId: string, courseId: string, reason: string): Promise<Course> {
+    const res = await apiRequest<Course>(`/institutions/${institutionId}/courses/${courseId}/reject`, {
       method: "POST",
       body: JSON.stringify({ reason }),
     });

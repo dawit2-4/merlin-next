@@ -24,6 +24,7 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
   onClose,
   initialData,
 }) => {
+  void lessonId; // Used for API context, not directly in component
   const [data, setData] = useState({
     title: initialData?.title || "",
     file_url: initialData?.file_url || "",

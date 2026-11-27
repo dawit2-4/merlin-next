@@ -37,7 +37,7 @@ import { InstitutionOnboardingModal } from "@/features/institution/components/In
 import { courseService } from "@/features/course/services/courseService";
 import type { Course } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
-import { Plus, CheckCircle2, Clock, Info, XCircle } from "lucide-react";
+import { Plus, CheckCircle2, Clock, Info, XCircle, FileCheck, CheckCircle, XCircle as XCircleIcon, AlertCircle } from "lucide-react";
 
 interface InstitutionDashboardScreenProps {
   onLogout?: () => void;
@@ -63,6 +63,14 @@ export const InstitutionDashboardScreen: React.FC<
   const [isWhatsNewOpen, setIsWhatsNewOpen] = useState(false);
   const [selectedCalendarEvent, setSelectedCalendarEvent] =
     useState<CalendarEvent | null>(null);
+
+  // Course review modals
+  const [showRequestRevisionsModal, setShowRequestRevisionsModal] = useState(false);
+  const [requestRevisionsCourseId, setRequestRevisionsCourseId] = useState<string | null>(null);
+  const [requestRevisionsFeedback, setRequestRevisionsFeedback] = useState("");
+  const [showRejectCourseModal, setShowRejectCourseModal] = useState(false);
+  const [rejectCourseId, setRejectCourseId] = useState<string | null>(null);
+  const [rejectCourseReason, setRejectCourseReason] = useState("");
 
   // Feedback toast message
   const [toastMessage, setToastMessage] = useState<{
@@ -99,6 +107,11 @@ export const InstitutionDashboardScreen: React.FC<
   // Institution-scoped Courses data
   const [courses, setCourses] = useState<Course[]>([]);
   const [coursesLoading, setCoursesLoading] = useState<boolean>(false);
+
+  // Institution Course Review data
+  const [pendingReviewCourses, setPendingReviewCourses] = useState<Course[]>([]);
+  const [pendingReviewLoading, setPendingReviewLoading] = useState<boolean>(false);
+  const [reviewActionLoading, setReviewActionLoading] = useState<string | null>(null);
 
   useEffect(() => {
     if (!instData?.id) return;
@@ -174,6 +187,32 @@ export const InstitutionDashboardScreen: React.FC<
       })
       .finally(() => {
         if (isSubscribed) setCoursesLoading(false);
+      });
+
+    return () => {
+      isSubscribed = false;
+    };
+  }, [instData?.id]);
+
+  // Fetch institution pending review courses
+  useEffect(() => {
+    if (!instData?.id) return;
+
+    let isSubscribed = true;
+    setPendingReviewLoading(true);
+
+    courseService
+      .listInstitutionPendingReviewCourses(instData.id)
+      .then((res) => {
+        if (!isSubscribed) return;
+        setPendingReviewCourses(res.courses);
+      })
+      .catch((err) => {
+        console.warn("Could not fetch institution pending review courses:", err);
+        setPendingReviewCourses([]);
+      })
+      .finally(() => {
+        if (isSubscribed) setPendingReviewLoading(false);
       });
 
     return () => {
@@ -404,6 +443,70 @@ export const InstitutionDashboardScreen: React.FC<
         emails.length === 1 ? "invitation" : "invitations"
       } successfully!`,
     );
+  };
+
+  // Institution Course Review handlers
+  const handleApproveCourse = async (courseId: string) => {
+    if (!instData?.id) return;
+    setReviewActionLoading(courseId);
+    try {
+      await courseService.approveCourseByInstitution(instData.id, courseId);
+      setPendingReviewCourses((prev) => prev.filter((c) => c.id !== courseId));
+      showToast("Course approved and forwarded to admin review");
+    } catch (err) {
+      console.error("Failed to approve course:", err);
+      showToast("Failed to approve course", "info");
+    } finally {
+      setReviewActionLoading(null);
+    }
+  };
+
+  const handleRequestRevisions = (courseId: string) => {
+    setRequestRevisionsCourseId(courseId);
+    setRequestRevisionsFeedback("");
+    setShowRequestRevisionsModal(true);
+  };
+
+  const handleRequestRevisionsConfirm = async () => {
+    if (!instData?.id || !requestRevisionsCourseId || !requestRevisionsFeedback.trim()) return;
+    setReviewActionLoading(requestRevisionsCourseId);
+    try {
+      await courseService.requestCourseRevisionsByInstitution(instData.id, requestRevisionsCourseId, requestRevisionsFeedback.trim());
+      setPendingReviewCourses((prev) => prev.filter((c) => c.id !== requestRevisionsCourseId));
+      showToast("Revisions requested successfully");
+    } catch (err) {
+      console.error("Failed to request revisions:", err);
+      showToast("Failed to request revisions", "info");
+    } finally {
+      setReviewActionLoading(null);
+      setShowRequestRevisionsModal(false);
+      setRequestRevisionsCourseId(null);
+      setRequestRevisionsFeedback("");
+    }
+  };
+
+  const handleRejectCourse = (courseId: string) => {
+    setRejectCourseId(courseId);
+    setRejectCourseReason("");
+    setShowRejectCourseModal(true);
+  };
+
+  const handleRejectCourseConfirm = async () => {
+    if (!instData?.id || !rejectCourseId || !rejectCourseReason.trim()) return;
+    setReviewActionLoading(rejectCourseId);
+    try {
+      await courseService.rejectCourseByInstitution(instData.id, rejectCourseId, rejectCourseReason.trim());
+      setPendingReviewCourses((prev) => prev.filter((c) => c.id !== rejectCourseId));
+      showToast("Course rejected successfully");
+    } catch (err) {
+      console.error("Failed to reject course:", err);
+      showToast("Failed to reject course", "info");
+    } finally {
+      setReviewActionLoading(null);
+      setShowRejectCourseModal(false);
+      setRejectCourseId(null);
+      setRejectCourseReason("");
+    }
   };
 
   return (
@@ -769,6 +872,113 @@ export const InstitutionDashboardScreen: React.FC<
             </div>
           )}
 
+          {/* Dedicated Tab View: Course Review */}
+          {activeNav === "course-review" && (
+            <div className="w-full space-y-6">
+              <div className="p-6 rounded-3xl bg-white border border-slate-200/80 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="font-heading font-extrabold text-2xl text-slate-900 tracking-tight flex items-center gap-2">
+                    <FileCheck className="w-6 h-6 text-brand-orange" />
+                    Course Review
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Review and approve courses submitted by educators before they go to admin review.
+                  </p>
+                </div>
+              </div>
+
+              {pendingReviewLoading ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {[1, 2, 3].map((i) => (
+                    <div
+                      key={i}
+                      className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs animate-pulse"
+                    >
+                      <h4 className="font-heading font-bold text-base text-slate-200">
+                        Loading course&hellip;
+                      </h4>
+                    </div>
+                  ))}
+                </div>
+              ) : pendingReviewCourses.length === 0 ? (
+                <div className="bg-white rounded-3xl p-12 border border-slate-200/80 shadow-xs text-center">
+                  <FileCheck className="w-12 h-12 text-slate-300 mx-auto mb-4" />
+                  <h3 className="font-heading font-bold text-lg text-slate-900 mb-2">
+                    No Courses Pending Review
+                  </h3>
+                  <p className="text-slate-500 text-sm max-w-md mx-auto">
+                    All courses have been reviewed. New submissions will appear here.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {pendingReviewCourses.map((course) => (
+                    <div
+                      key={course.id}
+                      className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs space-y-4 hover:shadow-sm transition-shadow"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-3 flex-wrap">
+                            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-700 uppercase tracking-wider">
+                              Institution Review
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-700 uppercase tracking-wider">
+                              {course.level}
+                            </span>
+                            <span className="text-xs text-slate-400 font-medium">
+                              by {course.educator_name || "Educator"}
+                            </span>
+                          </div>
+                          <h4 className="font-heading font-bold text-lg text-slate-900 mt-2 line-clamp-2">
+                            {course.title}
+                          </h4>
+                          <p className="text-sm text-slate-500 mt-1 line-clamp-2">
+                            {course.short_description || course.description}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => handleRequestRevisions(course.id)}
+                            disabled={reviewActionLoading === course.id}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            <AlertCircle className="w-3.5 h-3.5" />
+                            <span>Request Revisions</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRejectCourse(course.id)}
+                            disabled={reviewActionLoading === course.id}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            <XCircleIcon className="w-3.5 h-3.5" />
+                            <span>Reject</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleApproveCourse(course.id)}
+                            disabled={reviewActionLoading === course.id}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-xs font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            <CheckCircle className="w-3.5 h-3.5" />
+                            <span>Approve</span>
+                          </button>
+                        </div>
+                      </div>
+                      {reviewActionLoading === course.id && (
+                        <div className="flex items-center justify-center py-2">
+                          <div className="w-5 h-5 border-2 border-brand-orange border-t-transparent rounded-full animate-spin" />
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Dedicated Tab View: Invitations Management */}
           {activeNav === "invitations" && (
             <InstitutionInvitationsSection
@@ -872,6 +1082,114 @@ export const InstitutionDashboardScreen: React.FC<
             window.location.reload();
           }}
         />
+      )}
+
+      {/* Request Revisions Modal */}
+      {showRequestRevisionsModal && requestRevisionsCourseId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden animate-in fade-in-0 zoom-in-95 duration-200">
+            <div className="p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center">
+                  <AlertCircle className="w-5 h-5 text-amber-600" />
+                </div>
+                <h3 className="font-heading font-extrabold text-lg text-slate-900">Request Revisions</h3>
+              </div>
+              <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
+                Please provide specific feedback for the educator on what needs to be revised.
+              </p>
+              <textarea
+                value={requestRevisionsFeedback}
+                onChange={(e) => setRequestRevisionsFeedback(e.target.value)}
+                placeholder="Enter your feedback here..."
+                rows={5}
+                className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-[#FF6000] focus:ring-4 focus:ring-orange-500/10 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              />
+              <div className="flex items-center justify-end gap-3 mt-6">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRequestRevisionsModal(false);
+                    setRequestRevisionsCourseId(null);
+                    setRequestRevisionsFeedback("");
+                  }}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRequestRevisionsConfirm}
+                  disabled={!requestRevisionsFeedback.trim() || reviewActionLoading === requestRevisionsCourseId}
+                  className="px-4 py-2.5 rounded-xl bg-amber-600 text-white text-sm font-semibold hover:bg-amber-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {reviewActionLoading === requestRevisionsCourseId ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin inline-block mr-2" />
+                      Requesting...
+                    </>
+                  ) : (
+                    "Request Revisions"
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reject Course Modal */}
+      {showRejectCourseModal && rejectCourseId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden animate-in fade-in-0 zoom-in-95 duration-200">
+            <div className="p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-xl bg-rose-100 flex items-center justify-center">
+                  <XCircle className="w-5 h-5 text-rose-600" />
+                </div>
+                <h3 className="font-heading font-extrabold text-lg text-slate-900">Reject Course</h3>
+              </div>
+              <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
+                Please provide a reason for rejecting this course. The educator will see this reason.
+              </p>
+              <textarea
+                value={rejectCourseReason}
+                onChange={(e) => setRejectCourseReason(e.target.value)}
+                placeholder="Enter rejection reason here..."
+                rows={5}
+                className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-[#FF6000] focus:ring-4 focus:ring-orange-500/10 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              />
+              <div className="flex items-center justify-end gap-3 mt-6">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRejectCourseModal(false);
+                    setRejectCourseId(null);
+                    setRejectCourseReason("");
+                  }}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRejectCourseConfirm}
+                  disabled={!rejectCourseReason.trim() || reviewActionLoading === rejectCourseId}
+                  className="px-4 py-2.5 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {reviewActionLoading === rejectCourseId ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin inline-block mr-2" />
+                      Rejecting...
+                    </>
+                  ) : (
+                    "Reject Course"
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

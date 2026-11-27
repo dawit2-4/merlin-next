@@ -1,6 +1,7 @@
 package response
 
 import (
+	"github.com/adadiko-org/NEXT/backend/internal/modules/course/service"
 	"github.com/gin-gonic/gin"
 )
 
@@ -39,5 +40,21 @@ func Error(c *gin.Context, statusCode int, message string, err any) {
 
 // ValidationError writes a 422 Unprocessable Entity or 400 Bad Request error response.
 func ValidationError(c *gin.Context, err error) {
+	// Check if it's a structured publish validation error
+	if validationErr, ok := err.(*service.PublishValidationError); ok {
+		c.JSON(422, Response{
+			Success: false,
+			Message: "Publish validation failed",
+			Error: map[string]any{
+				"missing_title":        validationErr.MissingTitle,
+				"missing_description":  validationErr.MissingDescription,
+				"missing_category":     validationErr.MissingCategory,
+				"missing_modules":      validationErr.MissingModules,
+				"missing_lessons":      validationErr.MissingLessons,
+			},
+		})
+		return
+	}
+	// Fallback to generic validation error
 	Error(c, 422, "Validation failed", err.Error())
 }

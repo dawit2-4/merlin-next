@@ -1,14 +1,34 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, ArrowLeft, ChevronLeft } from "lucide-react";
+import {
+  Loader2,
+  ArrowLeft,
+  ChevronLeft,
+  BookOpen,
+  RefreshCw,
+  AlertCircle,
+  CheckCircle2,
+  GraduationCap,
+  PlayCircle,
+} from "lucide-react";
+
 import { AuthProvider, useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services";
 import { LessonPlayer } from "@/features/course/components/LessonPlayer";
 import { LessonCurriculumSidebar } from "@/features/course/components/LessonCurriculumSidebar";
 import { CourseCompletionCelebration } from "@/features/course/components/CourseCompletionCelebration";
-import type { Course, Lesson, Enrollment, LessonMaterial, CourseMaterial, CourseModule, CourseModuleWithLessons, CourseCertificate } from "@/types/course";
+
+import type {
+  Course,
+  Lesson,
+  Enrollment,
+  LessonMaterial,
+  CourseMaterial,
+  CourseModuleWithLessons,
+  CourseCertificate,
+} from "@/types/course";
 
 interface CourseLearnPageProps {
   params: Promise<{ id: string; lessonId: string }>;
@@ -22,253 +42,403 @@ function CourseLearnPageContent({ params }: CourseLearnPageProps) {
   const [modules, setModules] = useState<CourseModuleWithLessons[]>([]);
   const [currentLesson, setCurrentLesson] = useState<Lesson | null>(null);
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
+
   const [completedLessonIds, setCompletedLessonIds] = useState<string[]>([]);
   const [lessonMaterials, setLessonMaterials] = useState<LessonMaterial[]>([]);
   const [courseMaterials, setCourseMaterials] = useState<CourseMaterial[]>([]);
+
   const [prevLessonId, setPrevLessonId] = useState<string | null>(null);
   const [nextLessonId, setNextLessonId] = useState<string | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showCompletion, setShowCompletion] = useState(false);
-  const [certificate, setCertificate] = useState<CourseCertificate | null>(null);
 
+  const [showCompletion, setShowCompletion] = useState(false);
+  const [certificate, setCertificate] = useState<CourseCertificate | null>(
+    null,
+  );
+
+  // Resolve route parameters.
+  const [courseId, setCourseId] = useState<string | null>(null);
+  const [lessonId, setLessonId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    params.then(({ id, lessonId: currentId }) => {
+      if (!cancelled) {
+        setCourseId(id);
+        setLessonId(currentId);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [params]);
+
+  // Flatten lessons for navigation and progress calculations.
+  const allLessons = useMemo(() => {
+    return modules.flatMap((module) => module.lessons ?? []);
+  }, [modules]);
+
+  const totalLessons = allLessons.length;
+
+  const progressPercentage = useMemo(() => {
+    if (totalLessons === 0) return 0;
+
+    return Math.min(
+      100,
+      Math.round((completedLessonIds.length / totalLessons) * 100),
+    );
+  }, [completedLessonIds.length, totalLessons]);
+
+  // Load course, modules, lessons, enrollment and progress.
   const fetchData = useCallback(async () => {
+    if (!courseId || !lessonId) return;
+
     try {
       setLoading(true);
       setError(null);
 
-      // Get params
-      const { id: cId, lessonId: lId } = await params;
+      // Reset page state to prevent showing stale course information.
+      setCourse(null);
+      setModules([]);
+      setCurrentLesson(null);
+      setEnrollment(null);
+      setCompletedLessonIds([]);
+      setLessonMaterials([]);
+      setCourseMaterials([]);
+      setPrevLessonId(null);
+      setNextLessonId(null);
+      setCertificate(null);
+      setShowCompletion(false);
 
-      // Fetch course
-      const courseData = await courseService.getCourse(cId);
+      // Load course and modules.
+      const [courseData, modulesData] = await Promise.all([
+        courseService.getCourse(courseId),
+        courseService.listCourseModules(courseId),
+      ]);
+
       setCourse(courseData);
 
-      // Fetch modules with lessons
-      const modulesData = await courseService.listCourseModules(cId);
-      const modulesWithLessons = await Promise.all(
+      // Load lessons for every module concurrently.
+      const modulesWithLessons: CourseModuleWithLessons[] = await Promise.all(
         modulesData.map(async (module) => {
-          const lessons = await courseService.listLessons(cId, module.id);
-          return { ...module, lessons } as CourseModuleWithLessons;
-        })
+          try {
+            const lessons = await courseService.listLessons(
+              courseId,
+              module.id,
+            );
+
+            return {
+              ...module,
+              lessons: lessons ?? [],
+            };
+          } catch {
+            return {
+              ...module,
+              lessons: [],
+            };
+          }
+        }),
       );
+
       setModules(modulesWithLessons);
 
-      // Find current lesson and get context
-      let foundLesson: Lesson | null = null;
-      let foundModule: CourseModule | null = null;
-      let prevId: string | null = null;
-      let nextId: string | null = null;
+      // Flatten lessons into one ordered list.
+      const lessons = modulesWithLessons.flatMap(
+        (module) => module.lessons ?? [],
+      );
 
-      for (let i = 0; i < modulesWithLessons.length; i++) {
-        const mod = modulesWithLessons[i];
-        const lessonIndex = mod.lessons?.findIndex((l) => l.id === lId) ?? -1;
-        if (lessonIndex !== -1) {
-          foundModule = mod;
-          foundLesson = mod.lessons![lessonIndex];
+      // Locate the lesson.
+      const currentIndex = lessons.findIndex(
+        (lesson) => lesson.id === lessonId,
+      );
 
-          // Previous lesson
-          if (lessonIndex > 0) {
-            prevId = mod.lessons![lessonIndex - 1].id;
-          } else if (i > 0) {
-            // Last lesson of previous module
-            const prevModule = modulesWithLessons[i - 1];
-            if (prevModule.lessons && prevModule.lessons.length > 0) {
-              prevId = prevModule.lessons[prevModule.lessons.length - 1].id;
-            }
-          }
-
-          // Next lesson
-          if (lessonIndex < (mod.lessons?.length ?? 0) - 1) {
-            nextId = mod.lessons![lessonIndex + 1].id;
-          } else if (i < modulesWithLessons.length - 1) {
-            // First lesson of next module
-            const nextModule = modulesWithLessons[i + 1];
-            if (nextModule.lessons && nextModule.lessons.length > 0) {
-              nextId = nextModule.lessons[0].id;
-            }
-          }
-          break;
-        }
+      if (currentIndex === -1) {
+        throw new Error("Lesson not found in this course.");
       }
 
-      if (!foundLesson) {
-        throw new Error("Lesson not found");
-      }
+      const foundLesson = lessons[currentIndex];
 
-      // Set context
       setCurrentLesson(foundLesson);
-      setPrevLessonId(prevId);
-      setNextLessonId(nextId);
 
-      // Get enrollment if user is logged in
+      // Navigation IDs.
+      setPrevLessonId(currentIndex > 0 ? lessons[currentIndex - 1].id : null);
+
+      setNextLessonId(
+        currentIndex < lessons.length - 1 ? lessons[currentIndex + 1].id : null,
+      );
+
+      // Fetch enrollment.
       let enrollmentData: Enrollment | null = null;
+
       if (user) {
         try {
           const enrollments = await courseService.listEnrollments();
-          enrollmentData = enrollments.find((e) => e.course_id === cId) || null;
+
+          enrollmentData =
+            enrollments.find((item) => item.course_id === courseId) ?? null;
+
           setEnrollment(enrollmentData);
         } catch {
-          // Not enrolled, continue with preview access
+          // Enrollment information is optional for preview access.
         }
       }
 
-      // Fetch lesson with enrollment for full content
-      if (foundModule) {
-        const enrollmentId = enrollmentData?.id;
-        const fullLesson = await courseService.getLesson(cId, foundModule.id, lId, enrollmentId || undefined);
-        setCurrentLesson(fullLesson);
+      // Fetch full lesson details.
+      const fullLesson = await courseService.getLesson(
+        courseId,
+        foundLesson.module_id,
+        lessonId,
+        enrollmentData?.id || undefined,
+      );
 
-        // Fetch materials
+      setCurrentLesson(fullLesson);
+
+      // Load materials independently.
+      const [lessonMaterialsResult, courseMaterialsResult] =
+        await Promise.allSettled([
+          courseService.listLessonMaterials(
+            courseId,
+            foundLesson.module_id,
+            lessonId,
+          ),
+          courseService.listCourseMaterials(courseId),
+        ]);
+
+      if (lessonMaterialsResult.status === "fulfilled") {
+        setLessonMaterials(lessonMaterialsResult.value ?? []);
+      }
+
+      if (courseMaterialsResult.status === "fulfilled") {
+        setCourseMaterials(courseMaterialsResult.value ?? []);
+      }
+
+      // Load progress for enrolled learners.
+      if (enrollmentData) {
         try {
-          const [lessonMats, courseMats] = await Promise.all([
-            courseService.listLessonMaterials(cId, foundModule.id, lId),
-            courseService.listCourseMaterials(cId),
-          ]);
-          setLessonMaterials(lessonMats);
-          setCourseMaterials(courseMats);
-        } catch {
-          // Materials optional
-        }
+          const progressData = await courseService.getCourseProgress(
+            enrollmentData.id,
+          );
 
-        // Fetch progress if enrolled
-        if (enrollmentData) {
-          try {
-            const progressData = await courseService.getCourseProgress(enrollmentData.id);
-            setCompletedLessonIds(progressData.completedLessonIds);
+          const completedIds = progressData.completedLessonIds ?? [];
 
-            // Check if course is complete
-            if (progressData.percentage === 100 && !certificate) {
-              try {
-                const cert = await courseService.getCertificate(enrollmentData.id);
-                setCertificate(cert);
-                setShowCompletion(true);
-              } catch {
-                // Certificate not yet issued
-              }
+          setCompletedLessonIds(completedIds);
+
+          // Check for an existing certificate if the course is complete.
+          if (progressData.percentage === 100) {
+            try {
+              const existingCertificate = await courseService.getCertificate(
+                enrollmentData.id,
+              );
+
+              setCertificate(existingCertificate);
+            } catch {
+              // Certificate may not yet exist.
             }
-          } catch {
-            // Progress optional
           }
+        } catch {
+          // Progress is optional.
         }
       }
     } catch (err) {
       console.error("Failed to load lesson:", err);
-      setError(err instanceof Error ? err.message : "Failed to load lesson");
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong while loading this lesson.",
+      );
     } finally {
       setLoading(false);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params, user]);
+  }, [courseId, lessonId, user]);
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  const handleLessonClick = useCallback((lessonId: string) => {
-    if (course) {
-      router.push(`/courses/${course.id}/learn/${lessonId}`);
+    if (courseId && lessonId) {
+      fetchData();
     }
-  }, [router, course]);
+  }, [fetchData, courseId, lessonId]);
+
+  // Lesson navigation.
+  const handleLessonClick = useCallback(
+    (targetLessonId: string) => {
+      if (!course) return;
+
+      router.push(`/courses/${course.id}/learn/${targetLessonId}`);
+    },
+    [router, course],
+  );
 
   const handlePrevClick = useCallback(() => {
-    if (prevLessonId && course) {
-      router.push(`/courses/${course.id}/learn/${prevLessonId}`);
-    }
+    if (!prevLessonId || !course) return;
+
+    router.push(`/courses/${course.id}/learn/${prevLessonId}`);
   }, [router, course, prevLessonId]);
 
   const handleNextClick = useCallback(() => {
-    if (nextLessonId && course) {
-      router.push(`/courses/${course.id}/learn/${nextLessonId}`);
-    }
+    if (!nextLessonId || !course) return;
+
+    router.push(`/courses/${course.id}/learn/${nextLessonId}`);
   }, [router, course, nextLessonId]);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const handleToggleComplete = useCallback(async (completed: boolean) => {
-    if (!enrollment || !currentLesson) return;
+  // Update lesson completion.
+  const handleToggleComplete = useCallback(
+    async (completed: boolean) => {
+      if (!enrollment || !currentLesson) return;
 
-    try {
-      await courseService.updateLessonProgress(enrollment.id, currentLesson.id, completed);
+      const lessonIdToUpdate = currentLesson.id;
 
-      if (completed) {
-        setCompletedLessonIds((prev) => [...prev, currentLesson.id]);
+      const wasCompleted = completedLessonIds.includes(lessonIdToUpdate);
 
-        // Check if course is now complete
-        const progressData = await courseService.getCourseProgress(enrollment.id);
-        if (progressData.percentage === 100) {
-          try {
-            const cert = await courseService.issueCertificate(enrollment.id);
-            setCertificate(cert);
-            setShowCompletion(true);
-          } catch {
-            // Certificate might already exist
-            const cert = await courseService.getCertificate(enrollment.id);
-            setCertificate(cert);
-            setShowCompletion(true);
+      // Prevent unnecessary API calls.
+      if (wasCompleted === completed) return;
+
+      // Optimistic update.
+      setCompletedLessonIds((previous) =>
+        completed
+          ? Array.from(new Set([...previous, lessonIdToUpdate]))
+          : previous.filter((id) => id !== lessonIdToUpdate),
+      );
+
+      try {
+        await courseService.updateLessonProgress(
+          enrollment.id,
+          lessonIdToUpdate,
+          completed,
+        );
+
+        // Refresh progress after completion.
+        if (completed) {
+          const progressData = await courseService.getCourseProgress(
+            enrollment.id,
+          );
+
+          const completedIds = progressData.completedLessonIds ?? [];
+
+          setCompletedLessonIds(completedIds);
+
+          if (progressData.percentage === 100) {
+            let issuedCertificate: CourseCertificate | null = null;
+
+            try {
+              issuedCertificate = await courseService.issueCertificate(
+                enrollment.id,
+              );
+            } catch {
+              // Certificate may already exist.
+              try {
+                issuedCertificate = await courseService.getCertificate(
+                  enrollment.id,
+                );
+              } catch {
+                issuedCertificate = null;
+              }
+            }
+
+            if (issuedCertificate) {
+              setCertificate(issuedCertificate);
+              setShowCompletion(true);
+            }
           }
         }
-      } else {
-        setCompletedLessonIds((prev) => prev.filter((id) => id !== currentLesson.id));
-      }
-    } catch (err) {
-      console.error("Failed to update progress:", err);
-      // Revert optimistic update on error
-      if (completed) {
-        setCompletedLessonIds((prev) => prev.filter((id) => id !== currentLesson.id));
-      } else {
-        setCompletedLessonIds((prev) => [...prev, currentLesson.id]);
-      }
-    }
-  }, [enrollment, currentLesson]);
+      } catch (err) {
+        console.error("Failed to update lesson progress:", err);
 
-  const canAccessLesson = useCallback((lesson: Lesson) => {
-    if (!user) {
-      // Non-logged in users can only access preview lessons
+        // Revert optimistic update.
+        setCompletedLessonIds((previous) =>
+          wasCompleted
+            ? Array.from(new Set([...previous, lessonIdToUpdate]))
+            : previous.filter((id) => id !== lessonIdToUpdate),
+        );
+      }
+    },
+    [enrollment, currentLesson, completedLessonIds],
+  );
+
+  // Access control UI.
+  const canAccessLesson = useCallback(
+    (lesson: Lesson) => {
+      if (!user) {
+        return lesson.is_preview;
+      }
+
+      if (enrollment) {
+        return true;
+      }
+
       return lesson.is_preview;
-    }
-    if (course?.access_type === "free") {
-      // Free course - enrolled users can access all, non-enrolled can preview
-      return enrollment ? true : lesson.is_preview;
-    }
-    // Premium course - enrolled users can navigate (backend checks entitlement), non-enrolled can only preview
-    return enrollment ? true : lesson.is_preview;
-  }, [user, enrollment, course]);
+    },
+    [user, enrollment],
+  );
 
   const isPreviewLesson = useCallback((lesson: Lesson) => {
     return lesson.is_preview;
   }, []);
 
+  // Loading state.
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          {/* Header skeleton */}
+          <div className="h-16 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 animate-pulse mb-8" />
+
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-8">
-            <div className="animate-pulse space-y-6">
-              <div className="h-96 bg-slate-100 rounded-3xl" />
-              <div className="h-32 bg-slate-100 rounded-3xl" />
+            <div className="space-y-6">
+              <div className="aspect-video bg-slate-200 dark:bg-slate-800 rounded-3xl animate-pulse" />
+
+              <div className="h-32 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 animate-pulse" />
             </div>
-            <div className="hidden lg:block h-[calc(100vh-4rem)] bg-slate-100 rounded-3xl" />
+
+            <div className="hidden lg:block h-[calc(100vh-8rem)] bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 animate-pulse" />
+          </div>
+
+          <div className="flex items-center justify-center gap-2 mt-8 text-sm text-slate-500">
+            <Loader2 className="w-4 h-4 animate-spin text-[#FF6000]" />
+            Loading your learning experience...
           </div>
         </div>
       </div>
     );
   }
 
-  if (error || !currentLesson) {
+  // Error state.
+  if (error || !currentLesson || !course) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="max-w-md mx-auto px-4 text-center">
-          <div className="bg-white rounded-3xl border border-slate-200 p-8">
-            <div className="w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-4 text-slate-400">
-              <Loader2 className="w-8 h-8" />
-            </div>
-            <h1 className="text-xl font-bold text-slate-900 mb-2">Unable to load lesson</h1>
-            <p className="text-slate-500 mb-6">{error || "Lesson not found"}</p>
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center px-4 py-12">
+        <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm p-8 text-center">
+          <div className="w-16 h-16 rounded-2xl bg-red-50 dark:bg-red-950/30 flex items-center justify-center mx-auto mb-5">
+            <AlertCircle className="w-8 h-8 text-red-500" />
+          </div>
+
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white mb-2">
+            Unable to load lesson
+          </h1>
+
+          <p className="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
+            {error || "We couldn't find the lesson you're looking for."}
+          </p>
+
+          <div className="flex flex-col sm:flex-row gap-3">
             <button
-              onClick={() => router.back()}
-              className="px-6 py-3 bg-[#FF6000] text-white rounded-xl font-medium hover:bg-[#E85500] transition-colors"
+              type="button"
+              onClick={fetchData}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#FF6000] hover:bg-[#E85500] text-white rounded-xl font-semibold transition-colors"
             >
-              Go Back
+              <RefreshCw className="w-4 h-4" />
+              Try again
+            </button>
+
+            <button
+              type="button"
+              onClick={() => router.back()}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl font-semibold transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Go back
             </button>
           </div>
         </div>
@@ -276,40 +446,50 @@ function CourseLearnPageContent({ params }: CourseLearnPageProps) {
     );
   }
 
-  const isEnrolled = !!enrollment;
+  const isEnrolled = Boolean(enrollment);
   const canAccessCurrent = canAccessLesson(currentLesson);
   const isPreview = currentLesson.is_preview && !isEnrolled;
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
       {/* Header */}
-      <header className="bg-white border-b border-slate-200/60 sticky top-0 z-20">
+      <header className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/70 dark:border-slate-800 sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center gap-4">
+          <div className="flex items-center justify-between min-h-16 gap-4">
+            {/* Course navigation */}
+            <div className="flex items-center gap-3 min-w-0">
               <button
-                onClick={() => course && router.push(`/courses/${course.id}`)}
-                className="p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                type="button"
+                onClick={() => router.push(`/courses/${course.id}`)}
+                className="flex-shrink-0 p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 aria-label="Back to course"
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
-              <div>
-                <h1 className="text-lg font-bold text-slate-900 font-heading truncate max-w-xs sm:max-w-md">
-                  {course?.title}
+
+              <div className="min-w-0">
+                <h1 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white font-heading truncate">
+                  {course.title}
                 </h1>
-                <p className="text-xs text-slate-500">Learning in progress</p>
+
+                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                  {currentLesson.title}
+                </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            {/* Status */}
+            <div className="flex items-center gap-2 flex-shrink-0">
               {isPreview && (
-                <span className="px-3 py-1 rounded-full bg-orange-50 text-[#FF6000] text-xs font-bold">
-                  Preview Mode
+                <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-orange-50 dark:bg-orange-950/30 border border-orange-100 dark:border-orange-900/40 text-[#FF6000] text-xs font-bold">
+                  <PlayCircle className="w-3.5 h-3.5" />
+                  Preview
                 </span>
               )}
+
               {isEnrolled && (
-                <span className="px-3 py-1 rounded-full bg-green-50 text-green-700 text-xs font-bold">
+                <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40 text-emerald-700 dark:text-emerald-400 text-xs font-bold">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
                   Enrolled
                 </span>
               )}
@@ -318,10 +498,10 @@ function CourseLearnPageContent({ params }: CourseLearnPageProps) {
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-8">
-          {/* Lesson Player */}
+      {/* Main content */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6 lg:gap-8">
+          {/* Lesson player */}
           <div className="min-w-0">
             {canAccessCurrent ? (
               <LessonPlayer
@@ -337,66 +517,102 @@ function CourseLearnPageContent({ params }: CourseLearnPageProps) {
                 onNextClick={handleNextClick}
               />
             ) : (
-              <div className="bg-white rounded-3xl border border-slate-200/80 p-12 text-center">
-                <div className="w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-4 text-slate-400">
-                  <ChevronLeft className="w-8 h-8" />
+              <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-8 sm:p-12 text-center">
+                <div className="w-16 h-16 rounded-2xl bg-orange-50 dark:bg-orange-950/30 flex items-center justify-center mx-auto mb-5">
+                  <GraduationCap className="w-8 h-8 text-[#FF6000]" />
                 </div>
-                <h2 className="text-xl font-bold text-slate-900 mb-2">Enrollment Required</h2>
-                <p className="text-slate-500 mb-6 max-w-md mx-auto">
-                  This lesson is only available to enrolled students. Please enroll in the course to access this content.
+
+                <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-2">
+                  Enrollment required
+                </h2>
+
+                <p className="text-sm text-slate-500 dark:text-slate-400 mb-6 max-w-md mx-auto leading-relaxed">
+                  This lesson is available to enrolled learners. Enroll in this
+                  course to unlock the full curriculum and learning materials.
                 </p>
+
                 <button
-                  onClick={() => course && router.push(`/courses/${course.id}`)}
-                  className="px-6 py-3 bg-[#FF6000] text-white rounded-xl font-medium hover:bg-[#E85500] transition-colors"
+                  type="button"
+                  onClick={() => router.push(`/courses/${course.id}`)}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#FF6000] hover:bg-[#E85500] text-white rounded-xl font-semibold transition-all active:scale-[0.98]"
                 >
-                  View Course Details
+                  <BookOpen className="w-4 h-4" />
+                  View course details
                 </button>
               </div>
             )}
 
-            {/* Progress Indicator */}
-            {isEnrolled && modules.length > 0 && (
-              <div className="mt-6 bg-white rounded-3xl border border-slate-200/80 p-4">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-semibold text-slate-900">Course Progress</h3>
-                  <span className="text-sm font-bold text-[#FF6000]">
-                    {completedLessonIds.length} / {modules.reduce((acc, m) => acc + (m.lessons?.length || 0), 0)} lessons completed
+            {/* Progress */}
+            {isEnrolled && totalLessons > 0 && (
+              <section className="mt-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-5 sm:p-6">
+                <div className="flex items-center justify-between gap-4 mb-3">
+                  <div className="flex items-center gap-2">
+                    <BookOpen className="w-4 h-4 text-[#FF6000]" />
+
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Course progress
+                    </h2>
+                  </div>
+
+                  <span className="text-sm font-bold text-[#FF6000] tabular-nums">
+                    {progressPercentage}%
                   </span>
                 </div>
-                <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+
+                {/* Progress bar */}
+                <div
+                  className="h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden"
+                  role="progressbar"
+                  aria-valuenow={progressPercentage}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label="Course completion progress"
+                >
                   <div
-                    className="h-full bg-[#FF6000] rounded-full transition-all duration-300"
-                    style={{
-                      width: `${modules.reduce((acc, m) => acc + (m.lessons?.length || 0), 0) > 0
-                        ? Math.round((completedLessonIds.length / modules.reduce((acc, m) => acc + (m.lessons?.length || 0), 0)) * 100)
-                        : 0}%`
-                    }}
+                    className="h-full bg-gradient-to-r from-[#FF6000] to-[#FF8533] rounded-full transition-all duration-500 ease-out"
+                    style={{ width: `${progressPercentage}%` }}
                   />
                 </div>
-              </div>
+
+                <div className="flex items-center justify-between gap-3 mt-3">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {completedLessonIds.length} of {totalLessons} lessons
+                    completed
+                  </p>
+
+                  {progressPercentage === 100 && (
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Completed
+                    </span>
+                  )}
+                </div>
+              </section>
             )}
           </div>
 
-          {/* Curriculum Sidebar */}
-          <LessonCurriculumSidebar
-            modules={modules}
-            currentLessonId={currentLesson.id}
-            completedLessonIds={completedLessonIds}
-            prevLessonId={prevLessonId}
-            nextLessonId={nextLessonId}
-            onLessonClick={handleLessonClick}
-            onPrevClick={handlePrevClick}
-            onNextClick={handleNextClick}
-            canAccessLesson={canAccessLesson}
-            isPreviewLesson={isPreviewLesson}
-          />
+          {/* Curriculum sidebar */}
+          <aside className="min-w-0">
+            <LessonCurriculumSidebar
+              modules={modules}
+              currentLessonId={currentLesson.id}
+              completedLessonIds={completedLessonIds}
+              prevLessonId={prevLessonId}
+              nextLessonId={nextLessonId}
+              onLessonClick={handleLessonClick}
+              onPrevClick={handlePrevClick}
+              onNextClick={handleNextClick}
+              canAccessLesson={canAccessLesson}
+              isPreviewLesson={isPreviewLesson}
+            />
+          </aside>
         </div>
       </main>
 
-      {/* Course Completion Celebration */}
+      {/* Course completion */}
       {showCompletion && certificate && (
         <CourseCompletionCelebration
-          courseTitle={course?.title || "Course"}
+          courseTitle={course.title}
           certificate={certificate}
           onClose={() => setShowCompletion(false)}
         />

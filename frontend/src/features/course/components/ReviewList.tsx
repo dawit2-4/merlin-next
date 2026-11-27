@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Star, User, MessageSquare, Clock } from "lucide-react";
+import { Star, MessageSquare } from "lucide-react";
 import { cn } from "@/utils/cn";
 import type { CourseReview } from "@/types/course";
 
@@ -135,6 +135,7 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
   existingRating,
   className = "",
 }) => {
+  void courseId;
   const [rating, setRating] = useState(existingRating ?? 0);
   const [title, setTitle] = useState("");
   const [comment, setComment] = useState("");

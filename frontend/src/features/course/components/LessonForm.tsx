@@ -37,7 +37,7 @@ const FormField: React.FC<FormFieldProps> = ({
 
 interface LessonFormProps {
   initialData?: Partial<CreateLessonRequest & UpdateLessonRequest>;
-  onSubmit: (data: CreateLessonRequest | UpdateLessonRequest) => void;
+  onSubmit: (data: CreateLessonRequest | UpdateLessonRequest) => void | Promise<void>;
   onCancel?: () => void;
   loading?: boolean;
   mode?: "create" | "edit";

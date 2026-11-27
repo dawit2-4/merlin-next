@@ -1,12 +1,11 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services";
 import { LessonPlayer } from "@/features/course/components";
 import { EmptyState } from "@/features/course/components";
-import { RequireStudent } from "@/features/course/components/RequireRole";
 import type { Lesson, Enrollment } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
 import Link from "next/link";
@@ -31,7 +30,7 @@ export default function StudentLessonPlayerPage({
     try {
       const res = await courseService.getEnrollment(enrollmentId);
       setEnrollment(res);
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to load enrollment:", err);
     }
   }, [enrollmentId]);
@@ -77,10 +76,11 @@ export default function StudentLessonPlayerPage({
       );
       setLesson(res);
       setIsCompleted(
-        (res as any).is_completed || false
+        (res as { is_completed?: boolean }).is_completed || false
       );
-    } catch (err: any) {
-      setError(err.message || "Failed to load lesson");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to load lesson";
+      setError(message);
     } finally {
       setLoading(false);
     }
@@ -96,8 +96,9 @@ export default function StudentLessonPlayerPage({
           completed
         );
         setIsCompleted(res.is_completed);
-      } catch (err: any) {
-        setError(err.message || "Failed to update progress");
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Failed to update progress";
+        setError(message);
       }
     },
     [enrollmentId, lessonId, enrollment]

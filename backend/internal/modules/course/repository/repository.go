@@ -87,18 +87,38 @@ func (r *GormCourseRepository) CreateCourse(ctx context.Context, course *domain.
 
 func (r *GormCourseRepository) GetCourseByID(ctx context.Context, id uuid.UUID) (*domain.Course, error) {
 	var course domain.Course
-	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&course, "id = ?", id).Error
+	// Join with users (educators) and institutions to get names
+	err := r.dbFromCtx(ctx).
+		Table("courses c").
+		Select("c.*, u.full_name as educator_name, i.name as institution_name").
+		Joins("LEFT JOIN users u ON u.id = c.educator_id").
+		Joins("LEFT JOIN institutions i ON i.id = c.institution_id").
+		Where("c.deleted_at IS NULL AND c.id = ?", id).
+		Scan(&course).Error
 	if err != nil {
 		return nil, err
+	}
+	// Check if course was found (Scan doesn't return ErrRecordNotFound)
+	if course.ID == uuid.Nil {
+		return nil, gorm.ErrRecordNotFound
 	}
 	return &course, nil
 }
 
 func (r *GormCourseRepository) GetCourseBySlug(ctx context.Context, institutionID uuid.UUID, slug string) (*domain.Course, error) {
 	var course domain.Course
-	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&course, "LOWER(slug) = LOWER(?) AND institution_id = ?", slug, institutionID).Error
+	err := r.dbFromCtx(ctx).
+		Table("courses c").
+		Select("c.*, u.full_name as educator_name, i.name as institution_name").
+		Joins("LEFT JOIN users u ON u.id = c.educator_id").
+		Joins("LEFT JOIN institutions i ON i.id = c.institution_id").
+		Where("c.deleted_at IS NULL AND LOWER(c.slug) = LOWER(?) AND c.institution_id = ?", slug, institutionID).
+		Scan(&course).Error
 	if err != nil {
 		return nil, err
+	}
+	if course.ID == uuid.Nil {
+		return nil, gorm.ErrRecordNotFound
 	}
 	return &course, nil
 }
@@ -117,7 +137,16 @@ func (r *GormCourseRepository) ListCourses(ctx context.Context, offset, limit in
 
 	q := r.dbFromCtx(ctx).Model(&domain.Course{}).Where("deleted_at IS NULL")
 	for k, v := range filters {
-		q = q.Where(k, v)
+		// Handle special filters that need different logic
+		switch k {
+		case "search":
+			// Search in title, description, short_description
+			searchPattern := "%" + v.(string) + "%"
+			q = q.Where("(LOWER(title) LIKE LOWER(?) OR LOWER(description) LIKE LOWER(?) OR LOWER(short_description) LIKE LOWER(?))", searchPattern, searchPattern, searchPattern)
+		default:
+			// Standard equality filter for educator_id, institution_id, category_id, status, access_type
+			q = q.Where(k+" = ?", v)
+		}
 	}
 
 	if err := q.Count(&total).Error; err != nil {
@@ -614,4 +643,41 @@ func (r *GormCourseRepository) UpdateCourseStatusWithReview(ctx context.Context,
 	}
 
 	return &course, nil
+}
+
+// HasInstitutionRole checks if a user has a specific role (by slug) within an institution.
+// This delegates to the institution repository's logic but is exposed here for the course service.
+func (r *GormCourseRepository) HasInstitutionRole(ctx context.Context, institutionID uuid.UUID, userID uuid.UUID, roleSlug string) (bool, error) {
+	var count int64
+	err := r.dbFromCtx(ctx).Table("institution_roles ir").
+		Joins("JOIN educator_membership_roles emr ON emr.institution_role_id = ir.id AND emr.institution_id = ir.institution_id").
+		Joins("JOIN educator_institution_memberships eim ON eim.id = emr.membership_id AND eim.institution_id = emr.institution_id").
+		Where("ir.institution_id = ? AND ir.slug = ? AND (eim.user_id = ? OR eim.educator_id IN (SELECT id FROM educator_profiles WHERE user_id = ?))", institutionID, roleSlug, userID, userID).
+		Where("eim.status = 'active'").
+		Count(&count).Error
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+// ListInstitutionPendingReviewCourses returns courses with institution_pending_review status for a specific institution.
+func (r *GormCourseRepository) ListInstitutionPendingReviewCourses(ctx context.Context, institutionID uuid.UUID, offset, limit int) ([]domain.Course, int64, error) {
+	var courses []domain.Course
+	var total int64
+
+	query := r.dbFromCtx(ctx).Model(&domain.Course{}).
+		Where("status = ? AND deleted_at IS NULL AND institution_id = ?", domain.CourseStatusInstitutionPendingReview, institutionID)
+
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	if err := query.Offset(offset).Limit(limit).
+		Order("updated_at DESC").
+		Find(&courses).Error; err != nil {
+		return nil, 0, err
+	}
+
+	return courses, total, nil
 }

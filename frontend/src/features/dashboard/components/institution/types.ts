@@ -9,7 +9,8 @@ export type InstitutionNavKey =
   | "academic"
   | "calendar"
   | "reports"
-  | "settings";
+  | "settings"
+  | "course-review";
 
 export type CalendarViewType = "Day" | "Week" | "Month" | "Year";
 

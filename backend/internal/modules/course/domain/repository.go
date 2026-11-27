@@ -106,4 +106,8 @@ type CourseRepository interface {
 	// Course review workflow
 	ListPendingReviewCourses(ctx context.Context, offset, limit int) ([]Course, int64, error)
 	UpdateCourseStatusWithReview(ctx context.Context, courseID uuid.UUID, expectedStatus string, newStatus string, reviewedBy uuid.UUID, decision string, feedback string) (*Course, error)
+
+	// Institution-level course review workflow
+	HasInstitutionRole(ctx context.Context, institutionID uuid.UUID, userID uuid.UUID, roleSlug string) (bool, error)
+	ListInstitutionPendingReviewCourses(ctx context.Context, institutionID uuid.UUID, offset, limit int) ([]Course, int64, error)
 }

@@ -95,12 +95,13 @@ func (m *mockCourseRepo) ListCourses(ctx context.Context, offset, limit int, fil
 	for _, course := range m.courses {
 		match := true
 		for k, v := range filters {
+			// Handle both old format (with " = ?" suffix) and new format (just column name)
 			switch k {
-			case "status = ?":
+			case "status", "status = ?":
 				if course.Status != v {
 					match = false
 				}
-			case "educator_id = ?":
+			case "educator_id", "educator_id = ?":
 				switch val := v.(type) {
 				case uuid.UUID:
 					if course.EducatorID != val {
@@ -111,7 +112,7 @@ func (m *mockCourseRepo) ListCourses(ctx context.Context, offset, limit int, fil
 						match = false
 					}
 				}
-			case "institution_id = ?":
+			case "institution_id", "institution_id = ?":
 				switch val := v.(type) {
 				case uuid.UUID:
 					if course.InstitutionID != val {
@@ -122,7 +123,7 @@ func (m *mockCourseRepo) ListCourses(ctx context.Context, offset, limit int, fil
 						match = false
 					}
 				}
-			case "category_id = ?":
+			case "category_id", "category_id = ?":
 				if course.CategoryID == nil {
 					match = false
 				} else {
@@ -137,11 +138,15 @@ func (m *mockCourseRepo) ListCourses(ctx context.Context, offset, limit int, fil
 						}
 					}
 				}
-			case "title ILIKE ?":
+			case "search", "title ILIKE ?":
 				if searchStr, ok := v.(string); ok {
 					if !strings.Contains(strings.ToLower(course.Title), strings.ToLower(searchStr)) {
 						match = false
 					}
+				}
+			case "access_type", "access_type = ?":
+				if course.AccessType != v {
+					match = false
 				}
 			}
 			if !match {
@@ -485,6 +490,37 @@ func (m *mockCourseRepo) ListPendingReviewCourses(ctx context.Context, offset, l
 	return courses, total, nil
 }
 
+func (m *mockCourseRepo) HasInstitutionRole(ctx context.Context, institutionID uuid.UUID, userID uuid.UUID, roleSlug string) (bool, error) {
+	// For testing, we'll check if the user has any membership in the institution
+	// and the roleSlug matches "institution_representative"
+	educators, ok := m.memberships[institutionID]
+	if !ok {
+		return false, nil
+	}
+	// Simplified: if user has membership, they're a representative for testing
+	return educators[userID], nil
+}
+
+func (m *mockCourseRepo) ListInstitutionPendingReviewCourses(ctx context.Context, institutionID uuid.UUID, offset, limit int) ([]domain.Course, int64, error) {
+	var courses []domain.Course
+	for _, course := range m.courses {
+		if course.Status == domain.CourseStatusInstitutionPendingReview && course.InstitutionID == institutionID {
+			courses = append(courses, *course)
+		}
+	}
+
+	total := int64(len(courses))
+	start := offset
+	if start > len(courses) {
+		start = len(courses)
+	}
+	courses = courses[start:]
+	if limit > 0 && len(courses) > limit {
+		courses = courses[:limit]
+	}
+	return courses, total, nil
+}
+
 func (m *mockCourseRepo) UpdateCourseStatusWithReview(ctx context.Context, courseID uuid.UUID, expectedStatus string, newStatus string, reviewedBy uuid.UUID, decision string, feedback string) (*domain.Course, error) {
 	if course, ok := m.courses[courseID]; ok {
 		if course.Status == expectedStatus {
@@ -553,8 +589,15 @@ func TestPublishRequiresModuleAndLesson(t *testing.T) {
 	}
 
 	// Publishing with no modules should fail
-	if _, err := svc.PublishCourse(ctx, educatorID, course.ID); err != service.ErrPublishValidation {
-		t.Errorf("expected ErrPublishValidation for course with no modules, got %v", err)
+	if _, err := svc.PublishCourse(ctx, educatorID, course.ID); err == nil {
+		t.Error("expected error for course with no modules, got nil")
+	} else {
+		var valErr *service.PublishValidationError
+		if !errors.As(err, &valErr) {
+			t.Errorf("expected PublishValidationError for course with no modules, got %v", err)
+		} else if !valErr.MissingModules {
+			t.Errorf("expected MissingModules=true, got %+v", valErr)
+		}
 	}
 
 	// Add a module but no lesson
@@ -564,8 +607,15 @@ func TestPublishRequiresModuleAndLesson(t *testing.T) {
 	}
 
 	// Publishing with module but no lesson should fail
-	if _, err := svc.PublishCourse(ctx, educatorID, course.ID); err != service.ErrPublishValidation {
-		t.Errorf("expected ErrPublishValidation for course with module but no lesson, got %v", err)
+	if _, err := svc.PublishCourse(ctx, educatorID, course.ID); err == nil {
+		t.Error("expected error for course with module but no lesson, got nil")
+	} else {
+		var valErr *service.PublishValidationError
+		if !errors.As(err, &valErr) {
+			t.Errorf("expected PublishValidationError for course with module but no lesson, got %v", err)
+		} else if !valErr.MissingLessons {
+			t.Errorf("expected MissingLessons=true, got %+v", valErr)
+		}
 	}
 
 	// Add a lesson
@@ -1004,7 +1054,7 @@ func TestListCoursesAuthorization(t *testing.T) {
 		repo := newMockCourseRepo()
 		svc := service.NewService(repo)
 
-		filters := map[string]interface{}{"educator_id = ?": educatorID.String()}
+		filters := map[string]interface{}{"educator_id": educatorID.String()}
 		_, _, err := svc.ListCourses(ctx, uuid.Nil, false, 0, 10, filters)
 		if err != service.ErrUnauthenticated {
 			t.Errorf("expected ErrUnauthenticated for unauthenticated educator_id filter, got %v", err)
@@ -1015,7 +1065,7 @@ func TestListCoursesAuthorization(t *testing.T) {
 		repo := newMockCourseRepo()
 		svc := service.NewService(repo)
 
-		filters := map[string]interface{}{"institution_id = ?": institutionID.String()}
+		filters := map[string]interface{}{"institution_id": institutionID.String()}
 		_, _, err := svc.ListCourses(ctx, uuid.Nil, false, 0, 10, filters)
 		if err != service.ErrUnauthenticated {
 			t.Errorf("expected ErrUnauthenticated for unauthenticated institution_id filter, got %v", err)
@@ -1026,7 +1076,7 @@ func TestListCoursesAuthorization(t *testing.T) {
 		repo := newMockCourseRepo()
 		svc := service.NewService(repo)
 
-		filters := map[string]interface{}{"educator_id = ?": otherEducatorID.String()}
+		filters := map[string]interface{}{"educator_id": otherEducatorID.String()}
 		_, _, err := svc.ListCourses(ctx, educatorID, true, 0, 10, filters)
 		if err != service.ErrUnauthorized {
 			t.Errorf("expected ErrUnauthorized for educator querying another educator's courses, got %v", err)
@@ -1039,7 +1089,7 @@ func TestListCoursesAuthorization(t *testing.T) {
 		repo.CreateCourse(ctx, draftCourse)
 		svc := service.NewService(repo)
 
-		filters := map[string]interface{}{"educator_id = ?": educatorID.String()}
+		filters := map[string]interface{}{"educator_id": educatorID.String()}
 		courses, total, err := svc.ListCourses(ctx, educatorID, true, 0, 10, filters)
 		if err != nil {
 			t.Fatalf("expected success for educator querying own courses, got %v", err)
@@ -1057,7 +1107,7 @@ func TestListCoursesAuthorization(t *testing.T) {
 		// No memberships set: educator has no active membership in any institution
 		svc := service.NewService(repo)
 
-		filters := map[string]interface{}{"institution_id = ?": institutionID.String()}
+		filters := map[string]interface{}{"institution_id": institutionID.String()}
 		_, _, err := svc.ListCourses(ctx, educatorID, true, 0, 10, filters)
 		if err != service.ErrUnauthorized {
 			t.Errorf("expected ErrUnauthorized for institution rep querying another institution's courses, got %v", err)
@@ -1070,7 +1120,7 @@ func TestListCoursesAuthorization(t *testing.T) {
 		repo.CreateCourse(ctx, publishedCourse)
 		svc := service.NewService(repo)
 
-		filters := map[string]interface{}{"institution_id = ?": institutionID.String()}
+		filters := map[string]interface{}{"institution_id": institutionID.String()}
 		_, total, err := svc.ListCourses(ctx, educatorID, true, 0, 10, filters)
 		if err != nil {
 			t.Fatalf("expected success for educator with institution membership, got %v", err)
@@ -1087,7 +1137,7 @@ func TestListCoursesAuthorization(t *testing.T) {
 		svc := service.NewService(repo)
 
 		// Even with explicit status=draft, public browsing forces published
-		filters := map[string]interface{}{"status = ?": domain.CourseStatusDraft}
+		filters := map[string]interface{}{"status": domain.CourseStatusDraft}
 		courses, total, err := svc.ListCourses(ctx, uuid.Nil, false, 0, 10, filters)
 		if err != nil {
 			t.Fatalf("expected success, got %v", err)
@@ -1493,8 +1543,15 @@ func TestSubmitCourseForReview(t *testing.T) {
 		repo.CreateLesson(ctx, newTestLesson(moduleNoCat.ID))
 	}
 
-	if _, err := svc.SubmitCourseForReview(ctx, educatorID, noCategoryCourse.ID); err != service.ErrPublishValidation {
-		t.Errorf("expected ErrPublishValidation for course without category, got %v", err)
+	if _, err := svc.SubmitCourseForReview(ctx, educatorID, noCategoryCourse.ID); err == nil {
+		t.Error("expected error for course without category, got nil")
+	} else {
+		var valErr *service.PublishValidationError
+		if !errors.As(err, &valErr) {
+			t.Errorf("expected PublishValidationError for course without category, got %v", err)
+		} else if !valErr.MissingCategory {
+			t.Errorf("expected MissingCategory=true, got %+v", valErr)
+		}
 	}
 
 	// --- Case 5: Cannot submit course without modules ---
@@ -1505,8 +1562,15 @@ func TestSubmitCourseForReview(t *testing.T) {
 	noModuleCourse.CategoryID = &catID
 	repo.CreateCourse(ctx, noModuleCourse)
 
-	if _, err := svc.SubmitCourseForReview(ctx, educatorID, noModuleCourse.ID); err != service.ErrPublishValidation {
-		t.Errorf("expected ErrPublishValidation for course without modules, got %v", err)
+	if _, err := svc.SubmitCourseForReview(ctx, educatorID, noModuleCourse.ID); err == nil {
+		t.Error("expected error for course without modules, got nil")
+	} else {
+		var valErr *service.PublishValidationError
+		if !errors.As(err, &valErr) {
+			t.Errorf("expected PublishValidationError for course without modules, got %v", err)
+		} else if !valErr.MissingModules {
+			t.Errorf("expected MissingModules=true, got %+v", valErr)
+		}
 	}
 
 	// --- Case 6: Cannot submit course with module but no lessons ---
@@ -1518,8 +1582,15 @@ func TestSubmitCourseForReview(t *testing.T) {
 	repo.CreateCourse(ctx, noLessonCourse)
 	repo.CreateModule(ctx, newTestModule(noLessonCourse.ID))
 
-	if _, err := svc.SubmitCourseForReview(ctx, educatorID, noLessonCourse.ID); err != service.ErrPublishValidation {
-		t.Errorf("expected ErrPublishValidation for course with module but no lessons, got %v", err)
+	if _, err := svc.SubmitCourseForReview(ctx, educatorID, noLessonCourse.ID); err == nil {
+		t.Error("expected error for course with module but no lessons, got nil")
+	} else {
+		var valErr *service.PublishValidationError
+		if !errors.As(err, &valErr) {
+			t.Errorf("expected PublishValidationError for course with module but no lessons, got %v", err)
+		} else if !valErr.MissingLessons {
+			t.Errorf("expected MissingLessons=true, got %+v", valErr)
+		}
 	}
 
 	// --- Case 7: Other educator cannot submit someone else's course ---
