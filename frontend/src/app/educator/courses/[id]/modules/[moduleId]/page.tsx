@@ -1,13 +1,15 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services";
 import { ModuleForm, LessonForm } from "@/features/course/components";
 import { EmptyState } from "@/features/course/components";
 import type { CourseModule, Lesson, CreateModuleRequest, UpdateModuleRequest, CreateLessonRequest, UpdateLessonRequest, Course } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
 import Link from "next/link";
-import { ChevronRight, ArrowLeft, BookOpen, LayoutDashboard, Plus, FileText } from "lucide-react";
+import { ChevronRight, ArrowLeft, BookOpen, LayoutDashboard, Plus, FileText, Layers } from "lucide-react";
 
 interface ModulePageProps {
   params: { id: string; moduleId: string };
@@ -15,6 +17,8 @@ interface ModulePageProps {
 
 export default function EducatorModulePage({ params }: ModulePageProps) {
   const { id, moduleId } = params;
+  const router = useRouter();
+  const { isAuthenticated, activeRole } = useAuth();
   const [modules, setModules] = useState<CourseModule[]>([]);
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [course, setCourse] = useState<Course | null>(null);
@@ -59,11 +63,22 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
     }
   }, [id, moduleId]);
 
+  // Educator-role guard, matching the other educator pages (manage,
+  // list, create, edit). Backend authorization remains the ultimate
+  // security boundary — this only hides the editor UI from
+  // non-educators / signed-out users.
   useEffect(() => {
+    if (!isAuthenticated) return;
+
+    if (activeRole !== "educator") {
+      router.push("/");
+      return;
+    }
+
     fetchCourse();
     fetchModules();
     fetchLessons();
-  }, [fetchCourse, fetchModules, fetchLessons]);
+  }, [isAuthenticated, activeRole, router, fetchCourse, fetchModules, fetchLessons]);
 
   const handleModuleSubmit = async (data: CreateModuleRequest | UpdateModuleRequest) => {
     try {
@@ -143,9 +158,13 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
     }
   };
 
+  if (!isAuthenticated || activeRole !== "educator") {
+    return null;
+  }
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
         <div className="animate-pulse h-8 w-32 rounded-full bg-slate-200" />
       </div>
     );
@@ -154,14 +173,14 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
   const currentModule = modules.find((m) => m.id === moduleId);
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-[#F8FAFC]">
       <header className="bg-white border-b border-slate-200/60 sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-4">
           {/* Breadcrumbs */}
           <nav className="mb-4 flex items-center gap-1.5 text-sm" aria-label="Breadcrumb">
             <Link
               href={ROUTES.DASHBOARD_EDUCATOR}
-              className="flex items-center gap-1.5 text-slate-500 hover:text-[#FF6000] transition-colors"
+              className="flex items-center gap-1.5 text-slate-500 hover:text-[#FF7A00] transition-colors"
             >
               <LayoutDashboard className="h-4 w-4" />
               <span>Dashboard</span>
@@ -169,7 +188,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
             <ChevronRight className="h-4 w-4 text-slate-300 flex-shrink-0" />
             <Link
               href={ROUTES.EDUCATOR_COURSES}
-              className="text-slate-500 hover:text-[#FF6000] transition-colors truncate max-w-[150px]"
+              className="text-slate-500 hover:text-[#FF7A00] transition-colors truncate max-w-[150px]"
             >
               My Courses
             </Link>
@@ -178,7 +197,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                 <ChevronRight className="h-4 w-4 text-slate-300 flex-shrink-0" />
                 <Link
                   href={ROUTES.EDUCATOR_COURSE_MANAGE(id)}
-                  className="text-slate-500 hover:text-[#FF6000] transition-colors truncate max-w-[200px]"
+                  className="text-slate-500 hover:text-[#FF7A00] transition-colors truncate max-w-[200px]"
                 >
                   {course.title}
                 </Link>
@@ -195,7 +214,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
             {(activeTab === "lessons" && currentModule) && (
               <>
                 <ChevronRight className="h-4 w-4 text-slate-300 flex-shrink-0" />
-                <span className="text-[#FF6000] font-medium truncate max-w-[150px]">
+                <span className="text-[#FF7A00] font-medium truncate max-w-[150px]">
                   {editingLessonId ? "Edit Lesson" : "Add Lesson"}
                 </span>
               </>
@@ -206,7 +225,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
             <div>
               <Link
                 href={ROUTES.EDUCATOR_COURSE_MANAGE(id)}
-                className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-[#FF6000] hover:underline mb-2"
+                className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-[#FF7A00] hover:underline mb-2"
               >
                 <ArrowLeft className="h-4 w-4" />
                 <span>Back to Course</span>
@@ -230,7 +249,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                 onClick={() => setActiveTab("modules")}
                 className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all ${
                   activeTab === "modules"
-                    ? "bg-[#FF6000] text-white shadow-md shadow-orange-500/20"
+                    ? "bg-[#FF7A00] text-[#1E293B] shadow-md shadow-orange-500/20"
                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 }`}
               >
@@ -241,7 +260,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                 onClick={() => setActiveTab("lessons")}
                 className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all ${
                   activeTab === "lessons"
-                    ? "bg-[#FF6000] text-white shadow-md shadow-orange-500/20"
+                    ? "bg-[#FF7A00] text-[#1E293B] shadow-md shadow-orange-500/20"
                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 }`}
                 disabled={!currentModule}
@@ -254,7 +273,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
         </div>
       </header>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {error && (
           <div className="mb-6 p-3 rounded-xl bg-red-50 border border-red-100 text-sm text-red-600">
             {error}
@@ -270,7 +289,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                   setEditingModuleId(null);
                   setOpenModuleForm(true);
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98]"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98]"
               >
                 <Plus className="h-4 w-4" />
                 Add Module
@@ -279,7 +298,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
 
             {modules.length === 0 ? (
               <EmptyState
-                icon={<span className="w-12 h-12 text-slate-300">📦</span>}
+                icon={<Layers className="h-12 w-12 text-[#FF7A00]" />}
                 title="No modules yet"
                 description="Add your first module to start building the course curriculum."
                 action={
@@ -288,21 +307,21 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                       setEditingModuleId(null);
                       setOpenModuleForm(true);
                     }}
-                    className="px-4 py-2 rounded-xl bg-[#FF6000] text-white text-xs font-bold hover:bg-[#E85500] transition-colors"
+                    className="px-4 py-2 rounded-xl bg-[#FF7A00] text-[#1E293B] text-xs font-bold hover:bg-[#FF8C1A] transition-colors"
                   >
                     Add Module
                   </button>
                 }
               />
             ) : (
-              <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+              <div className="bg-white rounded-[12px] border border-slate-200/80 shadow-sm overflow-hidden">
                 <div className="divide-y divide-slate-50">
                   {modules.map((module) => (
                     <div
                       key={module.id}
                       className={`px-6 sm:px-8 py-4 flex items-center justify-between ${
                         module.id === moduleId
-                          ? "bg-orange-50 border-r-4 border-[#FF6000]"
+                          ? "bg-orange-50 border-r-4 border-[#FF7A00]"
                           : ""
                       }`}
                     >
@@ -324,7 +343,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                       <div className="flex items-center gap-2">
                         <Link
                           href={ROUTES.EDUCATOR_COURSE_MODULE(id, module.id)}
-                          className="text-xs text-[#FF6000] font-medium hover:underline px-2 py-1"
+                          className="text-xs text-[#FF7A00] font-medium hover:underline px-2 py-1"
                         >
                           Manage Lessons
                         </Link>
@@ -354,7 +373,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
           <div className="space-y-6">
             {!currentModule && (
               <EmptyState
-                icon={<span className="w-12 h-12 text-slate-300">📖</span>}
+                icon={<BookOpen className="h-12 w-12 text-[#FF7A00]" />}
                 title="No module selected"
                 description="Please select a module from the Modules tab to manage its lessons."
               />
@@ -375,7 +394,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                       setEditingLessonId(null);
                       setOpenLessonModal(true);
                     }}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98]"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98]"
                   >
                     <Plus className="h-4 w-4" />
                     Add Lesson
@@ -384,7 +403,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
 
                 {lessons.length === 0 ? (
                   <EmptyState
-                    icon={<span className="w-12 h-12 text-slate-300">📄</span>}
+                    icon={<FileText className="h-12 w-12 text-[#FF7A00]" />}
                     title="No lessons yet"
                     description="Add lessons to this module to build the course content."
                     action={
@@ -393,14 +412,14 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                           setEditingLessonId(null);
                           setOpenLessonModal(true);
                         }}
-                        className="px-4 py-2 rounded-xl bg-[#FF6000] text-white text-xs font-bold hover:bg-[#E85500] transition-colors"
+                        className="px-4 py-2 rounded-xl bg-[#FF7A00] text-[#1E293B] text-xs font-bold hover:bg-[#FF8C1A] transition-colors"
                       >
                         Add Lesson
                       </button>
                     }
                   />
                 ) : (
-                  <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+                  <div className="bg-white rounded-[12px] border border-slate-200/80 shadow-sm overflow-hidden">
                     <div className="divide-y divide-slate-50">
                       {lessons.map((lesson) => (
                         <div
@@ -417,7 +436,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                               </h3>
                               <div className="flex items-center gap-2 mt-1">
                                 {lesson.is_preview && (
-                                  <span className="px-1.5 py-0.5 rounded bg-orange-50 text-[#FF6000] text-[10px] font-bold">
+                                  <span className="px-1.5 py-0.5 rounded bg-orange-50 text-[#FF7A00] text-[10px] font-bold">
                                     Preview
                                   </span>
                                 )}
@@ -433,7 +452,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                                 setEditingLessonId(lesson.id);
                                 setOpenLessonModal(true);
                               }}
-                              className="text-xs text-[#FF6000] font-medium hover:underline px-2 py-1"
+                              className="text-xs text-[#FF7A00] font-medium hover:underline px-2 py-1"
                             >
                               Edit
                             </button>
@@ -457,18 +476,18 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
         {/* Lesson Modal */}
         {openLessonModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-            <div className="bg-white rounded-3xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div className="bg-white rounded-[12px] shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
               {/* Context header */}
-              <div className="mb-4 p-4 bg-slate-50 rounded-t-3xl border-b border-slate-200">
+              <div className="mb-4 p-4 bg-[#F8FAFC] rounded-t-3xl border-b border-slate-200">
                 <div className="flex items-center gap-2 text-sm text-slate-600">
-                  <BookOpen className="h-4 w-4 text-[#FF6000]" />
+                  <BookOpen className="h-4 w-4 text-[#FF7A00]" />
                   <span className="font-medium">Course:</span>
                   <span className="text-slate-900">{course?.title || "Loading..."}</span>
                   <ChevronRight className="h-4 w-4 text-slate-300" />
                   <span className="font-medium">Module:</span>
                   <span className="text-slate-900">{currentModule?.title}</span>
                   <ChevronRight className="h-4 w-4 text-slate-300" />
-                  <span className="font-medium text-[#FF6000]">
+                  <span className="font-medium text-[#FF7A00]">
                     {editingLessonId ? "Edit Lesson" : "Add Lesson"}
                   </span>
                 </div>
@@ -499,7 +518,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
         {/* Module Form Modal */}
         {openModuleForm && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-            <div className="bg-white rounded-3xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div className="bg-white rounded-[12px] shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
               <div className="p-6 sm:p-8">
                 <h3 className="text-base font-bold text-slate-900 mb-4">
                   {editingModuleId ? "Edit Module" : "Add Module"}

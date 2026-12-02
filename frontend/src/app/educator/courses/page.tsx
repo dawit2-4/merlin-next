@@ -10,11 +10,11 @@ import {
   CourseStatsBar,
   CourseCardSkeleton,
 } from "@/features/course/components";
+import { STITCH } from "@/features/course/components/stitch";
 import type { Course } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
 import {
   Search,
-  Filter,
   ChevronDown,
   Grid,
   List,
@@ -25,6 +25,7 @@ import {
   SlidersHorizontal,
   BookOpen,
   ArrowUpDown,
+  Layers,
 } from "lucide-react";
 import { cn } from "@/utils/cn";
 
@@ -48,10 +49,20 @@ type SortOption =
   | "created_asc";
 
 const inputStyles =
-  "appearance-none w-full pl-4 pr-10 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#FF6000]/20 focus:border-[#FF6000] transition-all hover:border-slate-300 dark:hover:border-slate-600";
+  "appearance-none w-full pl-4 pr-10 py-2.5 rounded-[8px] border border-[#E2E8F0] bg-white text-sm font-medium text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] transition-all hover:border-[#CBD5E1]";
 
 const filterChipStyles =
-  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-orange-50 dark:bg-orange-950/30 text-[#FF6000] border border-orange-200/70 dark:border-orange-900/50 hover:bg-orange-100 dark:hover:bg-orange-950/50 transition-colors";
+  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#FFF7ED] text-[#C2410C] ring-1 ring-[#FF7A00]/30 hover:bg-[#FFEDD5] transition-colors";
+
+const STATUS_TABS: { id: CourseStatus; label: string }[] = [
+  { id: "all", label: "All Courses" },
+  { id: "published", label: "Published" },
+  { id: "draft", label: "Draft" },
+  { id: "pending_review", label: "Pending Review" },
+  { id: "revision_required", label: "Revision Required" },
+  { id: "rejected", label: "Rejected" },
+  { id: "archived", label: "Archived" },
+];
 
 function getTimestamp(value?: string | null): number {
   if (!value) return 0;
@@ -76,7 +87,7 @@ export default function EducatorCoursesPage() {
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [showFilters, setShowFilters] = useState(false);
 
-  // Stats
+  // Stats — computed from the real course list only.
   const stats = useMemo(
     () => ({
       total: courses.length,
@@ -85,6 +96,12 @@ export default function EducatorCoursesPage() {
       archived: courses.filter((c) => c.status === "archived").length,
       pending_review: courses.filter((c) => c.status === "pending_review")
         .length,
+      // Institution review is the status the educator submit path actually
+      // sets (backend: inst_pending_review); it counts as pending review
+      // in the educator list, alongside admin pending_review.
+      inst_pending_review: courses.filter(
+        (c) => c.status === "inst_pending_review",
+      ).length,
       revision_required: courses.filter((c) => c.status === "revision_required")
         .length,
       rejected: courses.filter((c) => c.status === "rejected").length,
@@ -121,8 +138,20 @@ export default function EducatorCoursesPage() {
           }
         }
 
-        if (statusFilter !== "all" && course.status !== statusFilter) {
-          return false;
+        // The "Pending Review" filter covers both backend review
+        // statuses: admin pending_review and institution
+        // inst_pending_review. Other filters match exactly.
+        if (statusFilter !== "all") {
+          if (statusFilter === "pending_review") {
+            if (
+              course.status !== "pending_review" &&
+              course.status !== "inst_pending_review"
+            ) {
+              return false;
+            }
+          } else if (course.status !== statusFilter) {
+            return false;
+          }
         }
 
         if (levelFilter !== "all" && course.level !== levelFilter) {
@@ -218,33 +247,26 @@ export default function EducatorCoursesPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      {/* Page Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/70 dark:border-slate-800 bg-white/90 dark:bg-slate-950/90 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[#F8FAFC]">
+      {/* Page header — Stitch Educator Suite header */}
+      <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/90 backdrop-blur-xl">
+        <div className={STITCH.shell}>
           <div className="flex items-center justify-between gap-4 py-4">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 mb-1">
-                <BookOpen className="w-4 h-4 text-[#FF6000]" />
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#FF6000]">
-                  Educator Workspace
-                </span>
-              </div>
-
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white font-heading">
+              <p className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#FF7A00]">
+                <BookOpen className="h-3.5 w-3.5" />
+                AdadiNEXT · Educator Suite
+              </p>
+              <h1 className="text-[28px] leading-[36px] font-bold tracking-tight text-[#1E293B]">
                 My Courses
               </h1>
-
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+              <p className="mt-1 text-sm leading-6 text-[#475569]">
                 Manage your courses and track their progress
               </p>
             </div>
 
-            <Link
-              href={ROUTES.EDUCATOR_COURSE_CREATE}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-sm font-semibold shadow-lg shadow-orange-500/20 hover:shadow-orange-500/30 transition-all active:scale-[0.98] shrink-0"
-            >
-              <Plus className="w-4 h-4" />
+            <Link href={ROUTES.EDUCATOR_COURSE_CREATE} className={cn(STITCH.primary, "shrink-0")}>
+              <Plus className="h-4 w-4" />
               <span className="hidden sm:inline">Create Course</span>
               <span className="sm:hidden">Create</span>
             </Link>
@@ -252,48 +274,35 @@ export default function EducatorCoursesPage() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        {/* Overview heading */}
-        <section className="mb-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                Course Overview
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                A snapshot of your teaching activity
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* Statistics */}
-        <div className="rounded-2xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-4 shadow-sm">
+      <main className={cn(STITCH.shell, "py-6 sm:py-8")}>
+        {/* Statistics — Stitch metric cards (screen 1) */}
+        <section aria-label="Course overview">
           <CourseStatsBar
             total={stats.total}
             published={stats.published}
             draft={stats.draft}
             archived={stats.archived}
             pending_review={stats.pending_review}
+            inst_pending_review={stats.inst_pending_review}
             revision_required={stats.revision_required}
             rejected={stats.rejected}
           />
-        </div>
+        </section>
 
         {/* Search & Filters */}
         <section className="mt-6">
-          <div className="rounded-2xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-3 sm:p-4">
-            <div className="flex flex-col xl:flex-row xl:items-center gap-3">
+          <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-3 shadow-sm sm:p-4">
+            <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
               {/* Search */}
               <div className="relative w-full xl:max-w-md xl:flex-1">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
 
                 <input
                   type="text"
                   placeholder="Search by course title or description..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#FF6000]/20 focus:border-[#FF6000] focus:bg-white dark:focus:bg-slate-800 transition-all"
+                  className="w-full rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] py-2.5 pl-10 pr-10 text-sm text-[#1E293B] placeholder:text-[#64748B] focus:border-[#FF7A00] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#FF7A00]/25 transition-all"
                   aria-label="Search courses"
                 />
 
@@ -301,10 +310,10 @@ export default function EducatorCoursesPage() {
                   <button
                     type="button"
                     onClick={() => setSearchQuery("")}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#64748B] transition-colors hover:bg-[#F8FAFC] hover:text-[#1E293B]"
                     aria-label="Clear search"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="h-4 w-4" />
                   </button>
                 )}
               </div>
@@ -316,17 +325,17 @@ export default function EducatorCoursesPage() {
                   type="button"
                   onClick={() => setShowFilters((prev) => !prev)}
                   className={cn(
-                    "inline-flex items-center gap-2 px-3 py-2.5 rounded-xl border text-sm font-medium transition-all sm:hidden",
+                    "inline-flex items-center gap-2 rounded-[8px] border px-3 py-2.5 text-sm font-semibold transition-all sm:hidden",
                     hasActiveFilters
-                      ? "border-[#FF6000]/30 text-[#FF6000] bg-orange-50 dark:bg-orange-950/20"
-                      : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700",
+                      ? "border-[#FF7A00]/40 bg-[#FFF7ED] text-[#C2410C]"
+                      : "border-[#E2E8F0] bg-white text-[#1E293B] hover:bg-[#F8FAFC]",
                   )}
                   aria-expanded={showFilters}
                 >
-                  <SlidersHorizontal className="w-4 h-4" />
+                  <SlidersHorizontal className="h-4 w-4" />
                   Filters
                   {activeFilterCount > 0 && (
-                    <span className="inline-flex items-center justify-center min-w-5 h-5 px-1 text-[10px] font-bold rounded-full bg-[#FF6000] text-white">
+                    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#FF7A00] px-1 text-[10px] font-bold text-[#1E293B]">
                       {activeFilterCount}
                     </span>
                   )}
@@ -335,36 +344,10 @@ export default function EducatorCoursesPage() {
                 {/* Filter controls */}
                 <div
                   className={cn(
-                    "w-full sm:w-auto flex flex-col sm:flex-row gap-2",
+                    "flex w-full flex-col gap-2 sm:w-auto sm:flex-row",
                     showFilters ? "flex" : "hidden sm:flex",
                   )}
                 >
-                  {/* Status */}
-                  <div className="relative min-w-[155px]">
-                    <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-
-                    <select
-                      value={statusFilter}
-                      onChange={(e) =>
-                        setStatusFilter(e.target.value as CourseStatus)
-                      }
-                      className={cn(inputStyles, "pl-10")}
-                      aria-label="Filter by status"
-                    >
-                      <option value="all">All Statuses</option>
-                      <option value="published">Published</option>
-                      <option value="draft">Draft</option>
-                      <option value="pending_review">Pending Review</option>
-                      <option value="revision_required">
-                        Revision Required
-                      </option>
-                      <option value="rejected">Rejected</option>
-                      <option value="archived">Archived</option>
-                    </select>
-
-                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                  </div>
-
                   {/* Level */}
                   <div className="relative min-w-[140px]">
                     <select
@@ -381,12 +364,12 @@ export default function EducatorCoursesPage() {
                       <option value="advanced">Advanced</option>
                     </select>
 
-                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
                   </div>
 
                   {/* Sort */}
                   <div className="relative min-w-[175px]">
-                    <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                    <ArrowUpDown className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
 
                     <select
                       value={sortBy}
@@ -402,7 +385,7 @@ export default function EducatorCoursesPage() {
                       <option value="title_desc">Title Z-A</option>
                     </select>
 
-                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
                   </div>
 
                   {/* Clear filters */}
@@ -410,53 +393,97 @@ export default function EducatorCoursesPage() {
                     <button
                       type="button"
                       onClick={clearFilters}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-[#FF6000] hover:bg-orange-50 dark:hover:bg-orange-950/20 transition-colors whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] px-3 py-2.5 text-sm font-semibold text-[#64748B] transition-colors hover:bg-[#FFF7ED] hover:text-[#C2410C]"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="h-3.5 w-3.5" />
                       Clear
                     </button>
                   )}
                 </div>
 
                 {/* View toggle */}
-                <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1 shrink-0 border border-slate-200/50 dark:border-slate-700/50">
+                <div className="flex shrink-0 items-center gap-1 rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-1">
                   <button
                     type="button"
                     onClick={() => setViewMode("grid")}
                     className={cn(
-                      "p-2 rounded-lg transition-all",
+                      "rounded-[8px] p-2 transition-all",
                       viewMode === "grid"
-                        ? "bg-white dark:bg-slate-700 shadow-sm text-[#FF6000]"
-                        : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200",
+                        ? "bg-white text-[#C2410C] shadow-sm"
+                        : "text-[#64748B] hover:text-[#1E293B]",
                     )}
                     aria-label="Grid view"
                     aria-pressed={viewMode === "grid"}
                   >
-                    <Grid className="w-4 h-4" />
+                    <Grid className="h-4 w-4" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setViewMode("list")}
                     className={cn(
-                      "p-2 rounded-lg transition-all",
+                      "rounded-[8px] p-2 transition-all",
                       viewMode === "list"
-                        ? "bg-white dark:bg-slate-700 shadow-sm text-[#FF6000]"
-                        : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200",
+                        ? "bg-white text-[#C2410C] shadow-sm"
+                        : "text-[#64748B] hover:text-[#1E293B]",
                     )}
                     aria-label="List view"
                     aria-pressed={viewMode === "list"}
                   >
-                    <List className="w-4 h-4" />
+                    <List className="h-4 w-4" />
                   </button>
                 </div>
               </div>
             </div>
 
+            {/* Status filter tabs — Stitch pill tabs (screen 1) */}
+            <div
+              className="mt-4 flex items-center gap-1.5 overflow-x-auto border-t border-[#E2E8F0] pt-3"
+              role="tablist"
+              aria-label="Filter by status"
+            >
+              {STATUS_TABS.map((tab) => {
+                const count =
+                  tab.id === "all"
+                    ? stats.total
+                    : tab.id === "pending_review"
+                      // Pending Review tab counts both backend review
+                      // statuses (pending_review + inst_pending_review).
+                      ? stats.pending_review + stats.inst_pending_review
+                      : (stats[tab.id as keyof typeof stats] ?? 0);
+                const active = statusFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setStatusFilter(tab.id)}
+                    className={cn(
+                      "flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all",
+                      active
+                        ? "bg-[#FF7A00] text-[#1E293B]"
+                        : "bg-[#F8FAFC] text-[#475569] ring-1 ring-[#E2E8F0] hover:text-[#1E293B]",
+                    )}
+                  >
+                    {tab.label}
+                    <span
+                      className={cn(
+                        "rounded-full px-1.5 py-0.5 text-[10px] font-bold",
+                        active ? "bg-[#1E293B]/10 text-[#1E293B]" : "bg-white text-[#64748B]",
+                      )}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
             {/* Active filters */}
             {hasActiveFilters && !loading && (
-              <div className="flex flex-wrap items-center gap-2 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#E2E8F0] pt-3">
+                <span className="text-xs font-medium text-[#64748B]">
                   {filteredCourses.length} of {courses.length} courses
                 </span>
 
@@ -467,7 +494,7 @@ export default function EducatorCoursesPage() {
                     className={filterChipStyles}
                   >
                     Search: {searchQuery}
-                    <X className="w-3 h-3" />
+                    <X className="h-3 w-3" />
                   </button>
                 )}
 
@@ -478,7 +505,7 @@ export default function EducatorCoursesPage() {
                     className={filterChipStyles}
                   >
                     Status: {statusFilter.replace(/_/g, " ")}
-                    <X className="w-3 h-3" />
+                    <X className="h-3 w-3" />
                   </button>
                 )}
 
@@ -489,7 +516,7 @@ export default function EducatorCoursesPage() {
                     className={filterChipStyles}
                   >
                     Level: {levelFilter}
-                    <X className="w-3 h-3" />
+                    <X className="h-3 w-3" />
                   </button>
                 )}
               </div>
@@ -497,29 +524,29 @@ export default function EducatorCoursesPage() {
           </div>
         </section>
 
-        {/* Error State */}
+        {/* Error State — Stitch screen 16, gateway / load failure */}
         {error && !loading && (
-          <div className="mt-6 rounded-2xl border border-red-200 dark:border-red-900/40 bg-white dark:bg-slate-900 p-5 shadow-sm">
+          <div className="mt-6 rounded-[12px] border border-[#DC2626]/25 bg-white p-5 shadow-sm">
             <div className="flex items-start gap-3">
-              <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-red-50 dark:bg-red-950/30 shrink-0">
-                <AlertCircle className="w-5 h-5 text-red-500" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-[#DC2626]/10">
+                <AlertCircle className="h-5 w-5 text-[#DC2626]" />
               </div>
 
-              <div className="flex-1 min-w-0">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+              <div className="min-w-0 flex-1">
+                <h3 className="text-sm font-bold text-[#1E293B]">
                   Failed to load courses
                 </h3>
 
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 break-words">
+                <p className="mt-1 break-words text-sm leading-6 text-[#475569]">
                   {error}
                 </p>
 
                 <button
                   type="button"
                   onClick={fetchCourses}
-                  className="inline-flex items-center gap-2 mt-4 px-3.5 py-2 rounded-xl bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 text-sm font-semibold hover:bg-red-100 dark:hover:bg-red-950/50 transition-colors"
+                  className="mt-4 inline-flex items-center gap-2 rounded-[8px] bg-[#DC2626]/10 px-3.5 py-2 text-sm font-bold text-[#DC2626] transition-colors hover:bg-[#DC2626]/15"
                 >
-                  <RefreshCw className="w-4 h-4" />
+                  <RefreshCw className="h-4 w-4" />
                   Try Again
                 </button>
               </div>
@@ -546,12 +573,10 @@ export default function EducatorCoursesPage() {
               ))}
             </div>
           ) : error ? null : filteredCourses.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-8 shadow-sm">
+            <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-8">
               <EmptyState
                 icon={
-                  <span className="text-4xl" role="img" aria-label="Books">
-                    📚
-                  </span>
+                  <Layers className="h-10 w-10 text-[#FF7A00]" />
                 }
                 title={hasActiveFilters ? "No courses found" : "No courses yet"}
                 description={
@@ -564,17 +589,17 @@ export default function EducatorCoursesPage() {
                     <button
                       type="button"
                       onClick={handleEmptyStateAction}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF6000] text-white text-sm font-semibold shadow-sm hover:bg-[#E85500] transition-all active:scale-[0.98]"
+                      className={STITCH.primary}
                     >
-                      <X className="w-4 h-4" />
+                      <X className="h-4 w-4" />
                       Clear Filters
                     </button>
                   ) : (
                     <Link
                       href={ROUTES.EDUCATOR_COURSE_CREATE}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF6000] text-white text-sm font-semibold shadow-sm hover:bg-[#E85500] transition-all active:scale-[0.98]"
+                      className={STITCH.primary}
                     >
-                      <Plus className="w-4 h-4" />
+                      <Plus className="h-4 w-4" />
                       Create Course
                     </Link>
                   )
@@ -584,19 +609,19 @@ export default function EducatorCoursesPage() {
           ) : (
             <>
               {/* Results heading */}
-              <div className="flex items-center justify-between mb-4">
+              <div className="mb-4 flex items-center justify-between">
                 <div>
-                  <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  <h2 className="text-[18px] leading-[26px] font-bold text-[#1E293B]">
                     Your Courses
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  <p className="mt-1 text-xs text-[#64748B]">
                     {filteredCourses.length}{" "}
                     {filteredCourses.length === 1 ? "course" : "courses"} found
                   </p>
                 </div>
 
                 {hasActiveFilters && (
-                  <span className="text-xs text-slate-400 dark:text-slate-500">
+                  <span className="text-xs text-[#64748B]">
                     Filtered results
                   </span>
                 )}

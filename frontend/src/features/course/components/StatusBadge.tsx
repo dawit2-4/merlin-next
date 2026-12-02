@@ -4,7 +4,14 @@ import React from "react";
 import { cn } from "@/utils/cn";
 import { CheckCircle2, FileText, Archive, Clock, AlertCircle, XCircle } from "lucide-react";
 
-export type CourseStatus = "published" | "draft" | "archived" | "pending_review" | "revision_required" | "rejected";
+export type CourseStatus =
+  | "published"
+  | "draft"
+  | "archived"
+  | "pending_review"
+  | "inst_pending_review"
+  | "revision_required"
+  | "rejected";
 export type BadgeSize = "xs" | "sm" | "md" | "lg";
 
 interface StatusBadgeProps {
@@ -26,50 +33,58 @@ const statusConfig = {
   published: {
     label: "Published",
     icon: CheckCircle2,
-    bg: "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400",
-    border: "border-emerald-100 dark:border-emerald-900/30",
-    soft: "bg-emerald-100/50 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400",
-    outline: "border-emerald-300 text-emerald-700 dark:border-emerald-600 dark:text-emerald-400",
+    bg: "bg-[#059669]/10 text-[#059669] ring-1 ring-[#059669]/30",
+    border: "border-[#059669]/30",
+    soft: "bg-[#059669]/10 text-[#059669]",
+    outline: "border-[#059669] text-[#059669]",
   },
   draft: {
     label: "Draft",
     icon: FileText,
-    bg: "bg-amber-50 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400",
-    border: "border-amber-100 dark:border-amber-900/30",
-    soft: "bg-amber-100/50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400",
-    outline: "border-amber-300 text-amber-700 dark:border-amber-600 dark:text-amber-400",
+    bg: "bg-[#D97706]/10 text-[#D97706] ring-1 ring-[#D97706]/30",
+    border: "border-[#D97706]/30",
+    soft: "bg-[#D97706]/10 text-[#D97706]",
+    outline: "border-[#D97706] text-[#D97706]",
   },
   archived: {
     label: "Archived",
     icon: Archive,
-    bg: "bg-rose-50 text-rose-700 dark:bg-rose-900/40 dark:text-rose-400",
-    border: "border-rose-100 dark:border-rose-900/30",
-    soft: "bg-rose-100/50 text-rose-800 dark:bg-rose-900/30 dark:text-rose-400",
-    outline: "border-rose-300 text-rose-700 dark:border-rose-600 dark:text-rose-400",
+    bg: "bg-[#64748B]/10 text-[#64748B] ring-1 ring-[#64748B]/30",
+    border: "border-[#64748B]/30",
+    soft: "bg-[#64748B]/10 text-[#64748B]",
+    outline: "border-[#64748B] text-[#64748B]",
   },
   pending_review: {
     label: "Pending Review",
     icon: Clock,
-    bg: "bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400",
-    border: "border-blue-100 dark:border-blue-900/30",
-    soft: "bg-blue-100/50 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400",
-    outline: "border-blue-300 text-blue-700 dark:border-blue-600 dark:text-blue-400",
+    bg: "bg-[#4F46E5]/10 text-[#4F46E5] ring-1 ring-[#4F46E5]/30",
+    border: "border-[#4F46E5]/30",
+    soft: "bg-[#4F46E5]/10 text-[#4F46E5]",
+    outline: "border-[#4F46E5] text-[#4F46E5]",
+  },
+  inst_pending_review: {
+    label: "Institution Review",
+    icon: Clock,
+    bg: "bg-[#4F46E5]/10 text-[#4F46E5] ring-1 ring-[#4F46E5]/30",
+    border: "border-[#4F46E5]/30",
+    soft: "bg-[#4F46E5]/10 text-[#4F46E5]",
+    outline: "border-[#4F46E5] text-[#4F46E5]",
   },
   revision_required: {
     label: "Revision Required",
     icon: AlertCircle,
-    bg: "bg-orange-50 text-orange-700 dark:bg-orange-900/40 dark:text-orange-400",
-    border: "border-orange-100 dark:border-orange-900/30",
-    soft: "bg-orange-100/50 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400",
-    outline: "border-orange-300 text-orange-700 dark:border-orange-600 dark:text-orange-400",
+    bg: "bg-[#D97706]/10 text-[#D97706] ring-1 ring-[#D97706]/30",
+    border: "border-[#D97706]/30",
+    soft: "bg-[#D97706]/10 text-[#D97706]",
+    outline: "border-[#D97706] text-[#D97706]",
   },
   rejected: {
     label: "Rejected",
     icon: XCircle,
-    bg: "bg-red-50 text-red-700 dark:bg-red-900/40 dark:text-red-400",
-    border: "border-red-100 dark:border-red-900/30",
-    soft: "bg-red-100/50 text-red-800 dark:bg-red-900/30 dark:text-red-400",
-    outline: "border-red-300 text-red-700 dark:border-red-600 dark:text-red-400",
+    bg: "bg-[#DC2626]/10 text-[#DC2626] ring-1 ring-[#DC2626]/30",
+    border: "border-[#DC2626]/30",
+    soft: "bg-[#DC2626]/10 text-[#DC2626]",
+    outline: "border-[#DC2626] text-[#DC2626]",
   },
 };
 
@@ -92,7 +107,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   return (
     <span
       className={cn(
-        "inline-flex items-center font-bold uppercase tracking-wider rounded-2xl border transition-all duration-200",
+        "inline-flex items-center font-bold uppercase tracking-wider rounded-full transition-all duration-200",
         sizeClasses[size],
         variantStyles[variant](config),
         className
@@ -114,11 +129,16 @@ export const StatusDot: React.FC<{ status: CourseStatus; size?: "sm" | "md" | "l
   const bgColor = config.bg.replace("bg-", "").replace("text-", "").replace("dark:", "").split(" ")[0];
   const colorMap: Record<string, string> = {
     "emerald-50": "bg-emerald-500",
+    "#059669]/10": "bg-[#059669]",
     "amber-50": "bg-amber-500",
     "rose-50": "bg-rose-500",
     "blue-50": "bg-blue-500",
     "orange-50": "bg-orange-500",
     "red-50": "bg-red-500",
+    "#DC2626]/10": "bg-[#DC2626]",
+    "#D97706]/10": "bg-[#D97706]",
+    "#4F46E5]/10": "bg-[#4F46E5]",
+    "#64748B]/10": "bg-[#64748B]",
   };
 
   return (

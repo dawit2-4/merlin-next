@@ -161,18 +161,18 @@ export default function EducatorCourseCreatePage() {
   // Loading state
   if (!refsLoaded) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-        <header className="border-b border-slate-200/70 dark:border-slate-800 bg-white/90 dark:bg-slate-950/90">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+      <div className="min-h-screen bg-[#F8FAFC]">
+        <header className="border-b border-[#E2E8F0] bg-white/90">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-orange-50 dark:bg-orange-950/30 flex items-center justify-center">
-                <BookOpen className="w-5 h-5 text-[#FF6000]" />
+              <div className="w-10 h-10 rounded-[8px] bg-orange-50 dark:bg-orange-950/30 flex items-center justify-center">
+                <BookOpen className="w-5 h-5 text-[#FF7A00]" />
               </div>
               <div>
-                <h1 className="text-xl font-bold text-slate-900 dark:text-white">
+                <h1 className="text-xl font-bold text-[#1E293B]">
                   Create Course
                 </h1>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[#475569]">
                   Educator Workspace
                 </p>
               </div>
@@ -181,17 +181,17 @@ export default function EducatorCourseCreatePage() {
         </header>
 
         <main className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 shadow-sm">
+          <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-8 shadow-sm">
             <div className="flex flex-col items-center justify-center py-12">
-              <div className="w-12 h-12 rounded-2xl bg-orange-50 dark:bg-orange-950/30 flex items-center justify-center mb-4">
-                <Loader2 className="w-6 h-6 text-[#FF6000] animate-spin" />
+              <div className="w-12 h-12 rounded-[12px] bg-orange-50 dark:bg-orange-950/30 flex items-center justify-center mb-4">
+                <Loader2 className="w-6 h-6 text-[#FF7A00] animate-spin" />
               </div>
 
-              <p className="text-sm font-semibold text-slate-900 dark:text-white">
+              <p className="text-sm font-semibold text-[#1E293B]">
                 Preparing your workspace
               </p>
 
-              <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+              <p className="text-sm text-[#475569] mt-1">
                 Loading your institution information...
               </p>
 
@@ -211,13 +211,13 @@ export default function EducatorCourseCreatePage() {
 
   // Shared header
   const PageHeader = () => (
-    <header className="sticky top-0 z-30 border-b border-slate-200/70 dark:border-slate-800 bg-white/90 dark:bg-slate-950/90 backdrop-blur-xl">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/90 backdrop-blur-xl">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between gap-4 py-4">
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href={ROUTES.EDUCATOR_COURSES}
-              className="flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-[#FF6000] hover:border-orange-200 dark:hover:border-orange-900 transition-all shrink-0"
+              className="flex items-center justify-center w-10 h-10 rounded-[8px] border border-slate-200 dark:border-slate-700 bg-white text-[#475569] hover:text-[#FF7A00] hover:border-orange-200 dark:hover:border-orange-900 transition-all shrink-0"
               aria-label="Back to my courses"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -225,13 +225,13 @@ export default function EducatorCourseCreatePage() {
 
             <div className="min-w-0">
               <div className="flex items-center gap-2 mb-1">
-                <BookOpen className="w-3.5 h-3.5 text-[#FF6000]" />
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#FF6000]">
+                <BookOpen className="w-3.5 h-3.5 text-[#FF7A00]" />
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#FF7A00]">
                   Educator Workspace
                 </span>
               </div>
 
-              <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white font-heading truncate">
+              <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#1E293B] font-heading truncate">
                 Create Course
               </h1>
             </div>
@@ -239,7 +239,7 @@ export default function EducatorCourseCreatePage() {
 
           <Link
             href={ROUTES.EDUCATOR_COURSES}
-            className="hidden sm:inline-flex items-center gap-2 text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0"
+            className="hidden sm:inline-flex items-center gap-2 text-sm font-medium text-[#475569] hover:text-slate-900 dark:hover:text-white transition-colors shrink-0"
           >
             Cancel
           </Link>
@@ -251,49 +251,49 @@ export default function EducatorCourseCreatePage() {
   // Institution error state
   if (institutionError) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+      <div className="min-h-screen bg-[#F8FAFC]">
         <PageHeader />
 
         <main className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
           <div className="mb-8">
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <p className="text-sm text-[#475569]">
               Courses <span className="mx-1.5">/</span>
-              <span className="text-slate-900 dark:text-white font-medium">
+              <span className="text-[#1E293B] font-medium">
                 Create
               </span>
             </p>
 
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white mt-3">
-              Create something <span className="text-[#FF6000]">great.</span>
+            <h2 className="text-[28px] leading-[36px] font-bold tracking-tight text-[#1E293B] mt-3">
+              Create something <span className="text-[#FF7A00]">great.</span>
             </h2>
 
-            <p className="text-sm sm:text-base text-slate-500 dark:text-slate-400 mt-2">
+            <p className="text-sm sm:text-base text-[#475569] mt-2">
               Share your knowledge with learners by creating a course.
             </p>
           </div>
 
-          <div className="rounded-2xl border border-amber-200 dark:border-amber-900/40 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+          <div className="rounded-[12px] border border-amber-200 dark:border-amber-900/40 bg-white shadow-sm overflow-hidden">
             <div className="h-1 bg-amber-400" />
 
             <div className="p-5 sm:p-7">
               <div className="flex items-start gap-4">
-                <div className="flex items-center justify-center w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-950/30 shrink-0">
+                <div className="flex items-center justify-center w-12 h-12 rounded-[8px] bg-amber-50 dark:bg-amber-950/30 shrink-0">
                   <Building2 className="w-6 h-6 text-amber-600 dark:text-amber-400" />
                 </div>
 
                 <div className="flex-1 min-w-0">
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                  <h2 className="text-lg font-bold text-[#1E293B]">
                     Institution Required
                   </h2>
 
-                  <p className="text-sm leading-6 text-slate-500 dark:text-slate-400 mt-2">
+                  <p className="text-sm leading-6 text-[#475569] mt-2">
                     {institutionError}
                   </p>
 
                   <div className="flex flex-wrap gap-3 mt-6">
                     <Link
                       href={ROUTES.EDUCATOR_COURSES}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-sm font-semibold shadow-sm shadow-orange-500/20 transition-all active:scale-[0.98]"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[8px] bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] text-sm font-semibold shadow-sm shadow-orange-500/20 transition-all active:scale-[0.98]"
                     >
                       <ArrowLeft className="w-4 h-4" />
                       Back to My Courses
@@ -309,38 +309,38 @@ export default function EducatorCourseCreatePage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className="min-h-screen bg-[#F8FAFC]">
       <PageHeader />
 
       <main className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
         {/* Page introduction */}
         <section className="mb-8">
-          <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-2 text-sm text-[#475569]">
             <Link
               href={ROUTES.EDUCATOR_COURSES}
-              className="hover:text-[#FF6000] transition-colors"
+              className="hover:text-[#FF7A00] transition-colors"
             >
               My Courses
             </Link>
 
             <span>/</span>
 
-            <span className="text-slate-900 dark:text-white font-medium">
+            <span className="text-[#1E293B] font-medium">
               New Course
             </span>
           </div>
 
           <div className="mt-5">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-50 dark:bg-orange-950/30 border border-orange-100 dark:border-orange-900/40 text-[#FF6000] text-xs font-semibold mb-3">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-50 dark:bg-orange-950/30 border border-orange-100 dark:border-orange-900/40 text-[#FF7A00] text-xs font-semibold mb-3">
               <GraduationCap className="w-3.5 h-3.5" />
               Course Creation
             </div>
 
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white font-heading">
-              Create something <span className="text-[#FF6000]">great.</span>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1E293B] font-heading">
+              Create something <span className="text-[#FF7A00]">great.</span>
             </h2>
 
-            <p className="text-sm sm:text-base text-slate-500 dark:text-slate-400 mt-2 leading-relaxed max-w-xl">
+            <p className="text-sm sm:text-base text-[#475569] mt-2 leading-relaxed max-w-xl">
               Share your knowledge with learners. Start by giving your course a
               title, description, and the details learners need to get started.
             </p>
@@ -349,15 +349,15 @@ export default function EducatorCourseCreatePage() {
 
         {/* Form notifications */}
         {categoriesLoading && (
-          <div className="mb-5 flex items-center gap-3 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-            <Loader2 className="w-4 h-4 text-[#FF6000] animate-spin shrink-0" />
+          <div className="mb-5 flex items-center gap-3 p-4 rounded-[8px] border border-[#E2E8F0] bg-white">
+            <Loader2 className="w-4 h-4 text-[#FF7A00] animate-spin shrink-0" />
 
             <div>
-              <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              <p className="text-sm font-medium text-[#1E293B]">
                 Loading course categories
               </p>
 
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-[#475569] mt-0.5">
                 Preparing the available categories...
               </p>
             </div>
@@ -365,7 +365,7 @@ export default function EducatorCourseCreatePage() {
         )}
 
         {categoriesError && (
-          <div className="mb-5 flex items-start gap-3 p-4 rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50/70 dark:bg-amber-950/20">
+          <div className="mb-5 flex items-start gap-3 p-4 rounded-[8px] border border-amber-200 dark:border-amber-900/40 bg-amber-50/70 dark:bg-amber-950/20">
             <AlertCircle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
 
             <div>
@@ -381,9 +381,9 @@ export default function EducatorCourseCreatePage() {
         )}
 
         {/* Main form container */}
-        <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+        <section className="rounded-[12px] border border-slate-200/80 dark:border-slate-800 bg-white shadow-sm overflow-hidden">
           {/* Accent */}
-          <div className="h-1 bg-[#FF6000]" />
+          <div className="h-1 bg-[#FF7A00]" />
 
           <div className="p-4 sm:p-6 lg:p-8">
             <CourseForm
@@ -392,6 +392,7 @@ export default function EducatorCourseCreatePage() {
               onSubmit={handleSubmit}
               loading={loading}
               mode="create"
+              wizard
             />
           </div>
         </section>
@@ -399,7 +400,7 @@ export default function EducatorCourseCreatePage() {
         {/* Bottom information */}
         <div className="mt-5 flex items-start gap-3 px-1">
           <div className="w-8 h-8 rounded-lg bg-orange-50 dark:bg-orange-950/30 flex items-center justify-center shrink-0">
-            <BookOpen className="w-4 h-4 text-[#FF6000]" />
+            <BookOpen className="w-4 h-4 text-[#FF7A00]" />
           </div>
 
           <div>
@@ -407,7 +408,7 @@ export default function EducatorCourseCreatePage() {
               Your course, your way
             </p>
 
-            <p className="text-xs leading-5 text-slate-500 dark:text-slate-400 mt-1">
+            <p className="text-xs leading-5 text-[#475569] mt-1">
               You can add modules, lessons, and learning materials after
               creating your course. You can also update the course details at
               any time.

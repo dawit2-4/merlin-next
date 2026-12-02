@@ -35,7 +35,7 @@ export const CourseMaterialList: React.FC<CourseMaterialListProps> = ({
             <button
               type="button"
               onClick={showAddMaterial}
-              className="rounded-xl bg-[#FF6000] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#E85500] focus:outline-none focus:ring-2 focus:ring-[#FF6000] focus:ring-offset-2"
+              className="rounded-xl bg-[#FF7A00] px-4 py-2 text-sm font-bold text-[#1E293B] transition-colors hover:bg-[#FF8C1A] focus:outline-none focus:ring-2 focus:ring-[#FF7A00] focus:ring-offset-2"
             >
               Add Material
             </button>

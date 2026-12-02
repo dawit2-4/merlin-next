@@ -10,7 +10,6 @@ import {
   AlertCircle,
   RefreshCw,
   CheckCircle2,
-  Save,
   Layers,
 } from "lucide-react";
 
@@ -193,23 +192,23 @@ export default function EducatorCourseEditPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-slate-50 dark:bg-slate-950">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="min-h-screen bg-[#F8FAFC]">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="animate-pulse space-y-6">
             {/* Header */}
-            <div className="h-24 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800" />
+            <div className="h-24 rounded-[12px] bg-white border border-[#E2E8F0]" />
 
             {/* Form */}
             <div className="max-w-3xl mx-auto space-y-5">
-              <div className="h-20 rounded-2xl bg-white dark:bg-slate-900" />
-              <div className="h-40 rounded-2xl bg-white dark:bg-slate-900" />
-              <div className="h-32 rounded-2xl bg-white dark:bg-slate-900" />
-              <div className="h-16 rounded-2xl bg-white dark:bg-slate-900" />
+              <div className="h-20 rounded-[12px] bg-white" />
+              <div className="h-40 rounded-[12px] bg-white" />
+              <div className="h-32 rounded-[12px] bg-white" />
+              <div className="h-16 rounded-[12px] bg-white" />
             </div>
           </div>
 
-          <div className="flex justify-center items-center gap-2 mt-8 text-sm text-slate-500 dark:text-slate-400">
-            <Loader2 className="w-4 h-4 animate-spin text-[#FF6000]" />
+          <div className="flex justify-center items-center gap-2 mt-8 text-sm text-[#475569]">
+            <Loader2 className="w-4 h-4 animate-spin text-[#FF7A00]" />
             Loading course details...
           </div>
         </div>
@@ -223,24 +222,24 @@ export default function EducatorCourseEditPage() {
 
   if (error && !course) {
     return (
-      <main className="min-h-screen bg-slate-50 dark:bg-slate-950">
-        <header className="bg-white dark:bg-slate-900 border-b border-slate-200/70 dark:border-slate-800">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
+      <main className="min-h-screen bg-[#F8FAFC]">
+        <header className="bg-white border-b border-[#E2E8F0]">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-5">
             <div className="flex items-center gap-3">
               <Link
                 href={ROUTES.EDUCATOR_COURSES}
-                className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="p-2 rounded-[8px] text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 aria-label="Back to courses"
               >
                 <ArrowLeft className="w-5 h-5" />
               </Link>
 
               <div>
-                <h1 className="text-xl font-bold text-slate-900 dark:text-white font-heading">
+                <h1 className="text-xl font-bold text-[#1E293B] font-heading">
                   Edit course
                 </h1>
 
-                <p className="text-sm text-slate-500 dark:text-slate-400">
+                <p className="text-sm text-[#475569]">
                   Manage your course information
                 </p>
               </div>
@@ -249,16 +248,16 @@ export default function EducatorCourseEditPage() {
         </header>
 
         <div className="max-w-xl mx-auto px-4 py-12">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm p-8 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-red-50 dark:bg-red-950/30 flex items-center justify-center mx-auto mb-5">
+          <div className="bg-white rounded-[12px] border border-[#E2E8F0] shadow-sm p-8 text-center">
+            <div className="w-16 h-16 rounded-[12px] bg-red-50 dark:bg-red-950/30 flex items-center justify-center mx-auto mb-5">
               <AlertCircle className="w-8 h-8 text-red-500" />
             </div>
 
-            <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+            <h2 className="text-xl font-bold text-[#1E293B]">
               Unable to load course
             </h2>
 
-            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+            <p className="mt-2 text-sm text-[#475569] leading-relaxed">
               {error}
             </p>
 
@@ -266,7 +265,7 @@ export default function EducatorCourseEditPage() {
               <button
                 type="button"
                 onClick={fetchCourse}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white font-semibold transition-colors"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-[8px] bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] font-semibold transition-colors"
               >
                 <RefreshCw className="w-4 h-4" />
                 Try again
@@ -274,7 +273,7 @@ export default function EducatorCourseEditPage() {
 
               <Link
                 href={ROUTES.EDUCATOR_COURSES}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold transition-colors"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-[8px] border border-slate-200 dark:border-slate-700 text-[#475569] hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold transition-colors"
               >
                 Back to courses
               </Link>
@@ -294,26 +293,26 @@ export default function EducatorCourseEditPage() {
   // --------------------------------------------------
 
   return (
-    <main className="min-h-screen bg-slate-50 dark:bg-slate-950">
+    <main className="min-h-screen bg-[#F8FAFC]">
       {/* Header */}
-      <header className="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/70 dark:border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0]">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between py-4 gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <Link
                 href={ROUTES.EDUCATOR_COURSES}
-                className="p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="p-2 rounded-[8px] text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 aria-label="Back to my courses"
               >
                 <ArrowLeft className="w-5 h-5" />
               </Link>
 
               <div className="min-w-0">
-                <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white font-heading">
+                <h1 className="text-xl sm:text-2xl font-bold text-[#1E293B] font-heading">
                   Edit course
                 </h1>
 
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                <p className="text-sm text-[#475569] mt-0.5 truncate">
                   Update your course information and settings
                 </p>
               </div>
@@ -321,7 +320,7 @@ export default function EducatorCourseEditPage() {
 
             <Link
               href={ROUTES.EDUCATOR_COURSE_MANAGE(course.id)}
-              className="hidden sm:inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              className="hidden sm:inline-flex items-center gap-2 px-4 py-2 rounded-[8px] border border-slate-200 dark:border-slate-700 text-sm font-medium text-[#475569] hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
             >
               <BookOpen className="w-4 h-4" />
               Manage course
@@ -331,41 +330,41 @@ export default function EducatorCourseEditPage() {
       </header>
 
       {/* Page content */}
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
         {/* Intro */}
         <div className="mb-8">
           <div className="flex items-center gap-3 mb-3">
-            <div className="w-11 h-11 rounded-2xl bg-orange-50 dark:bg-orange-950/30 border border-orange-100 dark:border-orange-900/40 flex items-center justify-center">
-              <Layers className="w-5 h-5 text-[#FF6000]" />
+            <div className="w-11 h-11 rounded-[12px] bg-orange-50 dark:bg-orange-950/30 border border-orange-100 dark:border-orange-900/40 flex items-center justify-center">
+              <Layers className="w-5 h-5 text-[#FF7A00]" />
             </div>
 
             <div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              <h2 className="text-lg font-bold text-[#1E293B]">
                 Course information
               </h2>
 
-              <p className="text-sm text-slate-500 dark:text-slate-400">
+              <p className="text-sm text-[#475569]">
                 Edit the details learners see when discovering your course.
               </p>
             </div>
           </div>
 
-          <div className="mt-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/70 dark:border-slate-800 p-4 sm:p-5">
+          <div className="mt-4 bg-white rounded-[12px] border border-[#E2E8F0] p-4 sm:p-5">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-orange-50 dark:bg-orange-950/30 flex items-center justify-center flex-shrink-0">
-                <BookOpen className="w-5 h-5 text-[#FF6000]" />
+              <div className="w-10 h-10 rounded-[8px] bg-orange-50 dark:bg-orange-950/30 flex items-center justify-center flex-shrink-0">
+                <BookOpen className="w-5 h-5 text-[#FF7A00]" />
               </div>
 
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <p className="text-xs font-medium text-[#475569] mb-1">
                   Currently editing
                 </p>
 
-                <h3 className="font-semibold text-slate-900 dark:text-white truncate">
+                <h3 className="font-semibold text-[#1E293B] truncate">
                   {course.title}
                 </h3>
 
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                <p className="text-xs text-[#475569] mt-1">
                   Changes will update your course information.
                 </p>
               </div>
@@ -377,7 +376,7 @@ export default function EducatorCourseEditPage() {
         {error && (
           <div
             role="alert"
-            className="mb-6 flex items-start gap-3 p-4 rounded-2xl bg-red-50 dark:bg-red-950/30 border border-red-100 dark:border-red-900/40 text-red-700 dark:text-red-400"
+            className="mb-6 flex items-start gap-3 p-4 rounded-[12px] bg-red-50 dark:bg-red-950/30 border border-red-100 dark:border-red-900/40 text-red-700 dark:text-red-400"
           >
             <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
 
@@ -390,10 +389,10 @@ export default function EducatorCourseEditPage() {
 
         {/* Category loading */}
         {categoriesLoading && (
-          <div className="mb-5 flex items-center gap-3 p-4 rounded-2xl bg-orange-50 dark:bg-orange-950/20 border border-orange-100 dark:border-orange-900/30">
-            <Loader2 className="w-4 h-4 animate-spin text-[#FF6000]" />
+          <div className="mb-5 flex items-center gap-3 p-4 rounded-[12px] bg-orange-50 dark:bg-orange-950/20 border border-orange-100 dark:border-orange-900/30">
+            <Loader2 className="w-4 h-4 animate-spin text-[#FF7A00]" />
 
-            <p className="text-sm text-slate-600 dark:text-slate-300">
+            <p className="text-sm text-[#475569]">
               Loading course categories...
             </p>
           </div>
@@ -403,7 +402,7 @@ export default function EducatorCourseEditPage() {
         {categoriesError && (
           <div
             role="alert"
-            className="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/30"
+            className="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-[12px] bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/30"
           >
             <div className="flex items-start gap-3">
               <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
@@ -417,7 +416,7 @@ export default function EducatorCourseEditPage() {
               type="button"
               onClick={fetchCategories}
               disabled={categoriesLoading}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/50 text-sm font-semibold text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-950/40 disabled:opacity-50 transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-[8px] bg-white border border-amber-200 dark:border-amber-900/50 text-sm font-semibold text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-950/40 disabled:opacity-50 transition-colors"
             >
               <RefreshCw className="w-4 h-4" />
               Retry
@@ -426,13 +425,13 @@ export default function EducatorCourseEditPage() {
         )}
 
         {/* Course form */}
-        <section className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+        <section className="bg-white rounded-[12px] border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
           <div className="p-5 sm:p-7 border-b border-slate-100 dark:border-slate-800">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+            <h3 className="text-base font-bold text-[#1E293B]">
               Edit course details
             </h3>
 
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            <p className="text-sm text-[#475569] mt-1">
               Update your course title, description, category and other details.
             </p>
           </div>
@@ -460,10 +459,10 @@ export default function EducatorCourseEditPage() {
         </section>
 
         {/* Footer info */}
-        <div className="mt-6 flex items-start gap-3 p-4 rounded-2xl bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800">
+        <div className="mt-6 flex items-start gap-3 p-4 rounded-[12px] bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800">
           <CheckCircle2 className="w-5 h-5 text-emerald-500 flex-shrink-0 mt-0.5" />
 
-          <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+          <p className="text-sm text-[#475569] leading-relaxed">
             Keep your course information accurate and clear so learners can
             understand what they will learn before enrolling.
           </p>

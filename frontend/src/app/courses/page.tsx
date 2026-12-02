@@ -753,7 +753,7 @@ function CoursesPageContent() {
             </div>
 
             <h3 className="mt-4 text-lg font-bold text-slate-900 dark:text-white">
-              Couldn't load courses
+              Couldn&rsquo;t load courses
             </h3>
 
             <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">

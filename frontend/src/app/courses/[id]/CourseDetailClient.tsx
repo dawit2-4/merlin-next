@@ -91,16 +91,20 @@ export default function CourseDetailClient({
 
   const course = initialCourse;
 
-  const [modules, setModules] = useState<CourseModuleWithLessons[]>(
-    initialModules ?? [],
+  // Modules/materials are read-only here; nothing ever updates them,
+  // so they are plain values, not state (fixes unused-setter lint errors).
+  const modules: CourseModuleWithLessons[] = useMemo(
+    () => initialModules ?? [],
+    [initialModules],
   );
 
   const [reviews, setReviews] = useState<
     (CourseReview & { user_name?: string })[]
   >(initialReviews ?? []);
 
-  const [materials, setMaterials] = useState<CourseMaterial[]>(
-    initialMaterials ?? [],
+  const materials: CourseMaterial[] = useMemo(
+    () => initialMaterials ?? [],
+    [initialMaterials],
   );
 
   const [enrollment, setEnrollment] = useState<Enrollment | null>(
@@ -216,6 +220,16 @@ export default function CourseDetailClient({
         0,
       ),
     [modules],
+  );
+
+  // Real average rating, computed only from real reviews.
+  const averageRating = useMemo(
+    () =>
+      reviews.length > 0
+        ? reviews.reduce((sum, r) => sum + (r.rating || 0), 0) /
+          reviews.length
+        : null,
+    [reviews],
   );
 
   const isEducatorOwner =
@@ -404,7 +418,7 @@ export default function CourseDetailClient({
   }) => (
     <div className="mb-6 flex items-start justify-between gap-4">
       <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-[#FF6000] dark:bg-orange-950/40 dark:text-orange-400">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-[#FF7A00] dark:bg-orange-950/40 dark:text-orange-400">
           <Icon className="h-5 w-5" />
         </div>
 
@@ -440,7 +454,7 @@ export default function CourseDetailClient({
     value: string | number;
     color?: string;
   }) => (
-    <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+    <div className="flex items-center gap-3 rounded-[12px] border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
       <div
         className={cn(
           "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
@@ -473,7 +487,7 @@ export default function CourseDetailClient({
     const Icon = getFileIcon(material.file_type);
 
     return (
-      <div className="group flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 transition-all hover:border-orange-200 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:hover:border-orange-900/50">
+      <div className="group flex items-center gap-4 rounded-[12px] border border-slate-200 bg-white p-4 transition-all hover:border-orange-200 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:hover:border-orange-900/50">
         <div
           className={cn(
             "flex h-12 w-12 shrink-0 items-center justify-center rounded-xl",
@@ -499,7 +513,7 @@ export default function CourseDetailClient({
           href={material.file_url}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex shrink-0 items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-[#FF6000] transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
+          className="flex shrink-0 items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-[#FF7A00] transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
           aria-label={`Open ${material.title}`}
         >
           <ExternalLink className="h-4 w-4" />
@@ -514,12 +528,12 @@ export default function CourseDetailClient({
   // ---------------------------------------------------------------------------
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className="min-h-screen bg-[#F8FAFC]">
       {/* ===================================================================== */}
       {/* HERO */}
       {/* ===================================================================== */}
 
-      <header className="relative overflow-hidden bg-slate-950 text-white">
+      <header className="relative overflow-hidden bg-[#0F172A] text-white">
         {/* Decorative background */}
         <div className="absolute inset-0">
           <div
@@ -529,14 +543,14 @@ export default function CourseDetailClient({
             )}
           />
 
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/70 to-slate-950/20" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/70 to-[#0F172A]/20" />
 
           <div className="absolute -right-32 -top-32 h-96 w-96 rounded-full bg-orange-500/10 blur-3xl" />
 
           <div className="absolute -bottom-32 -left-32 h-96 w-96 rounded-full bg-purple-500/10 blur-3xl" />
         </div>
 
-        <div className="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8 lg:py-16">
+        <div className="relative mx-auto max-w-[1200px] px-4 py-10 sm:px-6 sm:py-14 lg:px-8 lg:py-16">
           {/* Breadcrumb */}
           <div className="mb-6 flex items-center gap-2 text-xs text-slate-400">
             <Link
@@ -626,6 +640,20 @@ export default function CourseDetailClient({
                 {reviews.length !== 1 ? "s" : ""}
               </span>
             </div>
+
+            {averageRating !== null ? (
+              <div className="flex items-center gap-2">
+                <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                <span>
+                  {averageRating.toFixed(1)} average rating
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Star className="h-4 w-4 text-slate-500" />
+                <span>No reviews yet</span>
+              </div>
+            )}
           </div>
 
           {/* Hero actions */}
@@ -673,7 +701,7 @@ export default function CourseDetailClient({
 
                 <Link
                   href={ROUTES.EDUCATOR_COURSE_EDIT(course.id)}
-                  className="flex h-11 items-center gap-2 rounded-xl bg-[#FF6000] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#E85500]"
+                  className="flex h-11 items-center gap-2 rounded-xl bg-[#FF7A00] px-4 text-sm font-bold text-[#1E293B] transition-colors hover:bg-[#FF8C1A]"
                 >
                   <Edit3 className="h-4 w-4" />
                   Edit Course
@@ -692,7 +720,7 @@ export default function CourseDetailClient({
         className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90"
         aria-label="Course sections"
       >
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-1 overflow-x-auto py-2 scrollbar-hide">
             {visibleSections.map((section) => {
               const Icon = section.icon;
@@ -715,7 +743,7 @@ export default function CourseDetailClient({
                   className={cn(
                     "flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all",
                     active
-                      ? "bg-orange-50 text-[#FF6000] dark:bg-orange-950/40 dark:text-orange-400"
+                      ? "bg-[#FF7A00] text-[#1E293B]"
                       : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white",
                   )}
                 >
@@ -746,12 +774,12 @@ export default function CourseDetailClient({
       {/* MAIN */}
       {/* ===================================================================== */}
 
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+      <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
         {/* Enrollment notice */}
         {!isAuthenticated && (
-          <div className="mb-8 flex flex-col gap-4 rounded-2xl border border-orange-200 bg-orange-50 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-orange-900/40 dark:bg-orange-950/20">
+          <div className="mb-8 flex flex-col gap-4 rounded-[12px] border border-orange-200 bg-orange-50 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-orange-900/40 dark:bg-orange-950/20">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-[#FF6000] dark:bg-orange-900/40">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-[#FF7A00] dark:bg-orange-900/40">
                 <GraduationCap className="h-5 w-5" />
               </div>
 
@@ -768,7 +796,7 @@ export default function CourseDetailClient({
 
             <Link
               href={ROUTES.LOGIN}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#FF6000] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#E85500]"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#FF7A00] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#C2410C]"
             >
               Sign In
               <ArrowRight className="h-4 w-4" />
@@ -778,8 +806,8 @@ export default function CourseDetailClient({
 
         {/* Enrollment loading */}
         {isStudent && enrollmentLoading && (
-          <div className="mb-8 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-            <Loader2 className="h-5 w-5 animate-spin text-[#FF6000]" />
+          <div className="mb-8 flex items-center gap-3 rounded-[12px] border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <Loader2 className="h-5 w-5 animate-spin text-[#FF7A00]" />
             <p className="text-sm text-slate-500 dark:text-slate-400">
               Checking your enrollment...
             </p>
@@ -788,7 +816,7 @@ export default function CourseDetailClient({
 
         {/* Enrolled banner */}
         {isStudent && isEnrolled && (
-          <div className="mb-8 flex flex-col gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-900/40 dark:bg-emerald-950/20">
+          <div className="mb-8 flex flex-col gap-4 rounded-[12px] border border-emerald-200 bg-emerald-50 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-900/40 dark:bg-emerald-950/20">
             <div className="flex items-center gap-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400">
                 <CheckCircle2 className="h-5 w-5" />
@@ -796,7 +824,7 @@ export default function CourseDetailClient({
 
               <div>
                 <h3 className="font-bold text-slate-900 dark:text-white">
-                  You're enrolled!
+                  You&rsquo;re enrolled!
                 </h3>
 
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -817,7 +845,7 @@ export default function CourseDetailClient({
 
         {/* Educator banner */}
         {isEducatorOwner && (
-          <div className="mb-8 flex flex-col gap-4 rounded-2xl border border-blue-200 bg-blue-50 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-blue-900/40 dark:bg-blue-950/20">
+          <div className="mb-8 flex flex-col gap-4 rounded-[12px] border border-blue-200 bg-blue-50 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-blue-900/40 dark:bg-blue-950/20">
             <div className="flex items-center gap-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-600 dark:bg-blue-900/40 dark:text-blue-400">
                 <Building2 className="h-5 w-5" />
@@ -825,7 +853,7 @@ export default function CourseDetailClient({
 
               <div>
                 <h3 className="font-bold text-slate-900 dark:text-white">
-                  You're the course instructor
+                  You&rsquo;re the course instructor
                 </h3>
 
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -854,7 +882,7 @@ export default function CourseDetailClient({
 
         {/* Course unavailable */}
         {isStudent && !isPublished && !isEnrolled && (
-          <div className="mb-8 rounded-2xl border border-amber-200 bg-amber-50 p-5 dark:border-amber-900/40 dark:bg-amber-950/20">
+          <div className="mb-8 rounded-[12px] border border-amber-200 bg-amber-50 p-5 dark:border-amber-900/40 dark:bg-amber-950/20">
             <div className="flex items-center gap-3">
               <Clock className="h-5 w-5 text-amber-600 dark:text-amber-400" />
 
@@ -880,7 +908,7 @@ export default function CourseDetailClient({
             {/* Left */}
             <div className="space-y-6 lg:col-span-2">
               {/* Description */}
-              <article className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+              <article className="rounded-[12px] border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
                 <SectionHeading
                   icon={BookOpen}
                   title="About this course"
@@ -897,7 +925,7 @@ export default function CourseDetailClient({
               </article>
 
               {/* Course at a glance */}
-              <article className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+              <article className="rounded-[12px] border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
                 <SectionHeading
                   icon={Sparkles}
                   title="Course at a glance"
@@ -935,9 +963,9 @@ export default function CourseDetailClient({
                     return (
                       <div
                         key={item.title}
-                        className="flex items-center gap-3 rounded-2xl bg-slate-50 p-4 dark:bg-slate-800/60"
+                        className="flex items-center gap-3 rounded-[12px] bg-slate-50 p-4 dark:bg-slate-800/60"
                       >
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#FF6000] shadow-sm dark:bg-slate-900">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#FF7A00] shadow-sm dark:bg-slate-900">
                           <Icon className="h-5 w-5" />
                         </div>
 
@@ -958,7 +986,7 @@ export default function CourseDetailClient({
 
               {/* Materials preview */}
               {materials.length > 0 && (
-                <article className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+                <article className="rounded-[12px] border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
                   <div className="mb-6 flex items-center justify-between gap-4">
                     <SectionHeading
                       icon={FileText}
@@ -970,7 +998,7 @@ export default function CourseDetailClient({
                     <button
                       type="button"
                       onClick={() => setActiveSection("materials")}
-                      className="shrink-0 text-sm font-semibold text-[#FF6000] hover:underline"
+                      className="shrink-0 text-sm font-semibold text-[#FF7A00] hover:underline"
                     >
                       View all
                     </button>
@@ -986,7 +1014,7 @@ export default function CourseDetailClient({
 
               {/* Curriculum preview */}
               {modules.length > 0 && (
-                <article className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+                <article className="rounded-[12px] border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
                   <div className="mb-6 flex items-center justify-between gap-4">
                     <SectionHeading
                       icon={ClipboardList}
@@ -998,7 +1026,7 @@ export default function CourseDetailClient({
                     <button
                       type="button"
                       onClick={() => setActiveSection("curriculum")}
-                      className="shrink-0 text-sm font-semibold text-[#FF6000] hover:underline"
+                      className="shrink-0 text-sm font-semibold text-[#FF7A00] hover:underline"
                     >
                       View all
                     </button>
@@ -1008,9 +1036,9 @@ export default function CourseDetailClient({
                     {modules.slice(0, 3).map((module, index) => (
                       <div
                         key={module.id}
-                        className="flex items-center gap-4 rounded-2xl border border-slate-200 p-4 dark:border-slate-800"
+                        className="flex items-center gap-4 rounded-[12px] border border-slate-200 p-4 dark:border-slate-800"
                       >
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 font-bold text-[#FF6000] dark:bg-orange-950/40">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 font-bold text-[#FF7A00] dark:bg-orange-950/40">
                           {index + 1}
                         </div>
 
@@ -1032,7 +1060,7 @@ export default function CourseDetailClient({
               )}
 
               {/* Reviews preview */}
-              <article className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+              <article className="rounded-[12px] border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
                 <SectionHeading
                   icon={MessageSquare}
                   title="Learner feedback"
@@ -1043,7 +1071,7 @@ export default function CourseDetailClient({
                 {reviews.length > 0 ? (
                   <ReviewList reviews={reviews.slice(0, 3)} />
                 ) : (
-                  <div className="rounded-2xl bg-slate-50 py-10 text-center dark:bg-slate-800/50">
+                  <div className="rounded-[12px] bg-slate-50 py-10 text-center dark:bg-slate-800/50">
                     <Star className="mx-auto mb-3 h-8 w-8 text-slate-300 dark:text-slate-600" />
 
                     <h3 className="font-semibold text-slate-900 dark:text-white">
@@ -1060,7 +1088,7 @@ export default function CourseDetailClient({
                   <button
                     type="button"
                     onClick={() => setActiveSection("reviews")}
-                    className="mt-4 text-sm font-semibold text-[#FF6000] hover:underline"
+                    className="mt-4 text-sm font-semibold text-[#FF7A00] hover:underline"
                   >
                     See all reviews
                   </button>
@@ -1071,7 +1099,7 @@ export default function CourseDetailClient({
             {/* Right sidebar */}
             <aside className="space-y-6 lg:sticky lg:top-24 lg:self-start">
               {/* Enrollment card */}
-              <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <article className="overflow-hidden rounded-[12px] border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
                 <div className={cn("h-2 bg-gradient-to-r", accentGradient)} />
 
                 <div className="p-6">
@@ -1112,7 +1140,7 @@ export default function CourseDetailClient({
                   ) : isStudent && canEnroll ? (
                     <Link
                       href={ROUTES.COURSE_ENROLL(course.id)}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF6000] to-[#E85500] py-3 text-sm font-bold text-white shadow-lg shadow-orange-500/20 transition-all hover:shadow-xl hover:shadow-orange-500/30"
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF7A00] py-3 text-sm font-bold text-[#1E293B] shadow-sm transition-all hover:bg-[#FF8C1A]"
                     >
                       <Play className="h-4 w-4" />
                       {course.access_type === "free"
@@ -1122,7 +1150,7 @@ export default function CourseDetailClient({
                   ) : !isAuthenticated ? (
                     <Link
                       href={ROUTES.LOGIN}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF6000] to-[#E85500] py-3 text-sm font-bold text-white transition-colors hover:from-[#E85500] hover:to-[#FF6000]"
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF7A00] py-3 text-sm font-bold text-[#1E293B] transition-colors hover:bg-[#FF8C1A]"
                     >
                       Sign In to Enroll
                       <ArrowRight className="h-4 w-4" />
@@ -1163,7 +1191,7 @@ export default function CourseDetailClient({
               </article>
 
               {/* Course details */}
-              <article className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+              <article className="rounded-[12px] border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
                 <h3 className="mb-4 font-bold text-slate-900 dark:text-white">
                   Course information
                 </h3>
@@ -1244,13 +1272,13 @@ export default function CourseDetailClient({
               </article>
 
               {/* Instructor */}
-              <article className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+              <article className="rounded-[12px] border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
                 <h3 className="mb-4 font-bold text-slate-900 dark:text-white">
                   Course instructor
                 </h3>
 
                 <div className="flex items-center gap-3">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-100 to-amber-100 text-sm font-bold text-orange-700 dark:from-orange-950/50 dark:to-amber-950/50 dark:text-orange-300">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[12px] bg-gradient-to-br from-orange-100 to-amber-100 text-sm font-bold text-orange-700 dark:from-orange-950/50 dark:to-amber-950/50 dark:text-orange-300">
                     {getInitials("Educator")}
                   </div>
 
@@ -1296,7 +1324,7 @@ export default function CourseDetailClient({
         {/* ================================================================= */}
 
         {activeSection === "curriculum" && (
-          <section className="rounded-3xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+          <section className="rounded-[12px] border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
             <div className="border-b border-slate-200 p-6 sm:p-8 dark:border-slate-800">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -1364,7 +1392,7 @@ export default function CourseDetailClient({
                         className="flex w-full items-center gap-4 px-5 py-5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40 sm:px-8"
                         aria-expanded={expanded}
                       >
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-sm font-bold text-[#FF6000] dark:bg-orange-950/40 dark:text-orange-400">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-sm font-bold text-[#FF7A00] dark:bg-orange-950/40 dark:text-orange-400">
                           {moduleIndex + 1}
                         </div>
 
@@ -1404,7 +1432,7 @@ export default function CourseDetailClient({
                               No lessons in this module yet.
                             </div>
                           ) : (
-                            <div className="divide-y divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+                            <div className="divide-y divide-slate-200 overflow-hidden rounded-[12px] border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
                               {lessons.map((lesson, lessonIndex) => {
                                 const isPreview = lesson.is_preview;
 
@@ -1418,7 +1446,7 @@ export default function CourseDetailClient({
                                         className={cn(
                                           "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
                                           isPreview
-                                            ? "bg-orange-50 text-[#FF6000] dark:bg-orange-950/40 dark:text-orange-400"
+                                            ? "bg-[#FF7A00] text-[#1E293B]"
                                             : isEnrolled
                                               ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
                                               : "bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500",
@@ -1440,7 +1468,7 @@ export default function CourseDetailClient({
                                           </h4>
 
                                           {isPreview && (
-                                            <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-[#FF6000] dark:bg-orange-950/40 dark:text-orange-400">
+                                            <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-[#FF7A00] dark:bg-orange-950/40 dark:text-orange-400">
                                               <Play className="h-2.5 w-2.5" />
                                               Preview
                                             </span>
@@ -1477,7 +1505,7 @@ export default function CourseDetailClient({
                                             enrollment.id,
                                             lesson.id,
                                           )}
-                                          className="inline-flex items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-[#FF6000] transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
+                                          className="inline-flex items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-[#FF7A00] transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
                                         >
                                           <Play className="h-3.5 w-3.5" />
                                           Start lesson
@@ -1491,7 +1519,7 @@ export default function CourseDetailClient({
                                             href={ROUTES.COURSE_ENROLL(
                                               course.id,
                                             )}
-                                            className="inline-flex items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-[#FF6000] transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
+                                            className="inline-flex items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-[#FF7A00] transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
                                           >
                                             Enroll
                                             <ArrowRight className="h-3.5 w-3.5" />
@@ -1501,7 +1529,7 @@ export default function CourseDetailClient({
                                       {!isAuthenticated && isPreview && (
                                         <Link
                                           href={ROUTES.LOGIN}
-                                          className="inline-flex items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-[#FF6000] transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
+                                          className="inline-flex items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-[#FF7A00] transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
                                         >
                                           Sign in
                                           <ArrowRight className="h-3.5 w-3.5" />
@@ -1536,7 +1564,7 @@ export default function CourseDetailClient({
         {/* ================================================================= */}
 
         {activeSection === "materials" && (
-          <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+          <section className="rounded-[12px] border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
             <SectionHeading
               icon={FileText}
               title="Course materials"
@@ -1569,7 +1597,7 @@ export default function CourseDetailClient({
 
         {activeSection === "reviews" && (
           <section className="space-y-6">
-            <article className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+            <article className="rounded-[12px] border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
               <SectionHeading
                 icon={MessageSquare}
                 title="Learner reviews"
@@ -1580,8 +1608,8 @@ export default function CourseDetailClient({
               {reviews.length > 0 ? (
                 <ReviewList reviews={reviews} />
               ) : (
-                <div className="rounded-2xl bg-slate-50 py-12 text-center dark:bg-slate-800/50">
-                  <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-amber-400 dark:bg-slate-900">
+                <div className="rounded-[12px] bg-slate-50 py-12 text-center dark:bg-slate-800/50">
+                  <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-[12px] bg-white text-amber-400 dark:bg-slate-900">
                     <Star className="h-7 w-7" />
                   </div>
 
@@ -1604,15 +1632,15 @@ export default function CourseDetailClient({
 
         {activeSection === "instructor" && (
           <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <article className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+            <article className="rounded-[12px] border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
               <SectionHeading
                 icon={User}
                 title="Course instructor"
                 description="Information about the educator responsible for this course."
               />
 
-              <div className="flex items-center gap-4 rounded-2xl bg-slate-50 p-5 dark:bg-slate-800/50">
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-100 to-amber-100 text-xl font-bold text-orange-700 dark:from-orange-950/50 dark:to-amber-950/50 dark:text-orange-300">
+              <div className="flex items-center gap-4 rounded-[12px] bg-slate-50 p-5 dark:bg-slate-800/50">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[12px] bg-gradient-to-br from-orange-100 to-amber-100 text-xl font-bold text-orange-700 dark:from-orange-950/50 dark:to-amber-950/50 dark:text-orange-300">
                   {getInitials("Educator")}
                 </div>
 
@@ -1628,7 +1656,7 @@ export default function CourseDetailClient({
               </div>
 
               <div className="mt-5 space-y-3">
-                <div className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
+                <div className="rounded-[12px] border border-slate-200 p-4 dark:border-slate-800">
                   <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                     Educator
                   </p>
@@ -1639,7 +1667,7 @@ export default function CourseDetailClient({
                 </div>
 
                 {course.institution_name && (
-                  <div className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
+                  <div className="rounded-[12px] border border-slate-200 p-4 dark:border-slate-800">
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                       Institution
                     </p>
@@ -1652,7 +1680,7 @@ export default function CourseDetailClient({
               </div>
             </article>
 
-            <article className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+            <article className="rounded-[12px] border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
               <SectionHeading
                 icon={GraduationCap}
                 title="About this course"
@@ -1699,7 +1727,7 @@ export default function CourseDetailClient({
 
         {isStudent && (
           <section className="mt-8">
-            <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+            <div className="rounded-[12px] border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
               <SectionHeading
                 icon={Star}
                 title="Share your experience"

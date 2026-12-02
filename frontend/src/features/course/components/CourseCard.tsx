@@ -14,7 +14,6 @@ import {
   Archive,
   Heart,
   Share2,
-  GraduationCap,
   Sparkles,
 } from "lucide-react";
 
@@ -49,10 +48,10 @@ interface CourseCardProps {
 }
 
 const baseClasses =
-  "group relative flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden transition-all duration-300";
+  "group relative flex flex-col bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 rounded-[12px] overflow-hidden transition-all duration-300";
 
 const orangeButton =
-  "bg-gradient-to-r from-[#FF6000] to-[#E85500] hover:from-[#E85500] hover:to-[#D94C00] text-white shadow-sm shadow-orange-500/20";
+  "bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] shadow-sm";
 
 const neutralButton =
   "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700";
@@ -262,7 +261,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
       ) : (
         <span
           className={cn(
-            "flex shrink-0 items-center justify-center rounded-full bg-orange-50 font-bold text-orange-600 dark:bg-orange-950/40 dark:text-orange-400",
+            "flex shrink-0 items-center justify-center rounded-full bg-[#FFF7ED] font-bold text-[#C2410C] dark:bg-orange-950/40 dark:text-orange-400",
             `h-${avatarSize} w-${avatarSize}`,
             avatarSize <= 6 ? "text-[9px]" : "text-xs",
           )}
@@ -515,7 +514,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
 
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
-              <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 transition-colors group-hover:text-[#FF6000] dark:text-white">
+              <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 transition-colors group-hover:text-[#C2410C] dark:text-white">
                 {course.title}
               </h3>
 
@@ -548,7 +547,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
 
         <div className="hidden shrink-0 flex-col items-center justify-center gap-2 border-l border-slate-100 px-3 dark:border-slate-800 sm:flex">
           <LevelBadge level={course.level} size="xs" variant="soft" />
-          <ArrowRight className="h-4 w-4 text-[#FF6000]" />
+          <ArrowRight className="h-4 w-4 text-[#C2410C]" />
         </div>
       </article>
     );
@@ -586,7 +585,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
 
         <div className="flex flex-1 flex-col p-5 sm:p-6">
           <div className="mb-3 flex items-start justify-between gap-3">
-            <h3 className="line-clamp-2 text-xl font-bold leading-snug text-slate-900 transition-colors group-hover:text-[#FF6000] dark:text-white">
+            <h3 className="line-clamp-2 text-xl font-bold leading-snug text-slate-900 transition-colors group-hover:text-[#C2410C] dark:text-white">
               {course.title}
             </h3>
 
@@ -653,7 +652,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
 
       <div className="flex flex-1 flex-col p-4 sm:p-5">
         {/* Title */}
-        <h3 className="mb-2 line-clamp-2 min-h-[2.75rem] text-base font-bold leading-snug text-slate-900 transition-colors group-hover:text-[#FF6000] dark:text-white">
+        <h3 className="mb-2 line-clamp-2 min-h-[2.75rem] text-base font-bold leading-snug text-slate-900 transition-colors group-hover:text-[#C2410C] dark:text-white">
           {course.title}
         </h3>
 

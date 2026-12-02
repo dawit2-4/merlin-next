@@ -125,7 +125,7 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
               setData((prev) => ({ ...prev, title: e.target.value }))
             }
             placeholder="e.g. Introduction Video Handout"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-[8px] focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
             disabled={submitting}
           />
 
@@ -147,7 +147,7 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
               setData((prev) => ({ ...prev, file_url: e.target.value }))
             }
             placeholder="https://example.com/file.pdf or upload path"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-[8px] focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
             disabled={submitting}
           />
 
@@ -167,7 +167,7 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
             onChange={(e) =>
               setData((prev) => ({ ...prev, file_type: e.target.value }))
             }
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-[8px] focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
             disabled={submitting}
           >
             <option value="">Select file type</option>
@@ -205,7 +205,7 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
           <button
             type="submit"
             disabled={submitting}
-            className="ml-auto px-5 py-2.5 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
+            className="ml-auto px-5 py-2.5 rounded-[12px] bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {submitting
               ? "Saving..."

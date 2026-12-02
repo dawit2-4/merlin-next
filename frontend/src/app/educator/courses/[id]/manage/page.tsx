@@ -6,9 +6,7 @@ import Link from "next/link";
 import {
   ArrowLeft,
   BookOpen,
-  Plus,
   Pencil,
-  Trash2,
   Layers,
   FileText,
   Loader2,
@@ -21,48 +19,47 @@ import {
   ChevronRight,
   GraduationCap,
   X,
-  Sparkles,
   Check,
-  XCircle,
-  HelpCircle,
+  Star,
+  Users,
+  History,
+  Eye,
 } from "lucide-react";
 
 import { useAuth } from "@/store/AuthContext";
 import { courseService, type ApiError, type PublishValidationError } from "@/features/course/services";
-import { CourseMaterialForm } from "@/features/course/components/CourseMaterialForm";
-import { CourseMaterialList } from "@/features/course/components/CourseMaterialList";
 import {
   StatusBadge,
   type CourseStatus,
 } from "@/features/course/components/StatusBadge";
+import {
+  STITCH,
+  CourseSubNav,
+  ReadinessChecklist,
+  ReviewPipeline,
+  ReviewHistory,
+  type ReadinessCheckItem,
+} from "@/features/course/components/stitch";
+import {
+  CurriculumBuilder,
+  type ModuleFormData,
+  type SelectedLesson,
+} from "@/features/course/components/manage/CurriculumBuilder";
 import { ConfirmationModal } from "@/components/ui/ConfirmationModal";
-import type { CourseModule, Lesson, LessonMaterial } from "@/types/course";
-
-interface ModuleFormData {
-  title: string;
-  description: string;
-  order_index: number;
-}
-
-interface SelectedLesson {
-  courseId: string;
-  moduleId: string;
-  lessonId: string;
-}
-
-interface ReadinessCheck {
-  label: string;
-  met: boolean;
-  detail?: string;
-  actionHref?: string;
-  actionLabel?: string;
-}
-
-const inputClass =
-  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-[#FF6000] focus:ring-4 focus:ring-orange-500/10 dark:border-slate-700 dark:bg-slate-900 dark:text-white";
+import type {
+  Course,
+  CourseModule,
+  CourseReview,
+  Lesson,
+  LessonMaterial,
+} from "@/types/course";
+import { formatDate, formatDuration, formatPrice } from "@/utils/formatters";
+import { cn } from "@/utils/cn";
 
 const buttonBase =
-  "inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98]";
+  "inline-flex items-center justify-center gap-2 rounded-[12px] px-4 py-2.5 text-sm font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98]";
+
+type ManageTab = "overview" | "curriculum" | "review" | "history";
 
 export default function EducatorCourseManagePage() {
   const { id } = useParams() as { id: string };
@@ -76,12 +73,14 @@ export default function EducatorCourseManagePage() {
   const [materialsByLesson, setMaterialsByLesson] = useState<
     Map<string, LessonMaterial[]>
   >(new Map());
+  const [reviews, setReviews] = useState<CourseReview[]>([]);
 
-  const [courseData, setCourseData] = useState<{
-    title: string;
-    description: string;
-    category_id?: string;
-  } | null>(null);
+  // Full course record (was previously only title/description/category).
+  // The extra fields are real API fields used by the Stitch overview,
+  // published view and review history — no new endpoints are called
+  // for them beyond the existing getCourse call, plus listCourseReviews
+  // (already used by the public course page) for the real rating.
+  const [course, setCourse] = useState<Course | null>(null);
   const [courseStatus, setCourseStatus] = useState<string>("draft");
   const [reviewFeedback, setReviewFeedback] = useState("");
 
@@ -91,6 +90,11 @@ export default function EducatorCourseManagePage() {
 
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  // Stitch screen 9 — shown only after a real successful submit call.
+  const [submittedAt, setSubmittedAt] = useState<string | null>(null);
+
+  const [activeTab, setActiveTab] = useState<ManageTab>("overview");
 
   const [showModuleForm, setShowModuleForm] = useState(false);
   const [editingModuleId, setEditingModuleId] = useState<string | null>(null);
@@ -110,13 +114,23 @@ export default function EducatorCourseManagePage() {
   const [showDeleteModuleModal, setShowDeleteModuleModal] = useState<string | null>(null);
   const [showDeleteMaterialModal, setShowDeleteMaterialModal] = useState<{ moduleId: string; lessonId: string; materialId: string } | null>(null);
 
+  // Both backend review statuses mean "under review": admin review
+  // (pending_review) and institution review (inst_pending_review, set by
+  // SubmitCourseForInstitutionReview). The UI must treat them the same
+  // wherever it means "awaiting review / editing locked" — the two
+  // statuses stay distinct in the backend pipeline, so they are not
+  // collapsed into one value here.
+  const isUnderReview =
+    courseStatus === "pending_review" ||
+    courseStatus === "inst_pending_review";
+
   const canEdit =
-    courseStatus !== "pending_review" &&
+    !isUnderReview &&
     courseStatus !== "rejected" &&
     courseStatus !== "archived";
 
   // --------------------------------------------------
-  // Fetch course + modules
+  // Fetch course + modules + reviews
   // --------------------------------------------------
 
   const fetchModules = useCallback(async () => {
@@ -124,18 +138,16 @@ export default function EducatorCourseManagePage() {
       setLoading(true);
       setError(null);
 
-      const [courseData, moduleList] = await Promise.all([
+      const [courseData, moduleList, reviewList] = await Promise.all([
         courseService.getCourse(id),
         courseService.listCourseModules(id),
+        courseService.listCourseReviews(id).catch(() => [] as CourseReview[]),
       ]);
 
-      setCourseData({
-        title: courseData.title,
-        description: courseData.description,
-        category_id: courseData.category_id,
-      });
+      setCourse(courseData);
       setCourseStatus(courseData.status);
       setReviewFeedback(courseData.review_feedback || "");
+      setReviews(reviewList || []);
 
       setModules([...moduleList].sort((a, b) => a.order_index - b.order_index));
     } catch (err) {
@@ -250,8 +262,10 @@ export default function EducatorCourseManagePage() {
     try {
       const submittedCourse = await courseService.submitCourseForInstitutionReview(id);
 
+      setCourse(submittedCourse);
       setCourseStatus(submittedCourse.status);
       setReviewFeedback(submittedCourse.review_feedback || "");
+      setSubmittedAt(submittedCourse.updated_at || new Date().toISOString());
 
       setShowModuleForm(false);
       setSelectedLesson(null);
@@ -261,6 +275,7 @@ export default function EducatorCourseManagePage() {
           ? "Your course has been resubmitted for institution review."
           : "Your course has been submitted for institution review.",
       );
+      setActiveTab("review");
     } catch (err) {
       const apiError = err as ApiError;
       if (apiError.validationErrors) {
@@ -487,16 +502,29 @@ export default function EducatorCourseManagePage() {
     0,
   );
 
+  const totalDurationMin = Array.from(lessonsByModule.values()).reduce(
+    (total, lessons) =>
+      total + lessons.reduce((sum, l) => sum + (l.duration_min || 0), 0),
+    0,
+  );
+
+  // Real average rating, computed only from real reviews.
+  const averageRating =
+    reviews.length > 0
+      ? reviews.reduce((sum, r) => sum + (r.rating || 0), 0) / reviews.length
+      : null;
+
   // --------------------------------------------------
-  // Publishing readiness checks
+  // Publishing readiness checks (Stitch screen 7)
   // --------------------------------------------------
 
-  const readinessChecks = useMemo<ReadinessCheck[]>(() => {
-    const hasTitle = courseData?.title != null && courseData.title.trim().length > 0;
-    const hasDescription = courseData?.description != null && courseData.description.trim().length > 0;
-    const hasCategory = courseData?.category_id != null;
+  const readinessChecks = useMemo<ReadinessCheckItem[]>(() => {
+    const hasTitle = course?.title != null && course.title.trim().length > 0;
+    const hasDescription =
+      course?.description != null && course.description.trim().length > 0;
+    const hasCategory = course?.category_id != null;
 
-    const checks: ReadinessCheck[] = [
+    const checks: ReadinessCheckItem[] = [
       {
         label: "Course title",
         met: hasTitle,
@@ -524,8 +552,6 @@ export default function EducatorCourseManagePage() {
         detail: modules.length === 0
           ? "Create at least one module"
           : `${modules.length} module${modules.length !== 1 ? "s" : ""} created`,
-        actionHref: undefined,
-        actionLabel: undefined,
       },
       {
         label: "At least one lesson in a module",
@@ -541,9 +567,10 @@ export default function EducatorCourseManagePage() {
       },
     ];
     return checks;
-  }, [id, modules.length, totalLessons, courseData]);
+  }, [id, modules, totalLessons, course]);
 
   const pendingChecks = readinessChecks.filter((check) => !check.met).length;
+  const readinessMet = pendingChecks === 0;
 
   // --------------------------------------------------
   // Validation error formatting
@@ -569,109 +596,124 @@ export default function EducatorCourseManagePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="min-h-screen bg-[#F8FAFC]">
+        <div className={cn(STITCH.shell, "py-8")}>
           <div className="animate-pulse space-y-6">
-            <div className="h-8 w-56 rounded-lg bg-slate-200 dark:bg-slate-800" />
-            <div className="h-40 rounded-3xl bg-slate-200 dark:bg-slate-800" />
+            <div className="h-8 w-56 rounded-lg bg-[#E2E8F0]" />
+            <div className="h-40 rounded-[12px] bg-[#E2E8F0]" />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div className="h-24 rounded-2xl bg-slate-200 dark:bg-slate-800" />
-              <div className="h-24 rounded-2xl bg-slate-200 dark:bg-slate-800" />
-              <div className="h-24 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+              <div className="h-24 rounded-[12px] bg-[#E2E8F0]" />
+              <div className="h-24 rounded-[12px] bg-[#E2E8F0]" />
+              <div className="h-24 rounded-[12px] bg-[#E2E8F0]" />
             </div>
-            <div className="h-64 rounded-3xl bg-slate-200 dark:bg-slate-800" />
+            <div className="h-64 rounded-[12px] bg-[#E2E8F0]" />
           </div>
         </div>
       </div>
     );
   }
 
+  const submitDisabled = submitting || !readinessMet;
+  const submitButton = (label: string, icon: React.ReactNode) => (
+    <button
+      type="button"
+      onClick={handleSubmitForInstitutionReview}
+      disabled={submitDisabled}
+      title={
+        !readinessMet
+          ? "Complete all publishing readiness checks before submitting"
+          : undefined
+      }
+      className={cn(buttonBase, STITCH.primary)}
+    >
+      {submitting ? <Loader2 size={16} className="animate-spin" /> : icon}
+      {submitting ? "Submitting..." : label}
+    </button>
+  );
+
   // --------------------------------------------------
-  // Main page
+  // Main page — Stitch screen 3 (Course Editor Overview)
   // --------------------------------------------------
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950">
+    <div className="min-h-screen bg-[#F8FAFC]">
       {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/85">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/90 backdrop-blur-xl">
+        <div className={cn(STITCH.shell, "flex items-center justify-between gap-4 py-3.5")}>
           <div className="flex min-w-0 items-center gap-3">
             <Link
               href="/educator/courses"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-all hover:border-orange-200 hover:bg-orange-50 hover:text-[#FF6000] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-orange-950/20"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E8F0] bg-white text-[#64748B] transition-all hover:border-[#FF7A00]/40 hover:bg-[#FFF7ED] hover:text-[#C2410C]"
               aria-label="Back to my courses"
             >
               <ArrowLeft size={18} />
             </Link>
 
             <div className="min-w-0">
-              <h1 className="truncate text-lg font-bold tracking-tight text-slate-900 dark:text-white sm:text-xl">
-                Course Management
-              </h1>
-              <p className="hidden text-xs text-slate-500 dark:text-slate-400 sm:block">
-                Manage your learning content
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF7A00]">
+                AdadiNEXT · Educator Suite · Curriculum Core
               </p>
+              <h1 className="truncate text-[22px] leading-[30px] font-bold tracking-tight text-[#1E293B]">
+                {course?.title || "Course Management"}
+              </h1>
+              {course && (
+                <p className="truncate font-mono text-xs text-[#64748B]">
+                  {course.id}
+                </p>
+              )}
             </div>
           </div>
 
-          <Link
-            href={`/educator/courses/${id}/edit`}
-            className={`${buttonBase} border border-slate-200 bg-white text-slate-700 hover:border-orange-200 hover:bg-orange-50 hover:text-[#FF6000] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800`}
-          >
-            <Pencil size={15} />
-            <span className="hidden sm:inline">Edit Course Details</span>
-            <span className="sm:hidden">Edit Course</span>
-          </Link>
+          <div className="flex shrink-0 items-center gap-2">
+            <Link
+              href={`/courses/${id}`}
+              className={STITCH.secondary}
+            >
+              <Eye size={15} />
+              <span className="hidden sm:inline">Preview</span>
+            </Link>
+            <Link
+              href={`/educator/courses/${id}/edit`}
+              className={STITCH.secondary}
+            >
+              <Pencil size={15} />
+              <span className="hidden sm:inline">Edit Course Details</span>
+              <span className="sm:hidden">Edit</span>
+            </Link>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <main className={cn(STITCH.shell, "py-6 sm:py-8")}>
         {/* Breadcrumb */}
         <div className="mb-6 flex items-center gap-2 text-sm">
           <Link
             href="/educator/courses"
-            className="font-medium text-slate-400 transition hover:text-[#FF6000]"
+            className="font-medium text-[#64748B] transition hover:text-[#C2410C]"
           >
             My Courses
           </Link>
-          <ChevronRight size={14} className="text-slate-300" />
-          <span className="font-medium text-slate-700 dark:text-slate-300">
-            Course Management
+          <ChevronRight size={14} className="text-[#CBD5E1]" />
+          <span className="font-medium text-[#1E293B]">
+            {course?.title || "Course Management"}
           </span>
-        </div>
-
-        {/* Page intro */}
-        <div className="mb-7">
-          <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-orange-100 bg-orange-50 px-2.5 py-1 text-xs font-semibold text-[#FF6000] dark:border-orange-900/40 dark:bg-orange-950/30">
-            <Sparkles size={13} />
-            Course workspace
-          </div>
-
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-            Build your curriculum
-          </h2>
-
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 dark:text-slate-400">
-            Organize your course into modules, lessons, and learning materials.
-            Keep everything structured and ready for your students.
-          </p>
         </div>
 
         {/* Alerts */}
         {error && (
           <div
             role="alert"
-            className="mb-5 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300"
+            className="mb-5 flex items-start gap-3 rounded-[12px] border border-[#DC2626]/25 bg-white p-4 text-[#DC2626]"
           >
             <AlertCircle className="mt-0.5 shrink-0" size={18} />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold">Something went wrong</p>
-              <p className="mt-1 text-sm">{error}</p>
+              <p className="text-sm font-bold text-[#1E293B]">Something went wrong</p>
+              <p className="mt-1 whitespace-pre-wrap text-sm leading-6">{error}</p>
             </div>
             <button
               type="button"
               onClick={() => setError(null)}
-              className="rounded-lg p-1 transition hover:bg-red-100 dark:hover:bg-red-900/30"
+              className="rounded-[8px] p-1 transition hover:bg-[#DC2626]/5"
               aria-label="Dismiss error"
             >
               <X size={16} />
@@ -682,14 +724,14 @@ export default function EducatorCourseManagePage() {
         {success && (
           <div
             role="status"
-            className="mb-5 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300"
+            className="mb-5 flex items-start gap-3 rounded-[12px] border border-[#059669]/25 bg-white p-4 text-[#059669]"
           >
             <CheckCircle2 className="mt-0.5 shrink-0" size={18} />
-            <p className="flex-1 text-sm font-medium">{success}</p>
+            <p className="flex-1 text-sm font-semibold text-[#1E293B]">{success}</p>
             <button
               type="button"
               onClick={() => setSuccess(null)}
-              className="rounded-lg p-1 transition hover:bg-emerald-100 dark:hover:bg-emerald-900/30"
+              className="rounded-[8px] p-1 transition hover:bg-[#059669]/5"
               aria-label="Dismiss success message"
             >
               <X size={16} />
@@ -697,764 +739,484 @@ export default function EducatorCourseManagePage() {
           </div>
         )}
 
-        {/* Course status */}
-        <section className="relative mb-6 overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="absolute left-0 top-0 h-full w-1 bg-[#FF6000]" />
-
-          <div className="p-5 sm:p-6">
-            <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  <GraduationCap size={15} />
-                  Course status
-                </div>
-
-                <StatusBadge status={courseStatus as CourseStatus} size="md" />
+        {/* Stitch screen 9 — submission success (real status + real date only) */}
+        {submittedAt && isUnderReview && (
+          <div className="mb-6 overflow-hidden rounded-[12px] border border-[#059669]/30 bg-white shadow-sm">
+            <div className="flex items-start gap-4 p-5 sm:p-6">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-[#059669] text-white">
+                <Check size={20} />
               </div>
-
-              <div className="flex flex-col gap-2 sm:flex-row">
-                {courseStatus === "draft" && (
-                  <button
-                    type="button"
-                    onClick={handleSubmitForInstitutionReview}
-                    disabled={submitting}
-                    className={`${buttonBase} bg-[#FF6000] text-white shadow-lg shadow-orange-500/15 hover:bg-[#E85500]`}
-                  >
-                    {submitting ? (
-                      <Loader2 size={16} className="animate-spin" />
-                    ) : (
-                      <Send size={16} />
-                    )}
-                    {submitting ? "Submitting..." : "Submit for Institution Review"}
-                  </button>
-                )}
-
-                {courseStatus === "revision_required" && (
-                  <button
-                    type="button"
-                    onClick={handleSubmitForInstitutionReview}
-                    disabled={submitting}
-                    className={`${buttonBase} bg-[#FF6000] text-white shadow-lg shadow-orange-500/15 hover:bg-[#E85500]`}
-                  >
-                    {submitting ? (
-                      <Loader2 size={16} className="animate-spin" />
-                    ) : (
-                      <RefreshCw size={16} />
-                    )}
-                    {submitting ? "Resubmitting..." : "Resubmit for Institution Review"}
-                  </button>
-                )}
-
-                {courseStatus === "pending_review" && (
-                  <div className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-300">
-                    <Clock size={16} />
-                    Awaiting review
-                  </div>
-                )}
-
-                {courseStatus === "published" && (
-                  <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-300">
-                    <CheckCircle2 size={16} />
-                    Published
-                  </div>
-                )}
-
-                {courseStatus === "rejected" && (
-                  <div className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300">
-                    <AlertCircle size={16} />
-                    Rejected
-                  </div>
-                )}
-
-                {courseStatus === "archived" && (
-                  <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                    <Lock size={16} />
-                    Archived
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Feedback */}
-            {(courseStatus === "revision_required" ||
-              courseStatus === "rejected") &&
-              reviewFeedback && (
-                <div className="mt-5 rounded-2xl border border-amber-200/70 bg-amber-50/70 p-4 dark:border-amber-900/40 dark:bg-amber-950/20 sm:p-5">
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
-                      <AlertCircle size={17} />
-                    </div>
-
-                    <div>
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                        Review Feedback
-                      </h3>
-                      <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-600 dark:text-slate-300">
-                        {reviewFeedback}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-            {/* Status guidance */}
-            <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
-              {courseStatus === "draft" && (
-                <p className="text-sm leading-6 text-slate-500 dark:text-slate-400">
-                  Your course is a draft. Complete your modules and lessons,
-                  then submit it for review when you&apos;re ready.
+              <div className="min-w-0 flex-1">
+                <h2 className="text-[18px] leading-[26px] font-bold text-[#1E293B]">
+                  Course submitted for review
+                </h2>
+                <p className="mt-1 text-sm leading-6 text-[#475569]">
+                  Submitted {formatDate(submittedAt)}. Your course is now
+                  awaiting institution review. You can track its progress in
+                  the Review tab.
                 </p>
-              )}
-
-              {courseStatus === "revision_required" && (
-                <p className="text-sm leading-6 text-slate-500 dark:text-slate-400">
-                  Make the requested changes, update your course content, and
-                  resubmit it for review.
-                </p>
-              )}
-
-              {courseStatus === "pending_review" && (
-                <p className="text-sm leading-6 text-slate-500 dark:text-slate-400">
-                  Your course is being reviewed. Editing modules, lessons, and
-                  materials is disabled until the review is complete.
-                </p>
-              )}
-
-              {courseStatus === "published" && (
-                <p className="text-sm leading-6 text-slate-500 dark:text-slate-400">
-                  Your course is published and available to learners.
-                </p>
-              )}
-
-              {courseStatus === "rejected" && (
-                <p className="text-sm leading-6 text-slate-500 dark:text-slate-400">
-                  This course has been rejected. Course content editing is
-                  currently disabled.
-                </p>
-              )}
-
-              {courseStatus === "archived" && (
-                <p className="text-sm leading-6 text-slate-500 dark:text-slate-400">
-                  This course is archived. Content management is currently
-                  disabled.
-                </p>
-              )}
-            </div>
-
-            {/* Publishing Readiness Checklist */}
-            {(courseStatus === "draft" || courseStatus === "revision_required") && (
-              <div className="mt-6 border-t border-slate-100 pt-6 dark:border-slate-800">
-                <div className="flex items-center gap-2 mb-4">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-50 text-[#FF6000] dark:bg-orange-950/30">
-                    <Check size={17} />
-                  </div>
-                  <h3 className="font-bold text-slate-900 dark:text-white">
-                    Publishing Readiness
-                  </h3>
-                  <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-semibold text-[#FF6000] dark:border-orange-900/40 dark:bg-orange-950/30">
-                    {readinessChecks.filter((c) => c.met).length} / {readinessChecks.length} ready
-                  </span>
-                </div>
-
-                <div className="space-y-3" role="list" aria-label="Publishing requirements">
-                  {readinessChecks.map((check, index) => (
-                    <div
-                      key={index}
-                      className="flex items-start gap-3 p-3 rounded-xl border transition-colors
-                        {check.met
-                          ? 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-900/30 dark:bg-emerald-950/10'
-                          : 'border-red-200 bg-red-50/50 dark:border-red-900/30 dark:bg-red-950/10'}"
-                      role="listitem"
-                    >
-                      <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors
-                        {check.met
-                          ? 'border-emerald-500 bg-emerald-500 text-white'
-                          : 'border-red-400 bg-transparent text-red-500'}">
-                        {check.met ? (
-                          <Check size={10} />
-                        ) : (
-                          <XCircle size={10} />
-                        )}
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium
-                          {check.met ? 'text-emerald-800 dark:text-emerald-300' : 'text-red-800 dark:text-red-300'}">
-                          {check.label}
-                        </p>
-                        <p className="mt-0.5 text-sm
-                          {check.met ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'}">
-                          {check.detail}
-                        </p>
-                        {check.actionHref && check.actionLabel && (
-                          <Link
-                            href={check.actionHref}
-                            className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#FF6000] hover:underline"
-                          >
-                            {check.actionLabel}
-                            <ChevronRight size={12} />
-                          </Link>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {pendingChecks > 0 && (
-                  <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900/40 dark:bg-red-950/20">
-                    <div className="flex items-start gap-3">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300">
-                        <HelpCircle size={17} />
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                          Cannot submit for review yet
-                        </p>
-                        <p className="mt-1 text-sm text-red-700 dark:text-red-400">
-                          Complete the {pendingChecks} remaining requirement{pendingChecks !== 1 ? "s" : ""} above before submitting your course for review.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-          </div>
-        </section>
-
-        {/* Statistics */}
-        <section className="mb-7 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="group rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 sm:p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                  Modules
-                </p>
-                <p className="mt-1 text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-                  {modules.length}
-                </p>
-              </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-[#FF6000] transition-transform group-hover:scale-105 dark:bg-orange-950/30">
-                <Layers size={20} />
-              </div>
-            </div>
-            <div className="mt-3 text-xs text-slate-400">Course sections</div>
-          </div>
-
-          <div className="group rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 sm:p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                  Lessons
-                </p>
-                <p className="mt-1 text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-                  {totalLessons}
-                </p>
-              </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition-transform group-hover:scale-105 dark:bg-blue-950/30 dark:text-blue-400">
-                <BookOpen size={20} />
-              </div>
-            </div>
-            <div className="mt-3 text-xs text-slate-400">Learning sessions</div>
-          </div>
-
-          <div className="group rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 sm:p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                  Materials
-                </p>
-                <p className="mt-1 text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-                  {totalMaterials}
-                </p>
-              </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-50 text-violet-600 transition-transform group-hover:scale-105 dark:bg-violet-950/30 dark:text-violet-400">
-                <FileText size={20} />
-              </div>
-            </div>
-            <div className="mt-3 text-xs text-slate-400">
-              Resources attached
-            </div>
-          </div>
-        </section>
-
-        {/* Curriculum */}
-        <section className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          {/* Section header */}
-          <div className="border-b border-slate-100 p-5 dark:border-slate-800 sm:p-6">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <div className="flex items-center gap-2">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-50 text-[#FF6000] dark:bg-orange-950/30">
-                    <Layers size={17} />
-                  </div>
-                  <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
-                    Course Curriculum
-                  </h2>
-                </div>
-
-                <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-                  Structure your content into modules, lessons, and materials.
-                </p>
-              </div>
-
-              {canEdit ? (
                 <button
                   type="button"
-                  onClick={openCreateModuleForm}
-                  disabled={submitting}
-                  className={`${buttonBase} bg-[#FF6000] text-white shadow-md shadow-orange-500/15 hover:bg-[#E85500]`}
+                  onClick={() => setActiveTab("review")}
+                  className="mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-[#C2410C] hover:underline"
                 >
-                  <Plus size={17} />
-                  Add Module
+                  Track review
+                  <ChevronRight size={14} />
                 </button>
-              ) : (
-                <div className="inline-flex items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                  <Lock size={14} />
-                  Editing disabled
-                </div>
-              )}
+              </div>
             </div>
           </div>
+        )}
 
-          {/* Module form */}
-          {canEdit && showModuleForm && (
-            <div className="border-b border-slate-100 bg-orange-50/40 p-5 dark:border-slate-800 dark:bg-orange-950/10 sm:p-6">
-              <form
-                onSubmit={handleModuleSubmit}
-                className="mx-auto max-w-3xl space-y-5"
-              >
-                <div className="flex items-center justify-between gap-3">
+        {/* Course-local sub-navigation (Stitch Educator Suite nav) */}
+        <CourseSubNav
+          active={activeTab}
+          onChange={(tab) => setActiveTab(tab as ManageTab)}
+          items={[
+            { id: "overview", label: "Overview", icon: <BookOpen size={15} /> },
+            {
+              id: "curriculum",
+              label: "Curriculum",
+              icon: <Layers size={15} />,
+              badge: modules.length,
+            },
+            { id: "review", label: "Review", icon: <Clock size={15} /> },
+            { id: "history", label: "History", icon: <History size={15} /> },
+          ]}
+        />
+
+        {/* ================= OVERVIEW (Stitch screens 3 + 13) ================= */}
+        {activeTab === "overview" && (
+          <div className="mt-6 space-y-6">
+            {/* Status card */}
+            <section className="relative overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white shadow-sm">
+              <div className="absolute left-0 top-0 h-full w-1 bg-[#FF7A00]" />
+              <div className="p-5 sm:p-6">
+                <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                      {editingModuleId ? "Edit Module" : "Create a Module"}
-                    </h3>
-                    <p className="mt-1 text-sm text-slate-500">
-                      Define a section of your course curriculum.
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={closeModuleForm}
-                    disabled={submitting}
-                    className="rounded-lg p-2 text-slate-400 transition hover:bg-white hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
-                    aria-label="Close form"
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="module-title"
-                    className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-300"
-                  >
-                    Module title <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    id="module-title"
-                    type="text"
-                    value={moduleForm.title}
-                    onChange={(e) =>
-                      setModuleForm((prev) => ({
-                        ...prev,
-                        title: e.target.value,
-                      }))
-                    }
-                    required
-                    maxLength={200}
-                    placeholder="e.g. Introduction to Programming"
-                    className={inputClass}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="module-description"
-                    className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-300"
-                  >
-                    Description
-                  </label>
-                  <textarea
-                    id="module-description"
-                    value={moduleForm.description}
-                    onChange={(e) =>
-                      setModuleForm((prev) => ({
-                        ...prev,
-                        description: e.target.value,
-                      }))
-                    }
-                    rows={3}
-                    maxLength={2000}
-                    placeholder="Describe what learners will cover in this module..."
-                    className={`${inputClass} resize-y`}
-                  />
-                </div>
-
-                <div className="max-w-xs">
-                  <label
-                    htmlFor="module-order"
-                    className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-300"
-                  >
-                    Module order
-                  </label>
-                  <input
-                    id="module-order"
-                    type="number"
-                    min={0}
-                    value={moduleForm.order_index}
-                    onChange={(e) =>
-                      setModuleForm((prev) => ({
-                        ...prev,
-                        order_index: Number(e.target.value),
-                      }))
-                    }
-                    className={inputClass}
-                  />
-                </div>
-
-                <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                  <button
-                    type="button"
-                    onClick={closeModuleForm}
-                    disabled={submitting}
-                    className={`${buttonBase} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800`}
-                  >
-                    Cancel
-                  </button>
-
-                  <button
-                    type="submit"
-                    disabled={submitting || !moduleForm.title.trim()}
-                    className={`${buttonBase} bg-[#FF6000] text-white hover:bg-[#E85500]`}
-                  >
-                    {submitting && (
-                      <Loader2 size={16} className="animate-spin" />
+                    <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                      <GraduationCap size={15} />
+                      Course status
+                    </div>
+                    <StatusBadge status={courseStatus as CourseStatus} size="md" />
+                    {course?.updated_at && (
+                      <p className="mt-2 text-xs text-[#64748B]">
+                        Last updated {formatDate(course.updated_at)}
+                      </p>
                     )}
-                    {submitting
-                      ? "Saving..."
-                      : editingModuleId
-                        ? "Save Changes"
-                        : "Create Module"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
-
-          {/* Module list */}
-          <div className="p-4 sm:p-6">
-            {modules.length === 0 ? (
-              <div className="py-12">
-                <div className="mx-auto max-w-md text-center">
-                  <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-50 dark:bg-orange-950/30">
-                    <Layers size={28} className="text-[#FF6000]" />
                   </div>
-                  <h3 className="mb-2 text-lg font-bold text-slate-900 dark:text-white">
-                    No modules yet
-                  </h3>
-                  <p className="mb-6 text-sm text-slate-500 dark:text-slate-400">
-                    Modules are the top-level sections of your course curriculum.
-                    Create your first module to start organizing your lessons.
-                  </p>
-                  {canEdit && !showModuleForm && (
-                    <button
-                      type="button"
-                      onClick={openCreateModuleForm}
-                      className={`${buttonBase} bg-[#FF6000] text-white shadow-md shadow-orange-500/15 hover:bg-[#E85500] w-full sm:w-auto`}
-                    >
-                      <Plus size={17} />
-                      Create Your First Module
-                    </button>
+
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    {courseStatus === "draft" &&
+                      submitButton("Submit for Institution Review", <Send size={16} />)}
+                    {courseStatus === "revision_required" &&
+                      submitButton("Resubmit for Institution Review", <RefreshCw size={16} />)}
+                    {isUnderReview && (
+                      <div className="inline-flex items-center gap-2 rounded-[12px] border border-[#D97706]/30 bg-[#D97706]/5 px-4 py-2.5 text-sm font-semibold text-[#D97706]">
+                        <Clock size={16} />
+                        Awaiting review
+                      </div>
+                    )}
+                    {courseStatus === "published" && (
+                      <div className="inline-flex items-center gap-2 rounded-[12px] border border-[#059669]/30 bg-[#059669]/5 px-4 py-2.5 text-sm font-semibold text-[#059669]">
+                        <CheckCircle2 size={16} />
+                        Published
+                      </div>
+                    )}
+                    {courseStatus === "rejected" && (
+                      <div className="inline-flex items-center gap-2 rounded-[12px] border border-[#DC2626]/30 bg-[#DC2626]/5 px-4 py-2.5 text-sm font-semibold text-[#DC2626]">
+                        <AlertCircle size={16} />
+                        Rejected
+                      </div>
+                    )}
+                    {courseStatus === "archived" && (
+                      <div className="inline-flex items-center gap-2 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 text-sm font-semibold text-[#64748B]">
+                        <Lock size={16} />
+                        Archived
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Feedback — Stitch screen 11 / 14 (real feedback only) */}
+                {(courseStatus === "revision_required" ||
+                  courseStatus === "rejected") &&
+                  reviewFeedback && (
+                    <div className="mt-5 rounded-[12px] border border-[#D97706]/30 bg-[#D97706]/[0.04] p-4 sm:p-5">
+                      <div className="flex items-start gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-[#D97706]/10 text-[#D97706]">
+                          <AlertCircle size={17} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-bold text-[#1E293B]">
+                            {courseStatus === "rejected"
+                              ? "Why this course was rejected"
+                              : "Revision Required — Review Feedback"}
+                          </h3>
+                          <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#475569]">
+                            {reviewFeedback}
+                          </p>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <Link
+                              href={`/educator/courses/${id}/edit`}
+                              className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#FF7A00] px-3 py-1.5 text-xs font-bold text-[#1E293B]"
+                            >
+                              <Pencil size={13} />
+                              Edit course details
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab("curriculum")}
+                              className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-bold text-[#1E293B]"
+                            >
+                              <Layers size={13} />
+                              Edit curriculum
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                <div className="mt-5 border-t border-[#E2E8F0] pt-4">
+                  {courseStatus === "draft" && (
+                    <p className="text-sm leading-6 text-[#475569]">
+                      Your course is a draft. Complete your modules and lessons,
+                      then submit it for review when you&apos;re ready.
+                    </p>
+                  )}
+                  {courseStatus === "revision_required" && (
+                    <p className="text-sm leading-6 text-[#475569]">
+                      Make the requested changes, update your course content, and
+                      resubmit it for review.
+                    </p>
+                  )}
+                  {isUnderReview && (
+                    <p className="text-sm leading-6 text-[#475569]">
+                      Your course is being reviewed. Editing modules, lessons, and
+                      materials is disabled until the review is complete.
+                    </p>
+                  )}
+                  {courseStatus === "published" && (
+                    <p className="text-sm leading-6 text-[#475569]">
+                      Your course is published and available to learners.
+                    </p>
+                  )}
+                  {courseStatus === "rejected" && (
+                    <p className="text-sm leading-6 text-[#475569]">
+                      This course has been rejected. Course content editing is
+                      currently disabled. Use the feedback above to decide your
+                      next step — you can edit the course details or archive it
+                      from My Courses.
+                    </p>
+                  )}
+                  {courseStatus === "archived" && (
+                    <p className="text-sm leading-6 text-[#475569]">
+                      This course is archived. Content management is currently
+                      disabled.
+                    </p>
                   )}
                 </div>
               </div>
-            ) : (
-              <div className="space-y-4">
-                {modules.map((module, index) => {
-                  const lessons = lessonsByModule.get(module.id) || [];
+            </section>
 
-                  return (
-                    <article
-                      key={module.id}
-                      className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white transition-all duration-200 hover:border-slate-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
-                    >
-                      {/* Module header */}
-                      <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-                        <div className="flex min-w-0 items-start gap-3">
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-sm font-bold text-[#FF6000] ring-1 ring-orange-100 dark:bg-orange-950/30 dark:ring-orange-900/30">
-                            {String(index + 1).padStart(2, "0")}
-                          </div>
-
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="font-bold text-slate-900 dark:text-white">
-                                {module.title}
-                              </h3>
-
-                              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                                Module {index + 1}
-                              </span>
-                            </div>
-
-                            {module.description && (
-                              <p className="mt-1.5 text-sm leading-5 text-slate-500 dark:text-slate-400">
-                                {module.description}
-                              </p>
-                            )}
-
-                            <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
-                              <span className="inline-flex items-center gap-1.5">
-                                <BookOpen size={13} />
-                                {lessons.length}{" "}
-                                {lessons.length === 1 ? "lesson" : "lessons"}
-                              </span>
-
-                              <span className="h-1 w-1 rounded-full bg-slate-300" />
-
-                              <span>
-                                {lessons.reduce(
-                                  (total, lesson) =>
-                                    total +
-                                    (materialsByLesson.get(lesson.id)?.length ||
-                                      0),
-                                  0,
-                                )}{" "}
-                                materials
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-                          {canEdit && (
-                            <>
-                              <Link
-                                href={`/educator/courses/${id}/modules/${module.id}`}
-                                className={`${buttonBase} border border-orange-200 bg-orange-50 text-[#FF6000] hover:border-orange-300 hover:bg-orange-100 dark:border-orange-900/50 dark:bg-orange-950/20 dark:hover:bg-orange-950/40`}
-                              >
-                                <BookOpen size={15} />
-                                Manage Lessons
-                              </Link>
-
-                              <button
-                                type="button"
-                                onClick={() => openEditModuleForm(module)}
-                                disabled={submitting}
-                                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:border-orange-200 hover:bg-orange-50 hover:text-[#FF6000] disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-orange-950/20"
-                                aria-label={`Edit ${module.title}`}
-                                title="Edit module"
-                              >
-                                <Pencil size={15} />
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteModule(module.id)}
-                                disabled={submitting}
-                                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-red-950/20"
-                                aria-label={`Delete ${module.title}`}
-                                title="Delete module"
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Lessons */}
-                      <div className="border-t border-slate-100 bg-slate-50/50 p-4 dark:border-slate-800 dark:bg-slate-950/20 sm:p-5">
-                        <div className="mb-4 flex items-center justify-between">
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            Module Lessons
-                          </h4>
-
-                          {materialsLoading && (
-                            <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-                              <Loader2 size={13} className="animate-spin" />
-                              Loading content
-                            </span>
-                          )}
-                        </div>
-
-                        {lessons.length === 0 ? (
-                          <div className="rounded-xl border-2 border-dashed border-slate-200 bg-white px-4 py-8 text-center dark:border-slate-700 dark:bg-slate-900">
-                            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-orange-50 dark:bg-orange-950/30">
-                              <BookOpen size={22} className="text-[#FF6000]" />
-                            </div>
-
-                            <p className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">
-                              No lessons in this module yet
-                            </p>
-
-                            <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
-                              Lessons contain the actual learning content. Add your first lesson to start building this module.
-                            </p>
-
-                            {canEdit && (
-                              <Link
-                                href={`/educator/courses/${id}/modules/${module.id}`}
-                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF6000] text-white text-sm font-semibold shadow-md shadow-orange-500/15 hover:bg-[#E85500] transition-all"
-                              >
-                                <Plus size={14} />
-                                Add Your First Lesson
-                              </Link>
-                            )}
-                          </div>
-                        ) : (
-                          <div className="space-y-3">
-                            {lessons.map((lesson, lessonIndex) => {
-                              const materials =
-                                materialsByLesson.get(lesson.id) || [];
-
-                              return (
-                                <div
-                                  key={lesson.id}
-                                  className="rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
-                                >
-                                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                                    <div className="flex min-w-0 items-start gap-3">
-                                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                                        {lessonIndex + 1}
-                                      </div>
-
-                                      <div className="min-w-0">
-                                        <h5 className="font-semibold text-slate-800 dark:text-slate-200">
-                                          {lesson.title}
-                                        </h5>
-
-                                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                                          {materials.length}{" "}
-                                          {materials.length === 1
-                                            ? "resource"
-                                            : "resources"}
-                                        </p>
-                                      </div>
-                                    </div>
-
-                                    {canEdit && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setSelectedLesson({
-                                            courseId: id,
-                                            moduleId: module.id,
-                                            lessonId: lesson.id,
-                                          })
-                                        }
-                                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-orange-50 px-3 py-2 text-xs font-semibold text-[#FF6000] transition hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
-                                      >
-                                        <Plus size={14} />
-                                        Add Material
-                                      </button>
-                                    )}
-                                  </div>
-
-                                  {/* Materials */}
-                                  <div className="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
-                                    <CourseMaterialList
-                                      materials={materials}
-                                      lessonTitle={lesson.title}
-                                      onRemove={
-                                        canEdit
-                                          ? (materialId) =>
-                                              handleRemoveMaterial(
-                                                module.id,
-                                                lesson.id,
-                                                materialId,
-                                              )
-                                          : undefined
-                                      }
-                                      showAddMaterial={
-                                        canEdit
-                                          ? () =>
-                                              setSelectedLesson({
-                                                courseId: id,
-                                                moduleId: module.id,
-                                                lessonId: lesson.id,
-                                              })
-                                          : undefined
-                                      }
-                                    />
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Add material form */}
-        {selectedLesson && (
-          <section className="mt-6 overflow-hidden rounded-2xl border border-orange-200/70 bg-white shadow-sm dark:border-orange-900/40 dark:bg-slate-900">
-            <div className="border-b border-orange-100 bg-orange-50/50 p-4 dark:border-orange-900/30 dark:bg-orange-950/10 sm:p-5">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-100 text-[#FF6000] dark:bg-orange-950/40">
-                      <FileText size={16} />
-                    </div>
-
-                    <h2 className="font-bold text-slate-900 dark:text-white">
-                      Add Learning Material
-                    </h2>
+            {/* Statistics — real counts only (Stitch screen 3) */}
+            <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {[
+                {
+                  label: "Modules",
+                  value: modules.length,
+                  sub: "Course sections",
+                  icon: <Layers size={20} />,
+                  accent: "bg-[#FFF7ED] text-[#C2410C]",
+                },
+                {
+                  label: "Lessons",
+                  value: totalLessons,
+                  sub: "Learning sessions",
+                  icon: <BookOpen size={20} />,
+                  accent: "bg-[#4F46E5]/10 text-[#4F46E5]",
+                },
+                {
+                  label: "Materials",
+                  value: totalMaterials,
+                  sub: "Resources attached",
+                  icon: <FileText size={20} />,
+                  accent: "bg-[#059669]/10 text-[#059669]",
+                },
+                {
+                  label: "Total Duration",
+                  value: totalDurationMin > 0 ? formatDuration(totalDurationMin) : "—",
+                  sub: totalDurationMin > 0 ? "Across all lessons" : "No lesson durations set",
+                  icon: <Clock size={20} />,
+                  accent: "bg-[#D97706]/10 text-[#D97706]",
+                },
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  className="rounded-[12px] border border-[#E2E8F0] bg-white p-4 shadow-sm sm:p-5"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-semibold text-[#475569]">{stat.label}</p>
+                    <span className={cn("flex h-9 w-9 items-center justify-center rounded-[8px]", stat.accent)}>
+                      {stat.icon}
+                    </span>
                   </div>
-
-                  <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
-                    Attach a resource to the selected lesson.
+                  <p className="mt-1 text-[28px] leading-[36px] font-bold text-[#1E293B]">
+                    {stat.value}
                   </p>
+                  <p className="mt-1 text-xs text-[#64748B]">{stat.sub}</p>
                 </div>
+              ))}
+            </section>
 
+            {/* Published overview — Stitch screen 13, real fields only */}
+            {courseStatus === "published" && course && (
+              <section className="rounded-[12px] border border-[#059669]/30 bg-white p-5 shadow-sm sm:p-6">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[#059669]/10 text-[#059669]">
+                    <CheckCircle2 size={16} />
+                  </span>
+                  <h3 className="text-[18px] leading-[26px] font-bold text-[#1E293B]">
+                    Published Course Overview
+                  </h3>
+                  <span className="ml-auto rounded-full bg-[#059669] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-white">
+                    Live &amp; Enrolling
+                  </span>
+                </div>
+                <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <div className="rounded-[12px] bg-[#F8FAFC] p-4 ring-1 ring-[#E2E8F0]">
+                    <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                      <Users size={13} /> Students
+                    </p>
+                    <p className="mt-1 text-2xl font-bold text-[#1E293B]">
+                      {course.students_count ?? 0}
+                    </p>
+                  </div>
+                  <div className="rounded-[12px] bg-[#F8FAFC] p-4 ring-1 ring-[#E2E8F0]">
+                    <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                      <Star size={13} /> Rating
+                    </p>
+                    <p className="mt-1 text-2xl font-bold text-[#1E293B]">
+                      {averageRating !== null
+                        ? averageRating.toFixed(1)
+                        : "—"}
+                    </p>
+                    <p className="text-xs text-[#64748B]">
+                      {reviews.length > 0
+                        ? `${reviews.length} review${reviews.length !== 1 ? "s" : ""}`
+                        : "No reviews yet"}
+                    </p>
+                  </div>
+                  <div className="rounded-[12px] bg-[#F8FAFC] p-4 ring-1 ring-[#E2E8F0]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Price</p>
+                    <p className="mt-1 text-2xl font-bold text-[#1E293B]">
+                      {formatPrice(course.price, course.currency)}
+                    </p>
+                  </div>
+                  <div className="rounded-[12px] bg-[#F8FAFC] p-4 ring-1 ring-[#E2E8F0]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Level</p>
+                    <p className="mt-1 text-2xl font-bold capitalize text-[#1E293B]">
+                      {course.level}
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href={`/courses/${id}`}
+                  className="mt-5 inline-flex items-center gap-1.5 text-sm font-bold text-[#C2410C] hover:underline"
+                >
+                  <Eye size={15} />
+                  View public course page
+                </Link>
+              </section>
+            )}
+
+            {/* Readiness summary */}
+            {(courseStatus === "draft" || courseStatus === "revision_required") && (
+              <section className="rounded-[12px] border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6">
+                <ReadinessChecklist checks={readinessChecks} courseId={id} />
+                {pendingChecks > 0 && (
+                  <div className="mt-4 rounded-[12px] border border-[#DC2626]/25 bg-[#DC2626]/[0.03] p-4">
+                    <p className="text-sm font-bold text-[#1E293B]">
+                      Cannot submit for review yet
+                    </p>
+                    <p className="mt-1 text-sm leading-6 text-[#DC2626]">
+                      Complete the {pendingChecks} remaining requirement
+                      {pendingChecks !== 1 ? "s" : ""} above before submitting
+                      your course for review. The submit button stays disabled
+                      until all checks pass.
+                    </p>
+                  </div>
+                )}
                 <button
                   type="button"
-                  onClick={() => setSelectedLesson(null)}
-                  className="rounded-lg p-2 text-slate-400 transition hover:bg-white hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
-                  aria-label="Close material form"
+                  onClick={() => setActiveTab("review")}
+                  className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-[#C2410C] hover:underline"
                 >
-                  <X size={18} />
+                  Go to Review
+                  <ChevronRight size={14} />
                 </button>
+              </section>
+            )}
+
+            {/* Bottom guidance */}
+            <div className="flex items-start gap-3 rounded-[12px] border border-[#E2E8F0] bg-white p-4">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#F8FAFC] text-[#64748B] ring-1 ring-[#E2E8F0]">
+                <GraduationCap size={16} />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-[#1E293B]">
+                  Keep your curriculum organized
+                </p>
+                <p className="mt-1 text-xs leading-5 text-[#475569]">
+                  Organize content into modules, add lessons inside each module, and
+                  attach learning materials to lessons. Once your course is ready,
+                  submit it for institution review.
+                </p>
               </div>
             </div>
-
-            <div className="p-4 sm:p-6">
-              <CourseMaterialForm
-                lessonId={selectedLesson.lessonId}
-                onCreate={handleCreateMaterial}
-                onClose={() => setSelectedLesson(null)}
-                initialData={null}
-              />
-            </div>
-          </section>
+          </div>
         )}
 
-        {/* Bottom guidance */}
-        <div className="mt-6 flex items-start gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-            <GraduationCap size={16} />
+        {/* ================= CURRICULUM (Stitch screen 4) ================= */}
+        {activeTab === "curriculum" && (
+          <div className="mt-6">
+            <CurriculumBuilder
+              courseId={id}
+              modules={modules}
+              lessonsByModule={lessonsByModule}
+              materialsByLesson={materialsByLesson}
+              materialsLoading={materialsLoading}
+              canEdit={canEdit}
+              submitting={submitting}
+              showModuleForm={showModuleForm}
+              editingModuleId={editingModuleId}
+              moduleForm={moduleForm}
+              setModuleForm={setModuleForm}
+              openCreateModuleForm={openCreateModuleForm}
+              openEditModuleForm={openEditModuleForm}
+              closeModuleForm={closeModuleForm}
+              handleModuleSubmit={handleModuleSubmit}
+              handleDeleteModule={handleDeleteModule}
+              selectedLesson={selectedLesson}
+              setSelectedLesson={setSelectedLesson}
+              handleCreateMaterial={handleCreateMaterial}
+              handleRemoveMaterial={handleRemoveMaterial}
+            />
           </div>
-          <div>
-            <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-              Keep your curriculum organized
-            </p>
-            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
-              Organize content into modules, add lessons inside each module, and
-              attach learning materials to lessons. Once your course is ready,
-              submit it for institution review.
-            </p>
-          </div>
-        </div>
+        )}
 
-        {/* Confirmation Modals */}
+        {/* ================= REVIEW (Stitch screens 7, 8, 10, 11, 12) ================= */}
+        {activeTab === "review" && (
+          <div className="mt-6 space-y-6">
+            <section className="rounded-[12px] border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6">
+              <h2 className="text-[22px] leading-[30px] font-bold text-[#1E293B]">
+                Review Tracking
+              </h2>
+              <p className="mt-1 text-sm leading-6 text-[#475569]">
+                Follow your course through the review pipeline. Stages are
+                driven by the real course status.
+              </p>
+              <div className="mt-6">
+                <ReviewPipeline
+                  status={courseStatus}
+                  reviewFeedback={reviewFeedback}
+                  reviewedAt={course?.reviewed_at}
+                  reviewedBy={course?.reviewed_by}
+                  reviewDecision={course?.review_decision}
+                />
+              </div>
+            </section>
+
+            {(courseStatus === "draft" || courseStatus === "revision_required") && (
+              <section className="rounded-[12px] border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6">
+                <ReadinessChecklist checks={readinessChecks} courseId={id} />
+                <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+                  {courseStatus === "draft" &&
+                    submitButton("Submit for Institution Review", <Send size={16} />)}
+                  {courseStatus === "revision_required" &&
+                    submitButton("Resubmit for Institution Review", <RefreshCw size={16} />)}
+                  {!readinessMet && (
+                    <p className="text-sm text-[#DC2626]">
+                      Submit is disabled until all {readinessChecks.length}{" "}
+                      readiness checks pass.
+                    </p>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {(courseStatus === "revision_required" || courseStatus === "rejected") &&
+              reviewFeedback && (
+                <section className="rounded-[12px] border border-[#D97706]/30 bg-white p-5 shadow-sm sm:p-6">
+                  <h3 className="text-[18px] leading-[26px] font-bold text-[#1E293B]">
+                    {courseStatus === "rejected"
+                      ? "Rejected — Resolution"
+                      : "Revision Required — Feedback"}
+                  </h3>
+                  <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#475569]">
+                    {reviewFeedback}
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Link
+                      href={`/educator/courses/${id}/edit`}
+                      className={STITCH.primary}
+                    >
+                      <Pencil size={15} />
+                      Edit course details
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("curriculum")}
+                      className={STITCH.secondary}
+                    >
+                      <Layers size={15} />
+                      Edit curriculum
+                    </button>
+                    <Link href="/educator/courses" className={STITCH.secondary}>
+                      Back to My Courses
+                    </Link>
+                  </div>
+                  {courseStatus === "rejected" && (
+                    <p className="mt-4 text-sm leading-6 text-[#475569]">
+                      There is no clone or appeal action in the backend. The
+                      actions available are editing the course and resubmitting
+                      it once the feedback is addressed, or archiving it from
+                      My Courses.
+                    </p>
+                  )}
+                </section>
+              )}
+
+            {isUnderReview && (
+              <section className="rounded-[12px] border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6">
+                <p className="text-sm leading-6 text-[#475569]">
+                  Your course is awaiting institution review. Editing is
+                  disabled until the review is complete.
+                </p>
+              </section>
+            )}
+          </div>
+        )}
+
+        {/* ================= HISTORY (Stitch screen 15) ================= */}
+        {activeTab === "history" && (
+          <div className="mt-6">
+            <section className="rounded-[12px] border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6">
+              <ReviewHistory
+                status={courseStatus}
+                createdAt={course?.created_at}
+                updatedAt={course?.updated_at}
+                reviewedAt={course?.reviewed_at}
+                reviewedBy={course?.reviewed_by}
+                reviewDecision={course?.review_decision}
+                reviewFeedback={course?.review_feedback}
+              />
+            </section>
+          </div>
+        )}
+
+        {/* Confirmation Modals — Stitch screens 8 + 12 (real submit call) */}
         <ConfirmationModal
           isOpen={showSubmitModal}
           onClose={() => setShowSubmitModal(false)}

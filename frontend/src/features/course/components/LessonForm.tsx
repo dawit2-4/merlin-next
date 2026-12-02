@@ -103,7 +103,7 @@ export const LessonForm: React.FC<LessonFormProps> = ({
             value={data.title}
             onChange={(e) => setField("title", e.target.value)}
             placeholder="e.g. Introduction to Variables"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-[8px] focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
             disabled={loading}
           />
           {errors.title && <span className="text-xs text-red-600">{errors.title}</span>}
@@ -115,7 +115,7 @@ export const LessonForm: React.FC<LessonFormProps> = ({
             onChange={(e) => setField("content", e.target.value)}
             rows={6}
             placeholder="Full lesson content..."
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-[8px] focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
             disabled={loading}
           />
         </FormField>
@@ -126,7 +126,7 @@ export const LessonForm: React.FC<LessonFormProps> = ({
             value={data.video_url}
             onChange={(e) => setField("video_url", e.target.value)}
             placeholder="https://example.com/video.mp4"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-[8px] focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
             disabled={loading}
           />
         </FormField>
@@ -138,7 +138,7 @@ export const LessonForm: React.FC<LessonFormProps> = ({
               min="0"
               value={String(data.duration_min ?? 0)}
               onChange={(e) => setField("duration_min", Number(e.target.value) || 0)}
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-[8px] focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
               disabled={loading}
             />
           </FormField>
@@ -149,7 +149,7 @@ export const LessonForm: React.FC<LessonFormProps> = ({
               min="0"
               value={String(data.order_index ?? 0)}
               onChange={(e) => setField("order_index", Number(e.target.value) || 0)}
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-[8px] focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
               disabled={loading}
             />
           </FormField>
@@ -160,7 +160,7 @@ export const LessonForm: React.FC<LessonFormProps> = ({
             type="checkbox"
             checked={data.is_preview ?? false}
             onChange={(e) => setField("is_preview", e.target.checked)}
-            className="w-4 h-4 text-[#FF6000] border-slate-200 rounded focus:ring-[#FF6000] disabled:bg-slate-50"
+            className="w-4 h-4 text-[#FF7A00] border-slate-200 rounded focus:ring-[#FF7A00] disabled:bg-slate-50"
             disabled={loading}
           />
           <label className="text-sm text-slate-700 cursor-pointer disabled:opacity-50">
@@ -182,7 +182,7 @@ export const LessonForm: React.FC<LessonFormProps> = ({
           <button
             type="submit"
             disabled={loading}
-            className="flex-1 px-5 py-2.5 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex-1 px-5 py-2.5 rounded-[12px] bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading ? "Saving..." : mode === "edit" ? "Update Lesson" : "Add Lesson"}
           </button>

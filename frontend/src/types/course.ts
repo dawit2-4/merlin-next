@@ -11,6 +11,7 @@ export const COURSE_STATUS = {
   PUBLISHED: "published",
   ARCHIVED: "archived",
   PENDING_REVIEW: "pending_review",
+  INSTITUTION_PENDING_REVIEW: "inst_pending_review",
   REVISION_REQUIRED: "revision_required",
   REJECTED: "rejected",
 } as const;

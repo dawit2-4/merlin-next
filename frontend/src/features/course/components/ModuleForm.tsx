@@ -92,7 +92,7 @@ export const ModuleForm: React.FC<ModuleFormProps> = ({
             value={data.title}
             onChange={(e) => setField("title", e.target.value)}
             placeholder="e.g. Module 1: Getting Started"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-[8px] focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
             disabled={loading}
           />
           {errors.title && <span className="text-xs text-red-600">{errors.title}</span>}
@@ -104,7 +104,7 @@ export const ModuleForm: React.FC<ModuleFormProps> = ({
             onChange={(e) => setField("description", e.target.value)}
             rows={3}
             placeholder="What will this module cover?"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-[8px] focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
             disabled={loading}
           />
         </FormField>
@@ -116,7 +116,7 @@ export const ModuleForm: React.FC<ModuleFormProps> = ({
             value={String(data.order_index ?? 0)}
             onChange={(e) => setField("order_index", Number(e.target.value) || 0)}
             placeholder="0"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-[8px] focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
             disabled={loading}
           />
         </FormField>
@@ -135,7 +135,7 @@ export const ModuleForm: React.FC<ModuleFormProps> = ({
           <button
             type="submit"
             disabled={loading}
-            className="flex-1 px-5 py-2.5 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex-1 px-5 py-2.5 rounded-[12px] bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading ? "Saving..." : mode === "edit" ? "Update Module" : "Add Module"}
           </button>
