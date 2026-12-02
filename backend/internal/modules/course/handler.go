@@ -37,11 +37,21 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 }
 
 // RegisterAuthenticatedRoutes registers authenticated course endpoints.
+//
+// NOTE: this function is currently unused — router.go registers course routes
+// manually. It is kept as documentation of the authenticated surface, but it
+// must stay in sync with router.go. The educator publish route is
+// deliberately NOT registered here (or in router.go): PublishCourse would let
+// an educator publish any draft bypassing institution and platform review.
+// The only publish path is the platform-admin ApproveCourse
+// (pending_review -> published).
 func (h *Handler) RegisterAuthenticatedRoutes(rg *gin.RouterGroup) {
 	rg.POST("/courses", h.CreateCourse)
 	rg.PUT("/courses/:id", h.UpdateCourse)
-	rg.POST("/courses/:id/publish", h.PublishCourse)
+	rg.DELETE("/courses/:id", h.DeleteCourse)
 	rg.POST("/courses/:id/archive", h.ArchiveCourse)
+	rg.POST("/courses/:id/withdraw", h.WithdrawCourse)
+	rg.GET("/courses/:id/review-history", h.ListCourseReviewHistory)
 	rg.POST("/courses/:id/modules", h.CreateCourseModule)
 	rg.PUT("/courses/:id/modules/:moduleId", h.UpdateCourseModule)
 	rg.DELETE("/courses/:id/modules/:moduleId", h.DeleteCourseModule)
@@ -401,6 +411,10 @@ func (h *Handler) UpdateCourse(c *gin.Context) {
 			response.Error(c, http.StatusNotFound, "Course not found", err.Error())
 			return
 		}
+		if errors.Is(err, service.ErrInvalidStatusTransition) {
+			response.Error(c, http.StatusBadRequest, "Course cannot be edited in its current status", err.Error())
+			return
+		}
 		response.Error(c, http.StatusInternalServerError, "Failed to update course", err.Error())
 		return
 	}
@@ -408,6 +422,12 @@ func (h *Handler) UpdateCourse(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Course updated successfully", course)
 }
 
+// PublishCourse is intentionally UNROUTED: it is not registered in router.go
+// nor in RegisterAuthenticatedRoutes, because it would let an educator
+// publish any draft bypassing institution and platform review. The only
+// publish path is the platform-admin ApproveCourse (pending_review ->
+// published). This handler is kept so the service validation behaviour stays
+// testable; do not re-register it without a review-gate redesign.
 func (h *Handler) PublishCourse(c *gin.Context) {
 	userID, ok := getUserID(c)
 	if !ok {
@@ -469,6 +489,145 @@ func (h *Handler) ArchiveCourse(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Course archived successfully", nil)
 }
 
+// DeleteCourse godoc
+// @Summary      Delete a course
+// @Description  Soft-delete a draft, revision_required or rejected course with zero enrollments. Educator owner or institution representative of the course's institution. Awaiting-review courses must be withdrawn first; published or enrolled courses must be archived, not deleted.
+// @Tags         courses
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path string true "Course UUID"
+// @Success      200 {object} response.Response
+// @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Router       /courses/{id} [delete]
+func (h *Handler) DeleteCourse(c *gin.Context) {
+	userID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+
+	courseID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid course ID", "id must be a valid UUID")
+		return
+	}
+
+	if err := h.service.SoftDeleteCourse(c.Request.Context(), userID, courseID); err != nil {
+		if errors.Is(err, service.ErrCourseNotFound) {
+			response.Error(c, http.StatusNotFound, "Course not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrCourseMustBeWithdrawn) {
+			response.Error(c, http.StatusBadRequest, "Course must be withdrawn from review first", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrCourseMustBeArchived) {
+			response.Error(c, http.StatusBadRequest, "Course must be archived, not deleted", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrInvalidStatusTransition) {
+			response.Error(c, http.StatusBadRequest, "Course cannot be deleted in its current status", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to delete course", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Course deleted successfully", nil)
+}
+
+// WithdrawCourse godoc
+// @Summary      Withdraw a course from review
+// @Description  Return an awaiting-review (inst_pending_review or pending_review) course to draft. Educator owner only.
+// @Tags         courses
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path string true "Course UUID"
+// @Success      200 {object} response.Response{data=domain.Course}
+// @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Router       /courses/{id}/withdraw [post]
+func (h *Handler) WithdrawCourse(c *gin.Context) {
+	userID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+
+	courseID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid course ID", "id must be a valid UUID")
+		return
+	}
+
+	course, err := h.service.WithdrawCourse(c.Request.Context(), userID, courseID)
+	if err != nil {
+		if errors.Is(err, service.ErrCourseNotFound) {
+			response.Error(c, http.StatusNotFound, "Course not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrInvalidStatusTransition) {
+			response.Error(c, http.StatusBadRequest, "Course is not awaiting review", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to withdraw course", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Course withdrawn successfully", course)
+}
+
+// ListCourseReviewHistory godoc
+// @Summary      List a course's review history
+// @Description  Append-only history of every status transition for a course, oldest first. Educator owner, institution representative of the course's institution, or platform admin only.
+// @Tags         courses
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path string true "Course UUID"
+// @Success      200 {object} response.Response{data=[]domain.CourseReviewHistory}
+// @Failure      401 {object} response.Response
+// @Failure      403 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Router       /courses/{id}/review-history [get]
+func (h *Handler) ListCourseReviewHistory(c *gin.Context) {
+	userID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+
+	courseID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid course ID", "id must be a valid UUID")
+		return
+	}
+
+	history, err := h.service.GetCourseReviewHistory(c.Request.Context(), courseID, userID)
+	if err != nil {
+		if errors.Is(err, service.ErrCourseNotFound) {
+			response.Error(c, http.StatusNotFound, "Course not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrUnauthorized) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to list review history", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Review history retrieved successfully", history)
+}
+
 // -------- Module handlers --------
 
 func (h *Handler) CreateCourseModule(c *gin.Context) {
@@ -500,6 +659,10 @@ func (h *Handler) CreateCourseModule(c *gin.Context) {
 	if err != nil {
 		if errors.Is(err, service.ErrCourseNotFound) || errors.Is(err, service.ErrLessonNotFound) {
 			response.Error(c, http.StatusNotFound, "Not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrInvalidStatusTransition) {
+			response.Error(c, http.StatusBadRequest, "Course cannot be edited in its current status", err.Error())
 			return
 		}
 		response.Error(c, http.StatusInternalServerError, "Failed to create module", err.Error())
@@ -540,6 +703,10 @@ func (h *Handler) UpdateCourseModule(c *gin.Context) {
 			response.Error(c, http.StatusNotFound, "Not found", err.Error())
 			return
 		}
+		if errors.Is(err, service.ErrInvalidStatusTransition) {
+			response.Error(c, http.StatusBadRequest, "Course cannot be edited in its current status", err.Error())
+			return
+		}
 		response.Error(c, http.StatusInternalServerError, "Failed to update module", err.Error())
 		return
 	}
@@ -563,6 +730,10 @@ func (h *Handler) DeleteCourseModule(c *gin.Context) {
 	if err := h.service.DeleteCourseModule(c.Request.Context(), userID, moduleID); err != nil {
 		if errors.Is(err, service.ErrCourseNotFound) || errors.Is(err, service.ErrLessonNotFound) {
 			response.Error(c, http.StatusNotFound, "Not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrInvalidStatusTransition) {
+			response.Error(c, http.StatusBadRequest, "Course cannot be edited in its current status", err.Error())
 			return
 		}
 		response.Error(c, http.StatusInternalServerError, "Failed to delete module", err.Error())
@@ -608,6 +779,10 @@ func (h *Handler) CreateLesson(c *gin.Context) {
 			response.Error(c, http.StatusNotFound, "Not found", err.Error())
 			return
 		}
+		if errors.Is(err, service.ErrInvalidStatusTransition) {
+			response.Error(c, http.StatusBadRequest, "Course cannot be edited in its current status", err.Error())
+			return
+		}
 		response.Error(c, http.StatusInternalServerError, "Failed to create lesson", err.Error())
 		return
 	}
@@ -635,11 +810,11 @@ func (h *Handler) UpdateLesson(c *gin.Context) {
 	}
 
 	input := service.UpdateLessonInput{
-		Title:       req.Title,
-		Content:     req.Content,
-		VideoURL:    req.VideoURL,
-		OrderIndex:  0,
-		IsPreview:   req.IsPreview,
+		Title:      req.Title,
+		Content:    req.Content,
+		VideoURL:   req.VideoURL,
+		OrderIndex: 0,
+		IsPreview:  req.IsPreview,
 	}
 	if req.DurationMin != nil {
 		d := *req.DurationMin
@@ -653,6 +828,10 @@ func (h *Handler) UpdateLesson(c *gin.Context) {
 	if err != nil {
 		if errors.Is(err, service.ErrCourseNotFound) || errors.Is(err, service.ErrLessonNotFound) {
 			response.Error(c, http.StatusNotFound, "Not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrInvalidStatusTransition) {
+			response.Error(c, http.StatusBadRequest, "Course cannot be edited in its current status", err.Error())
 			return
 		}
 		response.Error(c, http.StatusInternalServerError, "Failed to update lesson", err.Error())
@@ -678,6 +857,10 @@ func (h *Handler) DeleteLesson(c *gin.Context) {
 	if err := h.service.DeleteLesson(c.Request.Context(), userID, lessonID); err != nil {
 		if errors.Is(err, service.ErrCourseNotFound) || errors.Is(err, service.ErrLessonNotFound) {
 			response.Error(c, http.StatusNotFound, "Not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrInvalidStatusTransition) {
+			response.Error(c, http.StatusBadRequest, "Course cannot be edited in its current status", err.Error())
 			return
 		}
 		response.Error(c, http.StatusInternalServerError, "Failed to delete lesson", err.Error())
@@ -921,6 +1104,10 @@ func (h *Handler) EnrollInCourse(c *gin.Context) {
 		}
 		if errors.Is(err, service.ErrDuplicateEnrollment) {
 			response.Error(c, http.StatusConflict, "Duplicate enrollment", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrPaymentNotAvailable) {
+			response.Error(c, http.StatusPaymentRequired, "Payment not available", err.Error())
 			return
 		}
 		response.Error(c, http.StatusInternalServerError, "Failed to enroll", err.Error())
@@ -1246,6 +1433,10 @@ func (h *Handler) CreateCourseMaterial(c *gin.Context) {
 			response.Error(c, http.StatusBadRequest, "Invalid material", err.Error())
 			return
 		}
+		if errors.Is(err, service.ErrInvalidStatusTransition) {
+			response.Error(c, http.StatusBadRequest, "Course cannot be edited in its current status", err.Error())
+			return
+		}
 		response.Error(c, http.StatusInternalServerError, "Failed to create material", err.Error())
 		return
 	}
@@ -1269,6 +1460,10 @@ func (h *Handler) DeleteCourseMaterial(c *gin.Context) {
 	if err := h.service.DeleteCourseMaterial(c.Request.Context(), userID, materialID); err != nil {
 		if errors.Is(err, service.ErrCourseNotFound) {
 			response.Error(c, http.StatusNotFound, "Not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrInvalidStatusTransition) {
+			response.Error(c, http.StatusBadRequest, "Course cannot be edited in its current status", err.Error())
 			return
 		}
 		response.Error(c, http.StatusInternalServerError, "Failed to delete material", err.Error())
@@ -1314,6 +1509,10 @@ func (h *Handler) CreateLessonMaterial(c *gin.Context) {
 			response.Error(c, http.StatusBadRequest, "Invalid material", err.Error())
 			return
 		}
+		if errors.Is(err, service.ErrInvalidStatusTransition) {
+			response.Error(c, http.StatusBadRequest, "Course cannot be edited in its current status", err.Error())
+			return
+		}
 		response.Error(c, http.StatusInternalServerError, "Failed to create material", err.Error())
 		return
 	}
@@ -1337,6 +1536,10 @@ func (h *Handler) DeleteLessonMaterial(c *gin.Context) {
 	if err := h.service.DeleteLessonMaterial(c.Request.Context(), userID, materialID); err != nil {
 		if errors.Is(err, service.ErrLessonNotFound) {
 			response.Error(c, http.StatusNotFound, "Not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrInvalidStatusTransition) {
+			response.Error(c, http.StatusBadRequest, "Course cannot be edited in its current status", err.Error())
 			return
 		}
 		response.Error(c, http.StatusInternalServerError, "Failed to delete material", err.Error())

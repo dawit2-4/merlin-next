@@ -182,6 +182,50 @@ export interface CourseEntitlement {
   updated_at: string;
 }
 
+/**
+ * One append-only review-history record (GET /courses/:id/review-history).
+ * Mirrors backend domain.CourseReviewHistory. The backend records every
+ * status transition (submit, institution/admin decisions, publish,
+ * withdraw, archive). Note: the API returns the actor's id + role only —
+ * no actor display name is available.
+ */
+export interface CourseReviewHistory {
+  id: string;
+  course_id: string;
+  previous_status?: string;
+  new_status: string;
+  actor_id?: string;
+  actor_role?: string;
+  decision?: string;
+  feedback?: string;
+  created_at: string;
+}
+
+/**
+ * Backend edit lock (service.requireEditableCourse): only draft or
+ * revision_required courses can be edited — UpdateCourse, module/lesson/
+ * material create/update/delete all reject every other status. REJECTED
+ * courses have no outgoing transition and cannot be edited. Published
+ * courses are locked too. Keep every canEdit check in the frontend
+ * consistent with this.
+ */
+export const EDITABLE_COURSE_STATUSES: readonly string[] = [
+  COURSE_STATUS.DRAFT,
+  COURSE_STATUS.REVISION_REQUIRED,
+] as const;
+
+export function isCourseEditable(status?: string | null): boolean {
+  return status === COURSE_STATUS.DRAFT || status === COURSE_STATUS.REVISION_REQUIRED;
+}
+
+/** Backend review statuses: the course is awaiting a review decision. */
+export function isCourseUnderReview(status?: string | null): boolean {
+  return (
+    status === COURSE_STATUS.PENDING_REVIEW ||
+    status === COURSE_STATUS.INSTITUTION_PENDING_REVIEW
+  );
+}
+
 /** ---------- Request payloads (match backend handler structs) ---------- */
 
 export interface CreateCourseRequest {

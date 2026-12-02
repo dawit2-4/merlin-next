@@ -4,7 +4,6 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   Heart,
-  Bell,
   ChevronDown,
   Users,
   TrendingUp,
@@ -18,6 +17,7 @@ import {
   Menu,
   X,
 } from "lucide-react";
+import { NotificationBell } from "@/features/notification/components/NotificationBell";
 import { authService } from "@/features/auth/services/authService";
 import { Logo } from "@/components/shared/Logo";
 
@@ -140,15 +140,8 @@ export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
 
         {/* Right Header Navigation */}
         <div className="flex items-center gap-4">
-          {/* Notification Bell */}
-          <button
-            type="button"
-            className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 relative transition-colors cursor-pointer"
-            aria-label="Notifications"
-          >
-            <Bell className="w-4 h-4" />
-            <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#FF6000] ring-2 ring-white" />
-          </button>
+          {/* Notification Bell — real notifications from the API. */}
+          <NotificationBell />
 
           {/* User Profile Chip */}
           <div className="relative">

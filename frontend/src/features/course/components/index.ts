@@ -20,4 +20,11 @@ export { StatusBadge, StatusDot, type CourseStatus, type BadgeSize as StatusBadg
 export { LevelBadge, LevelIndicator, LevelProgress, type CourseLevel, type BadgeSize as LevelBadgeSize } from "./LevelBadge";
 export { CourseStatsBar } from "./CourseStatsBar";
 export { CourseCardSkeleton } from "./CourseCardSkeleton";
+export { ReviewHistoryTimeline, reviewDecisionLabel } from "./ReviewHistoryTimeline";
+export {
+  InstructorAvatar,
+  InstructorLine,
+  InstitutionLine,
+  InstructorInstitutionCard,
+} from "./CoursePeople";
 export { Rating, RatingBreakdown, RatingSummary } from "./Rating";

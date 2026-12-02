@@ -5,15 +5,21 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services";
 import { EmptyState, ProgressBar } from "@/features/course/components";
-import type { Enrollment } from "@/types/course";
+import type { Course, Enrollment } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
 import Link from "next/link";
-import { Play, ArrowRight } from "lucide-react";
+import { Play, ArrowRight, Building2, User } from "lucide-react";
 
 export default function StudentEnrollmentsPage() {
   const { isAuthenticated, activeRole } = useAuth();
   const router = useRouter();
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
+  // Course records for the enrolled courses (published courses are
+  // public, so getCourse works for the student). The Enrollment record
+  // itself carries no title, instructor or institution.
+  const [coursesById, setCoursesById] = useState<Map<string, Course>>(
+    new Map(),
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -22,6 +28,23 @@ export default function StudentEnrollmentsPage() {
       setLoading(true);
       const res = await courseService.listEnrollments();
       setEnrollments(res);
+
+      // Load each course's title / instructor / institution in parallel.
+      const courseResults = await Promise.all(
+        res.map(async (enrollment) => {
+          try {
+            const course = await courseService.getCourse(enrollment.course_id);
+            return [enrollment.course_id, course] as const;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      const next = new Map<string, Course>();
+      courseResults.forEach((entry) => {
+        if (entry) next.set(entry[0], entry[1]);
+      });
+      setCoursesById(next);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to load enrollments";
       setError(message);
@@ -135,7 +158,9 @@ export default function StudentEnrollmentsPage() {
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-            {enrollments.map((enrollment) => (
+            {enrollments.map((enrollment) => {
+              const course = coursesById.get(enrollment.course_id);
+              return (
               <div
                 key={enrollment.id}
                 className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden hover:shadow-md transition-shadow"
@@ -156,8 +181,24 @@ export default function StudentEnrollmentsPage() {
                     </span>
                   </div>
                   <h3 className="text-base font-bold text-slate-900 mb-1">
-                    Course {enrollment.course_id.slice(0, 8)}
+                    {course?.title || `Course ${enrollment.course_id.slice(0, 8)}`}
                   </h3>
+                  {(course?.educator_name || course?.institution_name) && (
+                    <div className="mb-3 space-y-1 text-xs text-slate-500">
+                      {course.educator_name && (
+                        <p className="flex items-center gap-1.5">
+                          <User className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          {course.educator_name}
+                        </p>
+                      )}
+                      {course.institution_name && (
+                        <p className="flex items-center gap-1.5">
+                          <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          {course.institution_name}
+                        </p>
+                      )}
+                    </div>
+                  )}
                   <p className="text-xs text-slate-500 mb-4">
                     Enrolled{" "}
                     <time dateTime={enrollment.enrolled_at}>
@@ -197,7 +238,8 @@ export default function StudentEnrollmentsPage() {
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

@@ -7,9 +7,10 @@ import { courseService } from "@/features/course/services";
 import { ModuleForm, LessonForm } from "@/features/course/components";
 import { EmptyState } from "@/features/course/components";
 import type { CourseModule, Lesson, CreateModuleRequest, UpdateModuleRequest, CreateLessonRequest, UpdateLessonRequest, Course } from "@/types/course";
+import { isCourseEditable } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
 import Link from "next/link";
-import { ChevronRight, ArrowLeft, BookOpen, LayoutDashboard, Plus, FileText, Layers } from "lucide-react";
+import { ChevronRight, ArrowLeft, BookOpen, LayoutDashboard, Plus, FileText, Layers, Lock } from "lucide-react";
 
 interface ModulePageProps {
   params: { id: string; moduleId: string };
@@ -172,6 +173,11 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
 
   const currentModule = modules.find((m) => m.id === moduleId);
 
+  // Backend edit lock: only draft or revision_required courses can be
+  // edited. The backend rejects module/lesson writes in every other
+  // status, so the editor UI is hidden with a clear message instead.
+  const canEdit = isCourseEditable(course?.status);
+
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
       <header className="bg-white border-b border-slate-200/60 sticky top-0 z-20">
@@ -280,20 +286,38 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
           </div>
         )}
 
+        {course && !canEdit && (
+          <div className="mb-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <Lock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <div>
+              <p className="text-sm font-bold text-slate-900">
+                Editing is locked
+              </p>
+              <p className="mt-1 text-sm leading-6 text-slate-600">
+                This course is {course.status.replace(/_/g, " ")}. Only draft
+                or revision-required courses can be edited — published,
+                rejected and under-review courses are locked by the backend.
+              </p>
+            </div>
+          </div>
+        )}
+
         {activeTab === "modules" ? (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900">Modules</h2>
-              <button
-                onClick={() => {
-                  setEditingModuleId(null);
-                  setOpenModuleForm(true);
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98]"
-              >
-                <Plus className="h-4 w-4" />
-                Add Module
-              </button>
+              {canEdit && (
+                <button
+                  onClick={() => {
+                    setEditingModuleId(null);
+                    setOpenModuleForm(true);
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98]"
+                >
+                  <Plus className="h-4 w-4" />
+                  Add Module
+                </button>
+              )}
             </div>
 
             {modules.length === 0 ? (
@@ -302,15 +326,17 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                 title="No modules yet"
                 description="Add your first module to start building the course curriculum."
                 action={
-                  <button
-                    onClick={() => {
-                      setEditingModuleId(null);
-                      setOpenModuleForm(true);
-                    }}
-                    className="px-4 py-2 rounded-xl bg-[#FF7A00] text-[#1E293B] text-xs font-bold hover:bg-[#FF8C1A] transition-colors"
-                  >
-                    Add Module
-                  </button>
+                  canEdit ? (
+                    <button
+                      onClick={() => {
+                        setEditingModuleId(null);
+                        setOpenModuleForm(true);
+                      }}
+                      className="px-4 py-2 rounded-xl bg-[#FF7A00] text-[#1E293B] text-xs font-bold hover:bg-[#FF8C1A] transition-colors"
+                    >
+                      Add Module
+                    </button>
+                  ) : undefined
                 }
               />
             ) : (
@@ -347,21 +373,25 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                         >
                           Manage Lessons
                         </Link>
-                        <button
-                          onClick={() => {
-                            setEditingModuleId(module.id);
-                            setOpenModuleForm(true);
-                          }}
-                          className="text-xs text-slate-500 hover:text-slate-900 px-2 py-1"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          onClick={() => handleDeleteModule(module.id)}
-                          className="text-xs text-red-500 hover:text-red-700 px-2 py-1"
-                        >
-                          Delete
-                        </button>
+                        {canEdit && (
+                          <>
+                            <button
+                              onClick={() => {
+                                setEditingModuleId(module.id);
+                                setOpenModuleForm(true);
+                              }}
+                              className="text-xs text-slate-500 hover:text-slate-900 px-2 py-1"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              onClick={() => handleDeleteModule(module.id)}
+                              className="text-xs text-red-500 hover:text-red-700 px-2 py-1"
+                            >
+                              Delete
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -389,16 +419,18 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                       Course: <span className="font-medium text-slate-700 dark:text-slate-300">{course?.title || "Loading..."}</span>
                     </p>
                   </div>
-                  <button
-                    onClick={() => {
-                      setEditingLessonId(null);
-                      setOpenLessonModal(true);
-                    }}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98]"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Add Lesson
-                  </button>
+                  {canEdit && (
+                    <button
+                      onClick={() => {
+                        setEditingLessonId(null);
+                        setOpenLessonModal(true);
+                      }}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98]"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Add Lesson
+                    </button>
+                  )}
                 </div>
 
                 {lessons.length === 0 ? (
@@ -407,15 +439,17 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                     title="No lessons yet"
                     description="Add lessons to this module to build the course content."
                     action={
-                      <button
-                        onClick={() => {
-                          setEditingLessonId(null);
-                          setOpenLessonModal(true);
-                        }}
-                        className="px-4 py-2 rounded-xl bg-[#FF7A00] text-[#1E293B] text-xs font-bold hover:bg-[#FF8C1A] transition-colors"
-                      >
-                        Add Lesson
-                      </button>
+                      canEdit ? (
+                        <button
+                          onClick={() => {
+                            setEditingLessonId(null);
+                            setOpenLessonModal(true);
+                          }}
+                          className="px-4 py-2 rounded-xl bg-[#FF7A00] text-[#1E293B] text-xs font-bold hover:bg-[#FF8C1A] transition-colors"
+                        >
+                          Add Lesson
+                        </button>
+                      ) : undefined
                     }
                   />
                 ) : (
@@ -446,23 +480,25 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                               </div>
                             </div>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={() => {
-                                setEditingLessonId(lesson.id);
-                                setOpenLessonModal(true);
-                              }}
-                              className="text-xs text-[#FF7A00] font-medium hover:underline px-2 py-1"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              onClick={() => handleDeleteLesson(lesson.id)}
-                              className="text-xs text-red-500 hover:text-red-700 px-2 py-1"
-                            >
-                              Delete
-                            </button>
-                          </div>
+                          {canEdit && (
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => {
+                                  setEditingLessonId(lesson.id);
+                                  setOpenLessonModal(true);
+                                }}
+                                className="text-xs text-[#FF7A00] font-medium hover:underline px-2 py-1"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => handleDeleteLesson(lesson.id)}
+                                className="text-xs text-red-500 hover:text-red-700 px-2 py-1"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>

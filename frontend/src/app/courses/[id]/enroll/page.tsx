@@ -98,6 +98,20 @@ export default function EnrollPage({ params }: EnrollPageProps) {
 
       router.push(ROUTES.STUDENT_ENROLLMENTS);
     } catch (err) {
+      // HTTP 402: the backend blocks premium enrollment until a real
+      // payment provider is integrated, and creates no enrollment.
+      const status =
+        typeof err === "object" && err !== null && "status" in err
+          ? (err as { status?: unknown }).status
+          : undefined;
+      if (status === 402) {
+        setError(
+          "Payment is not available yet. This is a premium course and enrollment will open once a payment provider is integrated — no payment was taken and no enrollment was created.",
+        );
+        setEnrolling(false);
+        return;
+      }
+
       const message =
         err instanceof Error
           ? err.message
@@ -204,6 +218,13 @@ export default function EnrollPage({ params }: EnrollPageProps) {
   }
 
   const isFree = course.price == null || Number(course.price) === 0;
+
+  // Premium follows the backend enroll guard exactly: access_type premium
+  // OR a price above zero blocks enrollment with HTTP 402 until a real
+  // payment provider is integrated. No enrollment is created.
+  const isPremium =
+    course.access_type === "premium" ||
+    (course.price != null && Number(course.price) > 0);
 
   const formattedPrice = isFree
     ? "Free"
@@ -325,6 +346,22 @@ export default function EnrollPage({ params }: EnrollPageProps) {
                       {formattedPrice}
                     </span>
                   </SummaryRow>
+
+                  {/* Instructor */}
+                  <SummaryRow label="Instructor">
+                    <span className="text-right max-w-[65%] truncate">
+                      {course.educator_name || "Not available"}
+                    </span>
+                  </SummaryRow>
+
+                  {/* Institution */}
+                  {course.institution_name && (
+                    <SummaryRow label="Institution">
+                      <span className="text-right max-w-[65%] truncate">
+                        {course.institution_name}
+                      </span>
+                    </SummaryRow>
+                  )}
                 </div>
               </div>
             </div>
@@ -381,26 +418,42 @@ export default function EnrollPage({ params }: EnrollPageProps) {
                   </div>
                 )}
 
-                {/* Enrollment form */}
-                <form onSubmit={handleEnroll}>
-                  <button
-                    type="submit"
-                    disabled={enrolling}
-                    className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white font-bold text-base shadow-lg shadow-orange-500/20 hover:shadow-orange-500/30 transition-all duration-200 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:shadow-none disabled:active:scale-100"
+                {/* Enrollment form — premium courses cannot enroll yet */}
+                {isPremium ? (
+                  <div
+                    className="rounded-2xl border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-950/20 p-4 text-center"
+                    role="status"
                   >
-                    {enrolling ? (
-                      <>
-                        <Loader2 className="w-5 h-5 animate-spin" />
-                        Enrolling...
-                      </>
-                    ) : (
-                      <>
-                        <GraduationCap className="w-5 h-5" />
-                        Enroll in Course
-                      </>
-                    )}
-                  </button>
-                </form>
+                    <p className="text-sm font-bold text-amber-700 dark:text-amber-400">
+                      Payment not yet available
+                    </p>
+                    <p className="mt-1 text-sm leading-relaxed text-amber-700/80 dark:text-amber-400/80">
+                      This premium course costs {formattedPrice}. Enrollment
+                      will open once a payment provider is integrated — no
+                      payment is taken and no enrollment is created yet.
+                    </p>
+                  </div>
+                ) : (
+                  <form onSubmit={handleEnroll}>
+                    <button
+                      type="submit"
+                      disabled={enrolling}
+                      className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white font-bold text-base shadow-lg shadow-orange-500/20 hover:shadow-orange-500/30 transition-all duration-200 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:shadow-none disabled:active:scale-100"
+                    >
+                      {enrolling ? (
+                        <>
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                          Enrolling...
+                        </>
+                      ) : (
+                        <>
+                          <GraduationCap className="w-5 h-5" />
+                          Enroll in Course
+                        </>
+                      )}
+                    </button>
+                  </form>
+                )}
 
                 {/* Trust indicator */}
                 <div className="mt-4 flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">

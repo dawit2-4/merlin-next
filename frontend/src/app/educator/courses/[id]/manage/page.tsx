@@ -24,6 +24,9 @@ import {
   Users,
   History,
   Eye,
+  Undo2,
+  Archive,
+  Trash2,
 } from "lucide-react";
 
 import { useAuth } from "@/store/AuthContext";
@@ -37,9 +40,12 @@ import {
   CourseSubNav,
   ReadinessChecklist,
   ReviewPipeline,
-  ReviewHistory,
   type ReadinessCheckItem,
 } from "@/features/course/components/stitch";
+import {
+  ReviewHistoryTimeline,
+  InstructorInstitutionCard,
+} from "@/features/course/components";
 import {
   CurriculumBuilder,
   type ModuleFormData,
@@ -50,8 +56,13 @@ import type {
   Course,
   CourseModule,
   CourseReview,
+  CourseReviewHistory,
   Lesson,
   LessonMaterial,
+} from "@/types/course";
+import {
+  isCourseEditable,
+  isCourseUnderReview,
 } from "@/types/course";
 import { formatDate, formatDuration, formatPrice } from "@/utils/formatters";
 import { cn } from "@/utils/cn";
@@ -113,6 +124,15 @@ export default function EducatorCourseManagePage() {
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [showDeleteModuleModal, setShowDeleteModuleModal] = useState<string | null>(null);
   const [showDeleteMaterialModal, setShowDeleteMaterialModal] = useState<{ moduleId: string; lessonId: string; materialId: string } | null>(null);
+  const [showWithdrawModal, setShowWithdrawModal] = useState(false);
+  const [showDeleteCourseModal, setShowDeleteCourseModal] = useState(false);
+  const [showArchiveCourseModal, setShowArchiveCourseModal] = useState(false);
+
+  // Review history (GET /courses/:id/review-history) — the full
+  // append-only timeline, fetched when the History tab is opened.
+  const [reviewHistory, setReviewHistory] = useState<CourseReviewHistory[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   // Both backend review statuses mean "under review": admin review
   // (pending_review) and institution review (inst_pending_review, set by
@@ -120,14 +140,13 @@ export default function EducatorCourseManagePage() {
   // wherever it means "awaiting review / editing locked" — the two
   // statuses stay distinct in the backend pipeline, so they are not
   // collapsed into one value here.
-  const isUnderReview =
-    courseStatus === "pending_review" ||
-    courseStatus === "inst_pending_review";
+  const isUnderReview = isCourseUnderReview(courseStatus);
 
-  const canEdit =
-    !isUnderReview &&
-    courseStatus !== "rejected" &&
-    courseStatus !== "archived";
+  // Backend edit lock (service.requireEditableCourse): only draft or
+  // revision_required courses can be edited. Published, rejected,
+  // under-review and archived courses are locked — the backend rejects
+  // UpdateCourse and module/lesson/material writes in those states.
+  const canEdit = isCourseEditable(courseStatus);
 
   // --------------------------------------------------
   // Fetch course + modules + reviews
@@ -167,6 +186,180 @@ export default function EducatorCourseManagePage() {
 
     fetchModules();
   }, [isAuthenticated, activeRole, fetchModules, router]);
+
+  // --------------------------------------------------
+  // Review history — full timeline from the backend
+  // --------------------------------------------------
+
+  const fetchReviewHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const data = await courseService.getCourseReviewHistory(id);
+      setReviewHistory(data || []);
+    } catch (err) {
+      setHistoryError(
+        err instanceof Error ? err.message : "Failed to load review history.",
+      );
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    if (activeTab === "history" && isAuthenticated && activeRole === "educator") {
+      fetchReviewHistory();
+    }
+  }, [activeTab, isAuthenticated, activeRole, fetchReviewHistory]);
+
+  // --------------------------------------------------
+  // Withdraw / delete / archive (backend lifecycle rules)
+  // --------------------------------------------------
+
+  // Withdraw: educator owner only, from inst_pending_review or
+  // pending_review back to draft. History is recorded by the backend.
+  const handleWithdrawConfirm = async () => {
+    setShowWithdrawModal(false);
+    setSubmitting(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const updated = await courseService.withdrawCourse(id);
+      setCourse(updated);
+      setCourseStatus(updated.status);
+      setReviewFeedback(updated.review_feedback || "");
+      setSubmittedAt(null);
+      setSuccess(
+        "Course withdrawn from review and returned to draft. You can edit it and resubmit when ready.",
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to withdraw course.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Delete: backend soft-deletes draft / revision_required / rejected
+  // courses without enrollments only. Awaiting-review courses must be
+  // withdrawn first; published or enrolled courses must be archived
+  // instead — the backend returns a clear 400 for those, surfaced here.
+  const handleDeleteCourseConfirm = async () => {
+    setShowDeleteCourseModal(false);
+    setSubmitting(true);
+    setError(null);
+    try {
+      await courseService.deleteCourse(id);
+      router.push("/educator/courses");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to delete course.";
+      setError(
+        /must be archived/i.test(message)
+          ? "This course has enrollments, so it can only be archived — deleting would discard its history."
+          : /withdraw/i.test(message)
+            ? "This course is awaiting review. Withdraw it from review first, then delete it."
+            : message,
+      );
+      setSubmitting(false);
+    }
+  };
+
+  // Archive: owner (or same-institution rep) may archive any
+  // non-archived course. Enrollments, progress, certificates, reviews
+  // and history are never deleted.
+  const handleArchiveCourseConfirm = async () => {
+    setShowArchiveCourseModal(false);
+    setSubmitting(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      await courseService.archiveCourse(id);
+      const updated = await courseService.getCourse(id);
+      setCourse(updated);
+      setCourseStatus(updated.status);
+      setSuccess("Course archived. Enrollments, progress and review history are preserved.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to archive course.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // --------------------------------------------------
+  // Reorder modules / lessons (swap order_index via the
+  // existing update endpoints — no new endpoint)
+  // --------------------------------------------------
+
+  const handleMoveModule = async (moduleId: string, direction: "up" | "down") => {
+    const sorted = [...modules].sort((a, b) => a.order_index - b.order_index);
+    const index = sorted.findIndex((m) => m.id === moduleId);
+    const target = direction === "up" ? index - 1 : index + 1;
+    if (index < 0 || target < 0 || target >= sorted.length) return;
+
+    const current = sorted[index];
+    const other = sorted[target];
+    setSubmitting(true);
+    setError(null);
+    try {
+      await courseService.updateModule(id, current.id, {
+        title: current.title,
+        description: current.description,
+        order_index: other.order_index,
+      });
+      await courseService.updateModule(id, other.id, {
+        title: other.title,
+        description: other.description,
+        order_index: current.order_index,
+      });
+      await fetchModules();
+      setSuccess("Module order updated.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to reorder module.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleMoveLesson = async (
+    moduleId: string,
+    lessonId: string,
+    direction: "up" | "down",
+  ) => {
+    const lessons = [...(lessonsByModule.get(moduleId) || [])].sort(
+      (a, b) => a.order_index - b.order_index,
+    );
+    const index = lessons.findIndex((l) => l.id === lessonId);
+    const target = direction === "up" ? index - 1 : index + 1;
+    if (index < 0 || target < 0 || target >= lessons.length) return;
+
+    const current = lessons[index];
+    const other = lessons[target];
+    setSubmitting(true);
+    setError(null);
+    try {
+      await courseService.updateLesson(id, moduleId, current.id, {
+        title: current.title,
+        content: current.content,
+        video_url: current.video_url,
+        duration_min: current.duration_min,
+        order_index: other.order_index,
+        is_preview: current.is_preview,
+      });
+      await courseService.updateLesson(id, moduleId, other.id, {
+        title: other.title,
+        content: other.content,
+        video_url: other.video_url,
+        duration_min: other.duration_min,
+        order_index: current.order_index,
+        is_preview: other.is_preview,
+      });
+      await fetchModules();
+      setSuccess("Lesson order updated.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to reorder lesson.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   // --------------------------------------------------
   // Fetch lessons + materials
@@ -672,14 +865,25 @@ export default function EducatorCourseManagePage() {
               <Eye size={15} />
               <span className="hidden sm:inline">Preview</span>
             </Link>
-            <Link
-              href={`/educator/courses/${id}/edit`}
-              className={STITCH.secondary}
-            >
-              <Pencil size={15} />
-              <span className="hidden sm:inline">Edit Course Details</span>
-              <span className="sm:hidden">Edit</span>
-            </Link>
+            {canEdit ? (
+              <Link
+                href={`/educator/courses/${id}/edit`}
+                className={STITCH.secondary}
+              >
+                <Pencil size={15} />
+                <span className="hidden sm:inline">Edit Course Details</span>
+                <span className="sm:hidden">Edit</span>
+              </Link>
+            ) : (
+              <span
+                className={cn(STITCH.secondary, "cursor-not-allowed opacity-50")}
+                title="Course details are locked while the course is not a draft or awaiting revision"
+              >
+                <Lock size={15} />
+                <span className="hidden sm:inline">Edit Course Details</span>
+                <span className="sm:hidden">Edit</span>
+              </span>
+            )}
           </div>
         </div>
       </header>
@@ -812,10 +1016,21 @@ export default function EducatorCourseManagePage() {
                     {courseStatus === "revision_required" &&
                       submitButton("Resubmit for Institution Review", <RefreshCw size={16} />)}
                     {isUnderReview && (
-                      <div className="inline-flex items-center gap-2 rounded-[12px] border border-[#D97706]/30 bg-[#D97706]/5 px-4 py-2.5 text-sm font-semibold text-[#D97706]">
-                        <Clock size={16} />
-                        Awaiting review
-                      </div>
+                      <>
+                        <div className="inline-flex items-center gap-2 rounded-[12px] border border-[#D97706]/30 bg-[#D97706]/5 px-4 py-2.5 text-sm font-semibold text-[#D97706]">
+                          <Clock size={16} />
+                          Awaiting review
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowWithdrawModal(true)}
+                          disabled={submitting}
+                          className={cn(buttonBase, STITCH.secondary)}
+                        >
+                          <Undo2 size={16} />
+                          Withdraw from review
+                        </button>
+                      </>
                     )}
                     {courseStatus === "published" && (
                       <div className="inline-flex items-center gap-2 rounded-[12px] border border-[#059669]/30 bg-[#059669]/5 px-4 py-2.5 text-sm font-semibold text-[#059669]">
@@ -836,6 +1051,46 @@ export default function EducatorCourseManagePage() {
                       </div>
                     )}
                   </div>
+
+                  {/* Lifecycle actions — delete / archive, only where the
+                      backend allows them. Delete is blocked by the backend
+                      for awaiting-review (withdraw first) and for
+                      published / enrolled courses (archive instead). */}
+                  {courseStatus !== "archived" && (
+                    <div className="mt-4 flex flex-wrap gap-2 border-t border-[#E2E8F0] pt-4">
+                      {(courseStatus === "draft" ||
+                        courseStatus === "revision_required" ||
+                        courseStatus === "rejected") && (
+                        <button
+                          type="button"
+                          onClick={() => setShowDeleteCourseModal(true)}
+                          disabled={submitting}
+                          className="inline-flex items-center gap-2 rounded-[12px] border border-[#DC2626]/30 bg-white px-4 py-2 text-sm font-semibold text-[#DC2626] transition hover:bg-[#DC2626]/5 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Trash2 size={15} />
+                          Delete course
+                        </button>
+                      )}
+                      {courseStatus !== "draft" && !isUnderReview && (
+                        <button
+                          type="button"
+                          onClick={() => setShowArchiveCourseModal(true)}
+                          disabled={submitting}
+                          className="inline-flex items-center gap-2 rounded-[12px] border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-semibold text-[#1E293B] transition hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Archive size={15} />
+                          Archive course
+                        </button>
+                      )}
+                      <span className="self-center text-xs text-[#64748B]">
+                        {isUnderReview
+                          ? "Withdraw from review to edit or delete this course."
+                          : courseStatus === "published"
+                            ? "Published courses can only be archived — enrollments, progress and history are preserved."
+                            : "Archiving preserves enrollments, progress, certificates and review history."}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Feedback — Stitch screen 11 / 14 (real feedback only) */}
@@ -857,21 +1112,31 @@ export default function EducatorCourseManagePage() {
                             {reviewFeedback}
                           </p>
                           <div className="mt-3 flex flex-wrap gap-2">
-                            <Link
-                              href={`/educator/courses/${id}/edit`}
-                              className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#FF7A00] px-3 py-1.5 text-xs font-bold text-[#1E293B]"
-                            >
-                              <Pencil size={13} />
-                              Edit course details
-                            </Link>
-                            <button
-                              type="button"
-                              onClick={() => setActiveTab("curriculum")}
-                              className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-bold text-[#1E293B]"
-                            >
-                              <Layers size={13} />
-                              Edit curriculum
-                            </button>
+                            {canEdit && (
+                              <Link
+                                href={`/educator/courses/${id}/edit`}
+                                className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#FF7A00] px-3 py-1.5 text-xs font-bold text-[#1E293B]"
+                              >
+                                <Pencil size={13} />
+                                Edit course details
+                              </Link>
+                            )}
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => setActiveTab("curriculum")}
+                                className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-bold text-[#1E293B]"
+                              >
+                                <Layers size={13} />
+                                Edit curriculum
+                              </button>
+                            )}
+                            {!canEdit && (
+                              <span className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#F8FAFC] px-3 py-1.5 text-xs font-bold text-[#64748B] ring-1 ring-[#E2E8F0]">
+                                <Lock size={13} />
+                                Editing is locked for rejected courses
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -900,14 +1165,15 @@ export default function EducatorCourseManagePage() {
                   {courseStatus === "published" && (
                     <p className="text-sm leading-6 text-[#475569]">
                       Your course is published and available to learners.
+                      Content editing is locked while it is published — archive
+                      it from this page if you need to take it down.
                     </p>
                   )}
                   {courseStatus === "rejected" && (
                     <p className="text-sm leading-6 text-[#475569]">
-                      This course has been rejected. Course content editing is
-                      currently disabled. Use the feedback above to decide your
-                      next step — you can edit the course details or archive it
-                      from My Courses.
+                      This course has been rejected. Rejected courses cannot
+                      be edited — there is no resubmission path for a rejected
+                      course. You can delete it or archive it from this page.
                     </p>
                   )}
                   {courseStatus === "archived" && (
@@ -969,6 +1235,25 @@ export default function EducatorCourseManagePage() {
                 </div>
               ))}
             </section>
+
+            {/* Instructor & institution — real API names only */}
+            {course && (
+              <section className="rounded-[12px] border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6">
+                <h3 className="text-[18px] leading-[26px] font-bold text-[#1E293B]">
+                  Instructor &amp; institution
+                </h3>
+                <div className="mt-4">
+                  <InstructorInstitutionCard
+                    educatorName={course.educator_name}
+                    institutionName={course.institution_name}
+                  />
+                </div>
+                <p className="mt-4 text-xs leading-5 text-[#64748B]">
+                  The course API returns the instructor and institution names
+                  only — no avatar, bio, logo or description is available.
+                </p>
+              </section>
+            )}
 
             {/* Published overview — Stitch screen 13, real fields only */}
             {courseStatus === "published" && course && (
@@ -1098,6 +1383,8 @@ export default function EducatorCourseManagePage() {
               closeModuleForm={closeModuleForm}
               handleModuleSubmit={handleModuleSubmit}
               handleDeleteModule={handleDeleteModule}
+              onMoveModule={handleMoveModule}
+              onMoveLesson={handleMoveLesson}
               selectedLesson={selectedLesson}
               setSelectedLesson={setSelectedLesson}
               handleCreateMaterial={handleCreateMaterial}
@@ -1158,31 +1445,35 @@ export default function EducatorCourseManagePage() {
                     {reviewFeedback}
                   </p>
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <Link
-                      href={`/educator/courses/${id}/edit`}
-                      className={STITCH.primary}
-                    >
-                      <Pencil size={15} />
-                      Edit course details
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("curriculum")}
-                      className={STITCH.secondary}
-                    >
-                      <Layers size={15} />
-                      Edit curriculum
-                    </button>
+                    {canEdit && (
+                      <Link
+                        href={`/educator/courses/${id}/edit`}
+                        className={STITCH.primary}
+                      >
+                        <Pencil size={15} />
+                        Edit course details
+                      </Link>
+                    )}
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("curriculum")}
+                        className={STITCH.secondary}
+                      >
+                        <Layers size={15} />
+                        Edit curriculum
+                      </button>
+                    )}
                     <Link href="/educator/courses" className={STITCH.secondary}>
                       Back to My Courses
                     </Link>
                   </div>
                   {courseStatus === "rejected" && (
                     <p className="mt-4 text-sm leading-6 text-[#475569]">
-                      There is no clone or appeal action in the backend. The
-                      actions available are editing the course and resubmitting
-                      it once the feedback is addressed, or archiving it from
-                      My Courses.
+                      Rejected courses cannot be edited or resubmitted — there
+                      is no clone or appeal action in the backend. The actions
+                      available are deleting or archiving the course from the
+                      overview above.
                     </p>
                   )}
                 </section>
@@ -1203,14 +1494,11 @@ export default function EducatorCourseManagePage() {
         {activeTab === "history" && (
           <div className="mt-6">
             <section className="rounded-[12px] border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6">
-              <ReviewHistory
-                status={courseStatus}
-                createdAt={course?.created_at}
-                updatedAt={course?.updated_at}
-                reviewedAt={course?.reviewed_at}
-                reviewedBy={course?.reviewed_by}
-                reviewDecision={course?.review_decision}
-                reviewFeedback={course?.review_feedback}
+              <ReviewHistoryTimeline
+                history={reviewHistory}
+                loading={historyLoading}
+                error={historyError}
+                onRetry={fetchReviewHistory}
               />
             </section>
           </div>
@@ -1272,6 +1560,48 @@ export default function EducatorCourseManagePage() {
             icon="error"
           />
         )}
+
+        {/* Withdraw from review — back to draft */}
+        <ConfirmationModal
+          isOpen={showWithdrawModal}
+          onClose={() => setShowWithdrawModal(false)}
+          onConfirm={handleWithdrawConfirm}
+          title="Withdraw course from review"
+          message="Withdraw this course from review and return it to draft? You will be able to edit it and resubmit when ready. The withdrawal is recorded in the review history."
+          confirmLabel="Withdraw"
+          cancelLabel="Cancel"
+          variant="primary"
+          loading={submitting}
+          icon="warning"
+        />
+
+        {/* Delete course — backend rules apply */}
+        <ConfirmationModal
+          isOpen={showDeleteCourseModal}
+          onClose={() => setShowDeleteCourseModal(false)}
+          onConfirm={handleDeleteCourseConfirm}
+          title="Delete course"
+          message="Delete this course? This is a soft delete — the course is removed from your list, but enrollments, progress, certificates, reviews and history are never deleted. Courses with enrollments cannot be deleted and must be archived instead."
+          confirmLabel="Delete"
+          cancelLabel="Cancel"
+          variant="danger"
+          loading={submitting}
+          icon="error"
+        />
+
+        {/* Archive course */}
+        <ConfirmationModal
+          isOpen={showArchiveCourseModal}
+          onClose={() => setShowArchiveCourseModal(false)}
+          onConfirm={handleArchiveCourseConfirm}
+          title="Archive course"
+          message="Archive this course? It will no longer be available to learners, but enrollments, progress, certificates, reviews and review history are preserved."
+          confirmLabel="Archive"
+          cancelLabel="Cancel"
+          variant="primary"
+          loading={submitting}
+          icon="warning"
+        />
       </main>
     </div>
   );

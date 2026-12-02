@@ -17,6 +17,7 @@ import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services";
 import { CourseForm, EmptyState } from "@/features/course/components";
 import type { Course, UpdateCourseRequest } from "@/types/course";
+import { isCourseEditable } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
 
 interface Category {
@@ -286,6 +287,47 @@ export default function EducatorCourseEditPage() {
 
   if (!course) {
     return <EmptyState title="Course not found" />;
+  }
+
+  // Backend edit lock: only draft or revision_required courses can be
+  // edited. Show a clear locked message instead of the form — the
+  // backend would reject the update otherwise.
+  if (!isCourseEditable(course.status)) {
+    return (
+      <main className="min-h-screen bg-[#F8FAFC]">
+        <div className="max-w-xl mx-auto px-4 py-12">
+          <div className="bg-white rounded-[12px] border border-[#E2E8F0] shadow-sm p-8 text-center">
+            <div className="w-16 h-16 rounded-[12px] bg-amber-50 flex items-center justify-center mx-auto mb-5">
+              <AlertCircle className="w-8 h-8 text-amber-600" />
+            </div>
+            <h2 className="text-xl font-bold text-[#1E293B]">
+              Editing is locked
+            </h2>
+            <p className="mt-2 text-sm text-[#475569] leading-relaxed">
+              “{course.title}” is {course.status.replace(/_/g, " ")}. Only
+              draft or revision-required courses can be edited — published,
+              rejected and under-review courses are locked by the backend.
+              {course.status === "rejected" &&
+                " Rejected courses cannot be edited or resubmitted."}
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 mt-6">
+              <Link
+                href={ROUTES.EDUCATOR_COURSE_MANAGE(course.id)}
+                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-[8px] bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] font-semibold transition-colors"
+              >
+                Back to course management
+              </Link>
+              <Link
+                href={ROUTES.EDUCATOR_COURSES}
+                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-[8px] border border-slate-200 text-[#475569] hover:bg-slate-50 font-semibold transition-colors"
+              >
+                My Courses
+              </Link>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
   }
 
   // --------------------------------------------------

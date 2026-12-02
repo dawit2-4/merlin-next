@@ -243,7 +243,14 @@ export default function CourseDetailClient({
 
   const isStudent = isAuthenticated && activeRole === "student";
 
-  const canEnroll = isPublished && isStudent && !isEnrolled;
+  // Premium follows the backend enroll guard exactly: access_type premium
+  // OR a price above zero blocks enrollment with HTTP 402 until a real
+  // payment provider is integrated. No enrollment is created.
+  const isPremium =
+    course.access_type === "premium" ||
+    (course.price != null && Number(course.price) > 0);
+
+  const canEnroll = isPublished && isStudent && !isEnrolled && !isPremium;
 
   const visibleSections = useMemo(() => {
     return SECTION_CONFIG.filter((section) => {
@@ -1137,6 +1144,22 @@ export default function CourseDetailClient({
                       <Play className="h-4 w-4" />
                       Continue Learning
                     </Link>
+                  ) : isStudent && isPremium && isPublished && !isEnrolled ? (
+                    <div
+                      className="w-full rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-center dark:border-amber-900/40 dark:bg-amber-950/20"
+                      role="status"
+                    >
+                      <p className="flex items-center justify-center gap-2 text-sm font-bold text-amber-700 dark:text-amber-400">
+                        <Lock className="h-4 w-4" />
+                        Payment not yet available
+                      </p>
+                      <p className="mt-1 text-xs leading-5 text-amber-700/80 dark:text-amber-400/80">
+                        This is a premium course ({formatPrice(course.price ?? 0, course.currency)}).
+                        Enrollment will open once a payment provider is
+                        integrated. No payment is taken and no enrollment is
+                        created yet.
+                      </p>
+                    </div>
                   ) : isStudent && canEnroll ? (
                     <Link
                       href={ROUTES.COURSE_ENROLL(course.id)}
@@ -1271,7 +1294,7 @@ export default function CourseDetailClient({
                 </div>
               </article>
 
-              {/* Instructor */}
+              {/* Instructor — real API name only (no avatar/bio returned) */}
               <article className="rounded-[12px] border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
                 <h3 className="mb-4 font-bold text-slate-900 dark:text-white">
                   Course instructor
@@ -1279,42 +1302,45 @@ export default function CourseDetailClient({
 
                 <div className="flex items-center gap-3">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[12px] bg-gradient-to-br from-orange-100 to-amber-100 text-sm font-bold text-orange-700 dark:from-orange-950/50 dark:to-amber-950/50 dark:text-orange-300">
-                    {getInitials("Educator")}
+                    {getInitials(course.educator_name || "Educator")}
                   </div>
 
                   <div className="min-w-0">
-                    <p className="font-semibold text-slate-900 dark:text-white">
-                      Course Instructor
+                    <p className="truncate font-semibold text-slate-900 dark:text-white">
+                      {course.educator_name || "Educator"}
                     </p>
 
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Educator
+                      Instructor
                     </p>
                   </div>
                 </div>
-
-                <div className="mt-4 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Educator
-                  </p>
-
-                  <p className="mt-1 break-all text-xs font-medium text-slate-700 dark:text-slate-300">
-                    {course.educator_name || "Not available"}
-                  </p>
-                </div>
-
-                {course.institution_name && (
-                  <div className="mt-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Institution
-                    </p>
-
-                    <p className="mt-1 break-all text-xs font-medium text-slate-700 dark:text-slate-300">
-                      {course.institution_name}
-                    </p>
-                  </div>
-                )}
               </article>
+
+              {/* Institution — real API name only (no logo/description returned) */}
+              {course.institution_name && (
+                <article className="rounded-[12px] border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+                  <h3 className="mb-4 font-bold text-slate-900 dark:text-white">
+                    Institution
+                  </h3>
+
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[12px] bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                      <Building2 className="h-5 w-5" />
+                    </div>
+
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-slate-900 dark:text-white">
+                        {course.institution_name}
+                      </p>
+
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Offering institution
+                      </p>
+                    </div>
+                  </div>
+                </article>
+              )}
             </aside>
           </div>
         )}
@@ -1514,7 +1540,8 @@ export default function CourseDetailClient({
 
                                       {!isEnrolled &&
                                         isStudent &&
-                                        isPublished && (
+                                        isPublished &&
+                                        !isPremium && (
                                           <Link
                                             href={ROUTES.COURSE_ENROLL(
                                               course.id,
@@ -1641,46 +1668,56 @@ export default function CourseDetailClient({
 
               <div className="flex items-center gap-4 rounded-[12px] bg-slate-50 p-5 dark:bg-slate-800/50">
                 <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[12px] bg-gradient-to-br from-orange-100 to-amber-100 text-xl font-bold text-orange-700 dark:from-orange-950/50 dark:to-amber-950/50 dark:text-orange-300">
-                  {getInitials("Educator")}
+                  {getInitials(course.educator_name || "Educator")}
                 </div>
 
                 <div className="min-w-0">
-                  <h3 className="font-bold text-slate-900 dark:text-white">
-                    Course Instructor
+                  <h3 className="truncate font-bold text-slate-900 dark:text-white">
+                    {course.educator_name || "Educator"}
                   </h3>
 
                   <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                    Educator
+                    Instructor
                   </p>
                 </div>
               </div>
 
-              <div className="mt-5 space-y-3">
-                <div className="rounded-[12px] border border-slate-200 p-4 dark:border-slate-800">
-                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Educator
-                  </p>
-
-                  <p className="mt-2 break-all text-sm font-semibold text-slate-900 dark:text-white">
-                    {course.educator_name || "Not available"}
-                  </p>
-                </div>
-
-                {course.institution_name && (
-                  <div className="rounded-[12px] border border-slate-200 p-4 dark:border-slate-800">
-                    <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      Institution
-                    </p>
-
-                    <p className="mt-2 break-all text-sm font-semibold text-slate-900 dark:text-white">
-                      {course.institution_name}
-                    </p>
-                  </div>
-                )}
-              </div>
+              <p className="mt-4 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                The course API returns the instructor name only — no avatar
+                or bio is available.
+              </p>
             </article>
 
             <article className="rounded-[12px] border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+              <SectionHeading
+                icon={Building2}
+                title="Institution"
+                description="The institution offering this course."
+              />
+
+              <div className="flex items-center gap-4 rounded-[12px] bg-slate-50 p-5 dark:bg-slate-800/50">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[12px] bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                  <Building2 className="h-7 w-7" />
+                </div>
+
+                <div className="min-w-0">
+                  <h3 className="truncate font-bold text-slate-900 dark:text-white">
+                    {course.institution_name || "Not specified"}
+                  </h3>
+
+                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                    Offering institution
+                  </p>
+                </div>
+              </div>
+
+              <p className="mt-4 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                The course API returns the institution name only — no logo
+                or description is available.
+              </p>
+            </article>
+
+            <article className="rounded-[12px] border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
               <SectionHeading
                 icon={GraduationCap}
                 title="About this course"

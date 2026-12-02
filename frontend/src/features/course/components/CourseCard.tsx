@@ -15,10 +15,17 @@ import {
   Heart,
   Share2,
   Sparkles,
+  Undo2,
+  Trash2,
+  Building2,
 } from "lucide-react";
 
 import { cn } from "@/utils/cn";
 import type { Course } from "@/types/course";
+import {
+  isCourseEditable,
+  isCourseUnderReview,
+} from "@/types/course";
 import { ROUTES } from "@/constants/routes";
 import { StatusBadge, StatusDot } from "./StatusBadge";
 import { LevelBadge } from "./LevelBadge";
@@ -32,9 +39,15 @@ import {
 interface CourseCardProps {
   course: Course;
   educatorName?: string;
+  institutionName?: string;
   variant?: "default" | "compact" | "featured";
   showManageButton?: boolean;
   showActions?: boolean;
+  /** Educator lifecycle actions (My Courses). Only shown where the
+      backend rules allow them; the caller confirms + calls the API. */
+  onArchive?: (course: Course) => void;
+  onDelete?: (course: Course) => void;
+  onWithdraw?: (course: Course) => void;
 
   thumbnailUrl?: string;
   categoryName?: string;
@@ -59,9 +72,13 @@ const neutralButton =
 export const CourseCard: React.FC<CourseCardProps> = ({
   course,
   educatorName,
+  institutionName,
   variant = "default",
   showManageButton = false,
   showActions = true,
+  onArchive,
+  onDelete,
+  onWithdraw,
   thumbnailUrl,
   categoryName,
   modulesCount = 0,
@@ -284,6 +301,16 @@ export const CourseCard: React.FC<CourseCardProps> = ({
     </div>
   );
 
+  const Institution = () => {
+    if (!institutionName) return null;
+    return (
+      <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+        <Building2 className="h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">{institutionName}</span>
+      </p>
+    );
+  };
+
   const MetaItem = ({
     icon: Icon,
     children,
@@ -395,6 +422,22 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   const OwnerMenu = () => {
     if (!showManageButton || !showActions) return null;
 
+    // Lifecycle actions follow the backend rules: withdraw only while
+    // awaiting review; delete only for draft / revision_required /
+    // rejected (the backend also blocks it when enrollments exist, and
+    // the caller surfaces that message); archive for any non-archived
+    // course except drafts and awaiting-review ones.
+    const canWithdraw = isCourseUnderReview(course.status);
+    const canDelete =
+      course.status === "draft" ||
+      course.status === "revision_required" ||
+      course.status === "rejected";
+    const canArchive =
+      course.status !== "archived" &&
+      course.status !== "draft" &&
+      !isCourseUnderReview(course.status);
+    const canEditDetails = isCourseEditable(course.status);
+
     return (
       <div className="relative" ref={dropdownRef}>
         <button
@@ -423,27 +466,66 @@ export const CourseCard: React.FC<CourseCardProps> = ({
               Manage Course
             </Link>
 
-            <Link
-              href={ROUTES.EDUCATOR_COURSE_EDIT(course.id)}
-              className="flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-slate-700 transition-colors hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-700"
-              role="menuitem"
-              onClick={() => setIsDropdownOpen(false)}
-            >
-              <FileText className="h-4 w-4" />
-              Edit Details
-            </Link>
+            {canEditDetails && (
+              <Link
+                href={ROUTES.EDUCATOR_COURSE_EDIT(course.id)}
+                className="flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-slate-700 transition-colors hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-700"
+                role="menuitem"
+                onClick={() => setIsDropdownOpen(false)}
+              >
+                <FileText className="h-4 w-4" />
+                Edit Details
+              </Link>
+            )}
 
-            <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
+            {(canWithdraw || canArchive || canDelete) && (
+              <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
+            )}
 
-            <button
-              type="button"
-              className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm text-amber-600 transition-colors hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/20"
-              role="menuitem"
-              onClick={() => setIsDropdownOpen(false)}
-            >
-              <Archive className="h-4 w-4" />
-              Archive
-            </button>
+            {canWithdraw && onWithdraw && (
+              <button
+                type="button"
+                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm text-amber-600 transition-colors hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/20"
+                role="menuitem"
+                onClick={() => {
+                  setIsDropdownOpen(false);
+                  onWithdraw(course);
+                }}
+              >
+                <Undo2 className="h-4 w-4" />
+                Withdraw from review
+              </button>
+            )}
+
+            {canArchive && onArchive && (
+              <button
+                type="button"
+                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm text-amber-600 transition-colors hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/20"
+                role="menuitem"
+                onClick={() => {
+                  setIsDropdownOpen(false);
+                  onArchive(course);
+                }}
+              >
+                <Archive className="h-4 w-4" />
+                Archive
+              </button>
+            )}
+
+            {canDelete && onDelete && (
+              <button
+                type="button"
+                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/20"
+                role="menuitem"
+                onClick={() => {
+                  setIsDropdownOpen(false);
+                  onDelete(course);
+                }}
+              >
+                <Trash2 className="h-4 w-4" />
+                Delete
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -613,6 +695,8 @@ export const CourseCard: React.FC<CourseCardProps> = ({
             </div>
           </div>
 
+          <Institution />
+
           {updatedAgo && (
             <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
               Updated {updatedAgo}
@@ -694,6 +778,8 @@ export const CourseCard: React.FC<CourseCardProps> = ({
             </p>
           </div>
         </div>
+
+        <Institution />
 
         {updatedAgo && (
           <p className="mt-3 text-[10px] text-slate-400 dark:text-slate-500">

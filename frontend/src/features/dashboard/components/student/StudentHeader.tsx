@@ -4,7 +4,6 @@ import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import {
   Search,
-  Bell,
   Menu,
   X,
   LogOut,
@@ -14,6 +13,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { Logo } from "@/components/shared/Logo";
+import { NotificationBell } from "@/features/notification/components/NotificationBell";
 
 interface StudentHeaderProps {
   studentName: string;
@@ -32,19 +32,14 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
-  const [isNotificationOpen, setIsNotificationOpen] = useState(false);
 
   const profileRef = useRef<HTMLDivElement>(null);
-  const notifRef = useRef<HTMLDivElement>(null);
 
   // Close dropdowns on outside click
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
         setIsProfileMenuOpen(false);
-      }
-      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
-        setIsNotificationOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -102,45 +97,10 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({
 
         {/* Right: Notification Bell & User Profile */}
         <div className="flex items-center gap-2.5 sm:gap-4 flex-shrink-0">
-          {/* Notification Bell */}
-          <div className="relative" ref={notifRef}>
-            <button
-              type="button"
-              onClick={() => setIsNotificationOpen(!isNotificationOpen)}
-              className="relative p-2 rounded-full text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
-              aria-label="View notifications"
-            >
-              <Bell className="w-4 h-4" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white" />
-            </button>
-
-            {isNotificationOpen && (
-              <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-slate-200/80 py-2 z-50 animate-in fade-in slide-in-from-top-2">
-                <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-900">Notifications</span>
-                  <span className="text-[10px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-                    2 New
-                  </span>
-                </div>
-                <div className="divide-y divide-slate-100 text-xs">
-                  <div className="px-4 py-3 hover:bg-slate-50/70 transition-colors">
-                    <p className="font-semibold text-slate-800">Assignment Reminder</p>
-                    <p className="text-slate-500 text-[11px] mt-0.5">
-                      React Capstone Project submission is due on May 17, 2026.
-                    </p>
-                    <span className="text-[10px] text-slate-400 mt-1 block">1 hour ago</span>
-                  </div>
-                  <div className="px-4 py-3 hover:bg-slate-50/70 transition-colors">
-                    <p className="font-semibold text-slate-800">Streak Updated</p>
-                    <p className="text-slate-500 text-[11px] mt-0.5">
-                      Congratulations! You hit your 12-day learning streak today.
-                    </p>
-                    <span className="text-[10px] text-slate-400 mt-1 block">Today, 9:30 AM</span>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
+          {/* Notification Bell — real notifications from the API. The
+              previous hardcoded "Assignment Reminder" / "Streak Updated"
+              entries were fake data and have been removed. */}
+          <NotificationBell variant="plain" />
 
           {/* User Profile Chip */}
           <div className="relative" ref={profileRef}>

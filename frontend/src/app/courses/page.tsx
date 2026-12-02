@@ -805,6 +805,8 @@ function CoursesPageContent() {
                   <CourseCard
                     key={course.id}
                     course={course}
+                    educatorName={course.educator_name}
+                    institutionName={course.institution_name}
                     variant="default"
                   />
                 ))}
@@ -815,6 +817,8 @@ function CoursesPageContent() {
                   <CourseCard
                     key={course.id}
                     course={course}
+                    educatorName={course.educator_name}
+                    institutionName={course.institution_name}
                     variant="compact"
                   />
                 ))}

@@ -233,6 +233,27 @@ func (LessonMaterial) TableName() string {
 	return "lesson_materials"
 }
 
+// CourseReviewHistory is one append-only record of a course status transition
+// (submission, institution/admin review decision, publish, withdraw, archive).
+// Historical rows are never updated or deleted; Course.Reviewed* fields keep
+// only the latest review for display.
+type CourseReviewHistory struct {
+	ID             uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	CourseID       uuid.UUID  `gorm:"type:uuid;not null;index" json:"course_id"`
+	PreviousStatus string     `gorm:"type:varchar(30)" json:"previous_status,omitempty"`
+	NewStatus      string     `gorm:"type:varchar(30);not null" json:"new_status"`
+	ActorID        *uuid.UUID `gorm:"type:uuid;index" json:"actor_id,omitempty"`
+	ActorRole      string     `gorm:"type:varchar(50)" json:"actor_role,omitempty"`
+	Decision       string     `gorm:"type:varchar(50)" json:"decision,omitempty"`
+	Feedback       string     `gorm:"type:text" json:"feedback,omitempty"`
+	CreatedAt      time.Time  `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+}
+
+// TableName returns the table name for CourseReviewHistory.
+func (CourseReviewHistory) TableName() string {
+	return "course_review_history"
+}
+
 // CourseEntitlement represents a premium access grant for a learner to a specific course.
 type CourseEntitlement struct {
 	ID        uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`

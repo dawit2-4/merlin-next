@@ -90,6 +90,19 @@ type CourseRepository interface {
 	SoftDeleteModuleCascade(ctx context.Context, moduleID uuid.UUID) error
 	SoftDeleteEnrollmentCascade(ctx context.Context, enrollmentID uuid.UUID) error
 
+	// Course review history (append-only; never updated or deleted)
+	CreateReviewHistory(ctx context.Context, history *CourseReviewHistory) error
+	ListReviewHistoryByCourse(ctx context.Context, courseID uuid.UUID) ([]CourseReviewHistory, error)
+
+	// ListCompletedLessonIDs returns the IDs of completed lessons for an
+	// enrollment in a single query (used for efficient progress calculation).
+	ListCompletedLessonIDs(ctx context.Context, enrollmentID uuid.UUID) ([]uuid.UUID, error)
+
+	// IsPlatformAdmin reports whether the user holds an active admin role,
+	// mirroring middleware.RequireAdmin's user_roles/roles check (but without
+	// its admin@adadiko.com email bypass, which needs the JWT email claim).
+	IsPlatformAdmin(ctx context.Context, userID uuid.UUID) (bool, error)
+
 	// ValidateEducatorInInstitution checks whether the educator (by user ID) has an active
 	// membership in the given institution.
 	ValidateEducatorInInstitution(ctx context.Context, educatorID, institutionID uuid.UUID) (bool, error)

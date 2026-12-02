@@ -18,6 +18,9 @@ export const ROUTES = {
   DASHBOARD_EDUCATOR: "/dashboard/educator",
   DASHBOARD_PARENT: "/dashboard/parent",
   DASHBOARD_INSTITUTION: "/dashboard/institution",
+  INSTITUTION_COURSE_REVIEW: "/dashboard/institution/course-review",
+  INSTITUTION_COURSE_REVIEW_DETAIL: (id: string) =>
+    `/dashboard/institution/course-review/${id}`,
   ADMIN: "/admin",
   ADMIN_LOGIN: "/admin/login",
 

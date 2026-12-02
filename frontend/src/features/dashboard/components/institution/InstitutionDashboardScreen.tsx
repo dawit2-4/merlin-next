@@ -112,6 +112,23 @@ export const InstitutionDashboardScreen: React.FC<
   const [pendingReviewCourses, setPendingReviewCourses] = useState<Course[]>([]);
   const [pendingReviewLoading, setPendingReviewLoading] = useState<boolean>(false);
   const [reviewActionLoading, setReviewActionLoading] = useState<string | null>(null);
+  const [reviewSearch, setReviewSearch] = useState("");
+  const [reviewStatusFilter, setReviewStatusFilter] = useState<"all" | "inst_pending_review" | "pending_review">("all");
+
+  // Client-side search + status filter for the review queue.
+  const filteredPendingReviewCourses = pendingReviewCourses.filter((course) => {
+    const query = reviewSearch.trim().toLowerCase();
+    if (query) {
+      const inTitle = (course.title || "").toLowerCase().includes(query);
+      const inDescription = (course.description || "").toLowerCase().includes(query);
+      const inEducator = (course.educator_name || "").toLowerCase().includes(query);
+      if (!inTitle && !inDescription && !inEducator) return false;
+    }
+    if (reviewStatusFilter !== "all" && course.status !== reviewStatusFilter) {
+      return false;
+    }
+    return true;
+  });
 
   useEffect(() => {
     if (!instData?.id) return;
@@ -845,10 +862,19 @@ export const InstitutionDashboardScreen: React.FC<
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {courses.map((course) => (
+                  {courses.map((course) => {
+                    // Unpublished courses 404 on the public detail page for
+                    // representatives — point them at the institution review
+                    // inspection view instead. Published courses use the
+                    // public page.
+                    const courseHref =
+                      course.status === "published"
+                        ? ROUTES.COURSE_DETAIL(course.id)
+                        : ROUTES.INSTITUTION_COURSE_REVIEW_DETAIL(course.id);
+                    return (
                     <Link
                       key={course.id}
-                      href={ROUTES.COURSE_DETAIL(course.id)}
+                      href={courseHref}
                       className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs space-y-3 hover:shadow-sm transition-shadow"
                     >
                       <div className="flex items-center justify-between">
@@ -866,7 +892,8 @@ export const InstitutionDashboardScreen: React.FC<
                         Institution course
                       </p>
                     </Link>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -884,6 +911,57 @@ export const InstitutionDashboardScreen: React.FC<
                   <p className="text-xs text-slate-500 mt-1">
                     Review and approve courses submitted by educators before they go to admin review.
                   </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700">
+                  {pendingReviewCourses.length} awaiting review
+                </span>
+              </div>
+
+              {/* Search + status filter for the review queue */}
+              <div className="p-4 rounded-3xl bg-white border border-slate-200/80 shadow-xs flex flex-col sm:flex-row gap-3">
+                <div className="relative flex-1">
+                  <input
+                    type="text"
+                    value={reviewSearch}
+                    onChange={(e) => setReviewSearch(e.target.value)}
+                    placeholder="Search by course title, description or educator..."
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-brand-orange focus:bg-white focus:ring-2 focus:ring-brand-orange/20"
+                    aria-label="Search review queue"
+                  />
+                  {reviewSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setReviewSearch("")}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-sm font-bold"
+                      aria-label="Clear search"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5" role="tablist" aria-label="Filter by status">
+                  {(
+                    [
+                      { id: "all", label: "All" },
+                      { id: "inst_pending_review", label: "Institution review" },
+                      { id: "pending_review", label: "Admin review" },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={reviewStatusFilter === tab.id}
+                      onClick={() => setReviewStatusFilter(tab.id)}
+                      className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
+                        reviewStatusFilter === tab.id
+                          ? "bg-brand-orange text-white"
+                          : "bg-slate-50 text-slate-500 ring-1 ring-slate-200 hover:text-slate-900"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -910,9 +988,29 @@ export const InstitutionDashboardScreen: React.FC<
                     All courses have been reviewed. New submissions will appear here.
                   </p>
                 </div>
+              ) : filteredPendingReviewCourses.length === 0 ? (
+                <div className="bg-white rounded-3xl p-12 border border-slate-200/80 shadow-xs text-center">
+                  <FileCheck className="w-12 h-12 text-slate-300 mx-auto mb-4" />
+                  <h3 className="font-heading font-bold text-lg text-slate-900 mb-2">
+                    No matching courses
+                  </h3>
+                  <p className="text-slate-500 text-sm max-w-md mx-auto">
+                    No queued courses match your search or filter. Try clearing them.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReviewSearch("");
+                      setReviewStatusFilter("all");
+                    }}
+                    className="mt-4 inline-flex px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 transition-colors"
+                  >
+                    Clear search &amp; filters
+                  </button>
+                </div>
               ) : (
                 <div className="space-y-4">
-                  {pendingReviewCourses.map((course) => (
+                  {filteredPendingReviewCourses.map((course) => (
                     <div
                       key={course.id}
                       className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs space-y-4 hover:shadow-sm transition-shadow"
@@ -929,6 +1027,9 @@ export const InstitutionDashboardScreen: React.FC<
                             <span className="text-xs text-slate-400 font-medium">
                               by {course.educator_name || "Educator"}
                             </span>
+                            <span className="text-xs text-slate-400 font-medium">
+                              · submitted {course.created_at ? new Date(course.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "recently"}
+                            </span>
                           </div>
                           <h4 className="font-heading font-bold text-lg text-slate-900 mt-2 line-clamp-2">
                             {course.title}
@@ -938,6 +1039,12 @@ export const InstitutionDashboardScreen: React.FC<
                           </p>
                         </div>
                         <div className="flex items-center gap-2 flex-wrap">
+                          <Link
+                            href={ROUTES.INSTITUTION_COURSE_REVIEW_DETAIL(course.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
+                          >
+                            Inspect full course
+                          </Link>
                           <button
                             type="button"
                             onClick={() => handleRequestRevisions(course.id)}

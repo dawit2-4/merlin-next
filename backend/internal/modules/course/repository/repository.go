@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/adadiko-org/NEXT/backend/internal/modules/course/domain"
@@ -420,6 +421,11 @@ func (r *GormCourseRepository) SoftDeleteLessonMaterial(ctx context.Context, id 
 }
 
 // ---------- Soft-delete cascade ----------
+// SoftDeleteCourseCascade soft-deletes ONLY the course, its modules, lessons
+// and materials. It NEVER touches enrollments, lesson progress, certificates,
+// learner reviews, entitlements or review history: those records must survive
+// a course deletion (a course with enrollments cannot be deleted at all —
+// the service routes it to archive instead).
 
 func (r *GormCourseRepository) SoftDeleteCourseCascade(ctx context.Context, courseID uuid.UUID) error {
 	return r.WithTransaction(ctx, func(ctx context.Context) error {
@@ -441,23 +447,9 @@ func (r *GormCourseRepository) SoftDeleteCourseCascade(ctx context.Context, cour
 			}
 		}
 
-		// Get enrollments for this course
-		var enrollmentIDs []uuid.UUID
-		if err := tx.Model(&domain.Enrollment{}).Where("course_id = ? AND deleted_at IS NULL", courseID).Pluck("id", &enrollmentIDs).Error; err != nil {
-			return err
-		}
-		for _, eID := range enrollmentIDs {
-			if err := r.softDeleteEnrollmentInTx(tx, eID); err != nil {
-				return err
-			}
-		}
-
-		// Get reviews for this course
-		if err := tx.Model(&domain.CourseReview{}).Where("course_id = ? AND deleted_at IS NULL", courseID).Update("deleted_at", time.Now()).Error; err != nil {
-			return err
-		}
-
-		// Soft-delete the course itself
+		// Soft-delete the course itself. Enrollments, lesson progress,
+		// certificates, learner reviews and review history are intentionally
+		// left untouched.
 		if err := tx.Model(&domain.Course{}).Where("id = ? AND deleted_at IS NULL", courseID).Update("deleted_at", time.Now()).Error; err != nil {
 			return err
 		}
@@ -623,6 +615,28 @@ func (r *GormCourseRepository) UpdateCourseStatusWithReview(ctx context.Context,
 			return err
 		}
 
+		// Append an immutable review-history row for this transition in the
+		// same transaction, so the status change and its audit record cannot
+		// diverge. Actor role is derived from the decision: institution
+		// decisions ("institution_approved", ...) are made by institution
+		// representatives, all other review decisions by platform admins.
+		actorRole := "platform_admin"
+		if strings.HasPrefix(decision, "institution_") {
+			actorRole = "institution_representative"
+		}
+		history := &domain.CourseReviewHistory{
+			CourseID:       courseID,
+			PreviousStatus: expectedStatus,
+			NewStatus:      newStatus,
+			ActorID:        &reviewedBy,
+			ActorRole:      actorRole,
+			Decision:       decision,
+			Feedback:       feedback,
+		}
+		if err := tx.Create(history).Error; err != nil {
+			return err
+		}
+
 		// Refresh the course with updated values
 		course.Status = newStatus
 		course.ReviewedBy = &reviewedBy
@@ -643,6 +657,45 @@ func (r *GormCourseRepository) UpdateCourseStatusWithReview(ctx context.Context,
 	}
 
 	return &course, nil
+}
+
+// ---------- Course review history (append-only) ----------
+
+func (r *GormCourseRepository) CreateReviewHistory(ctx context.Context, history *domain.CourseReviewHistory) error {
+	return r.dbFromCtx(ctx).Create(history).Error
+}
+
+func (r *GormCourseRepository) ListReviewHistoryByCourse(ctx context.Context, courseID uuid.UUID) ([]domain.CourseReviewHistory, error) {
+	var history []domain.CourseReviewHistory
+	err := r.dbFromCtx(ctx).Where("course_id = ?", courseID).Order("created_at ASC, id ASC").Find(&history).Error
+	return history, err
+}
+
+// ListCompletedLessonIDs returns the IDs of completed lessons for an enrollment
+// in a single query.
+func (r *GormCourseRepository) ListCompletedLessonIDs(ctx context.Context, enrollmentID uuid.UUID) ([]uuid.UUID, error) {
+	var lessonIDs []uuid.UUID
+	err := r.dbFromCtx(ctx).Model(&domain.LessonProgress{}).
+		Where("enrollment_id = ? AND is_completed = ? AND deleted_at IS NULL", enrollmentID, true).
+		Pluck("lesson_id", &lessonIDs).Error
+	return lessonIDs, err
+}
+
+// IsPlatformAdmin mirrors middleware.RequireAdmin's database check: an active
+// row in user_roles joining a role named 'admin' (case-insensitive).
+// It cannot reproduce RequireAdmin's admin@adadiko.com email bypass because
+// the service layer has no access to the JWT email claim; that bypass only
+// applies at the HTTP middleware layer.
+func (r *GormCourseRepository) IsPlatformAdmin(ctx context.Context, userID uuid.UUID) (bool, error) {
+	var count int64
+	err := r.dbFromCtx(ctx).Table("user_roles").
+		Joins("JOIN roles ON roles.id = user_roles.role_id").
+		Where("user_roles.user_id = ? AND LOWER(roles.name) = 'admin'", userID).
+		Count(&count).Error
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
 }
 
 // HasInstitutionRole checks if a user has a specific role (by slug) within an institution.

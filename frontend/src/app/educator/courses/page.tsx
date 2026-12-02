@@ -10,6 +10,7 @@ import {
   CourseStatsBar,
   CourseCardSkeleton,
 } from "@/features/course/components";
+import { ConfirmationModal } from "@/components/ui/ConfirmationModal";
 import { STITCH } from "@/features/course/components/stitch";
 import type { Course } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
@@ -20,6 +21,7 @@ import {
   List,
   X,
   AlertCircle,
+  CheckCircle2,
   RefreshCw,
   Plus,
   SlidersHorizontal,
@@ -78,6 +80,14 @@ export default function EducatorCoursesPage() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+
+  // Lifecycle action targets (confirmed via modal, then API call)
+  const [archiveTarget, setArchiveTarget] = useState<Course | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Course | null>(null);
+  const [withdrawTarget, setWithdrawTarget] = useState<Course | null>(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -234,6 +244,68 @@ export default function EducatorCoursesPage() {
     setLevelFilter("all");
     setShowFilters(false);
   }, []);
+
+  // --------------------------------------------------
+  // Lifecycle actions (delete / archive / withdraw)
+  // --------------------------------------------------
+
+  const handleArchiveConfirm = async () => {
+    if (!archiveTarget) return;
+    setArchiveTarget(null);
+    setActionBusy(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      await courseService.archiveCourse(archiveTarget.id);
+      setActionSuccess(`"${archiveTarget.title}" archived. Enrollments, progress and history are preserved.`);
+      await fetchCourses();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to archive course.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return;
+    setDeleteTarget(null);
+    setActionBusy(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      await courseService.deleteCourse(deleteTarget.id);
+      setActionSuccess(`"${deleteTarget.title}" deleted.`);
+      await fetchCourses();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to delete course.";
+      setActionError(
+        /must be archived/i.test(message)
+          ? "This course has enrollments, so it can only be archived — deleting would discard its history."
+          : /withdraw/i.test(message)
+            ? "This course is awaiting review. Withdraw it from review first, then delete it."
+            : message,
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleWithdrawConfirm = async () => {
+    if (!withdrawTarget) return;
+    setWithdrawTarget(null);
+    setActionBusy(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      await courseService.withdrawCourse(withdrawTarget.id);
+      setActionSuccess(`"${withdrawTarget.title}" withdrawn from review and returned to draft.`);
+      await fetchCourses();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to withdraw course.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
 
   // Empty-state action
   const handleEmptyStateAction = useCallback(() => {
@@ -556,6 +628,44 @@ export default function EducatorCoursesPage() {
 
         {/* Course Results */}
         <section className="mt-6">
+          {actionError && (
+            <div
+              role="alert"
+              className="mb-5 flex items-start gap-3 rounded-[12px] border border-[#DC2626]/25 bg-white p-4 text-[#DC2626]"
+            >
+              <AlertCircle className="mt-0.5 shrink-0" size={18} />
+              <p className="flex-1 text-sm leading-6">{actionError}</p>
+              <button
+                type="button"
+                onClick={() => setActionError(null)}
+                className="rounded-[8px] p-1 transition hover:bg-[#DC2626]/5"
+                aria-label="Dismiss error"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
+
+          {actionSuccess && (
+            <div
+              role="status"
+              className="mb-5 flex items-start gap-3 rounded-[12px] border border-[#059669]/25 bg-white p-4 text-[#059669]"
+            >
+              <CheckCircle2 className="mt-0.5 shrink-0" size={18} />
+              <p className="flex-1 text-sm font-semibold text-[#1E293B]">
+                {actionSuccess}
+              </p>
+              <button
+                type="button"
+                onClick={() => setActionSuccess(null)}
+                className="rounded-[8px] p-1 transition hover:bg-[#059669]/5"
+                aria-label="Dismiss success message"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
+
           {loading ? (
             <div
               className={cn(
@@ -640,8 +750,13 @@ export default function EducatorCoursesPage() {
                   <CourseCard
                     key={course.id}
                     course={course}
+                    educatorName={course.educator_name}
+                    institutionName={course.institution_name}
                     variant={viewMode === "grid" ? "default" : "compact"}
                     showManageButton
+                    onArchive={setArchiveTarget}
+                    onDelete={setDeleteTarget}
+                    onWithdraw={setWithdrawTarget}
                   />
                 ))}
               </div>
@@ -649,6 +764,44 @@ export default function EducatorCoursesPage() {
           )}
         </section>
       </main>
+
+      {/* Lifecycle confirmations */}
+      <ConfirmationModal
+        isOpen={archiveTarget !== null}
+        onClose={() => setArchiveTarget(null)}
+        onConfirm={handleArchiveConfirm}
+        title="Archive course"
+        message={`Archive "${archiveTarget?.title || "this course"}"? It will no longer be available to learners, but enrollments, progress, certificates, reviews and review history are preserved.`}
+        confirmLabel="Archive"
+        cancelLabel="Cancel"
+        variant="primary"
+        loading={actionBusy}
+        icon="warning"
+      />
+      <ConfirmationModal
+        isOpen={deleteTarget !== null}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDeleteConfirm}
+        title="Delete course"
+        message={`Delete "${deleteTarget?.title || "this course"}"? This is a soft delete — enrollments, progress, certificates, reviews and history are never deleted. Courses with enrollments cannot be deleted and must be archived instead.`}
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={actionBusy}
+        icon="error"
+      />
+      <ConfirmationModal
+        isOpen={withdrawTarget !== null}
+        onClose={() => setWithdrawTarget(null)}
+        onConfirm={handleWithdrawConfirm}
+        title="Withdraw course from review"
+        message={`Withdraw "${withdrawTarget?.title || "this course"}" from review and return it to draft? You will be able to edit it and resubmit when ready.`}
+        confirmLabel="Withdraw"
+        cancelLabel="Cancel"
+        variant="primary"
+        loading={actionBusy}
+        icon="warning"
+      />
     </div>
   );
 }

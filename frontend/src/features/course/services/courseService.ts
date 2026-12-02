@@ -4,6 +4,7 @@ import type {
   Course,
   CourseListResponse,
   CourseFilters,
+  CourseReviewHistory,
   CreateCourseRequest,
   UpdateCourseRequest,
   CreateModuleRequest,
@@ -94,6 +95,29 @@ export const courseService = {
     await apiRequest<null>(`/courses/${courseId}/archive`, {
       method: "POST",
     });
+  },
+
+  async deleteCourse(courseId: string): Promise<void> {
+    await apiRequest<null>(`/courses/${courseId}`, {
+      method: "DELETE",
+    });
+  },
+
+  async withdrawCourse(courseId: string): Promise<Course> {
+    const res = await apiRequest<Course>(`/courses/${courseId}/withdraw`, {
+      method: "POST",
+    });
+
+    return res.data!;
+  },
+
+  async getCourseReviewHistory(courseId: string): Promise<CourseReviewHistory[]> {
+    const res = await apiRequest<CourseReviewHistory[]>(
+      `/courses/${courseId}/review-history`,
+      { method: "GET" },
+    );
+
+    return res.data!;
   },
 
   // -------- Review workflow (educator) --------

@@ -12,6 +12,8 @@ import {
   Loader2,
   Lock,
   X,
+  ChevronUp,
+  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { STITCH } from "../stitch";
@@ -57,6 +59,12 @@ export const CurriculumBuilder: React.FC<{
   closeModuleForm: () => void;
   handleModuleSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
   handleDeleteModule: (moduleId: string) => void;
+  onMoveModule: (moduleId: string, direction: "up" | "down") => void;
+  onMoveLesson: (
+    moduleId: string,
+    lessonId: string,
+    direction: "up" | "down",
+  ) => void;
   selectedLesson: SelectedLesson | null;
   setSelectedLesson: (lesson: SelectedLesson | null) => void;
   handleCreateMaterial: (data: {
@@ -86,6 +94,8 @@ export const CurriculumBuilder: React.FC<{
   closeModuleForm,
   handleModuleSubmit,
   handleDeleteModule,
+  onMoveModule,
+  onMoveLesson,
   selectedLesson,
   setSelectedLesson,
   handleCreateMaterial,
@@ -343,6 +353,34 @@ export const CurriculumBuilder: React.FC<{
                     <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                       {canEdit && (
                         <>
+                          <div
+                            className="flex items-center rounded-[8px] border border-[#E2E8F0] bg-white"
+                            role="group"
+                            aria-label={`Reorder ${module.title}`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onMoveModule(module.id, "up")}
+                              disabled={submitting || index === 0}
+                              className="flex h-10 w-8 items-center justify-center text-[#64748B] transition hover:text-[#C2410C] disabled:cursor-not-allowed disabled:opacity-30"
+                              aria-label={`Move ${module.title} up`}
+                              title="Move module up"
+                            >
+                              <ChevronUp size={16} />
+                            </button>
+                            <span className="h-5 w-px bg-[#E2E8F0]" aria-hidden="true" />
+                            <button
+                              type="button"
+                              onClick={() => onMoveModule(module.id, "down")}
+                              disabled={submitting || index === modules.length - 1}
+                              className="flex h-10 w-8 items-center justify-center text-[#64748B] transition hover:text-[#C2410C] disabled:cursor-not-allowed disabled:opacity-30"
+                              aria-label={`Move ${module.title} down`}
+                              title="Move module down"
+                            >
+                              <ChevronDown size={16} />
+                            </button>
+                          </div>
+
                           <Link
                             href={`/educator/courses/${courseId}/modules/${module.id}`}
                             className="inline-flex items-center justify-center gap-2 rounded-[8px] border border-[#FF7A00]/30 bg-[#FFF7ED] px-3 py-2 text-sm font-semibold text-[#C2410C] transition hover:bg-[#FFEDD5]"
@@ -460,20 +498,53 @@ export const CurriculumBuilder: React.FC<{
                                 </div>
 
                                 {canEdit && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setSelectedLesson({
-                                        courseId,
-                                        moduleId: module.id,
-                                        lessonId: lesson.id,
-                                      })
-                                    }
-                                    className="inline-flex items-center justify-center gap-1.5 rounded-[8px] bg-[#FFF7ED] px-3 py-2 text-xs font-bold text-[#C2410C] transition hover:bg-[#FFEDD5]"
-                                  >
-                                    <Plus size={14} />
-                                    Add Material
-                                  </button>
+                                  <div className="flex items-center gap-2">
+                                    <div
+                                      className="flex items-center rounded-[8px] border border-[#E2E8F0] bg-white"
+                                      role="group"
+                                      aria-label={`Reorder ${lesson.title}`}
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          onMoveLesson(module.id, lesson.id, "up")
+                                        }
+                                        disabled={submitting || lessonIndex === 0}
+                                        className="flex h-8 w-7 items-center justify-center text-[#64748B] transition hover:text-[#C2410C] disabled:cursor-not-allowed disabled:opacity-30"
+                                        aria-label={`Move ${lesson.title} up`}
+                                        title="Move lesson up"
+                                      >
+                                        <ChevronUp size={14} />
+                                      </button>
+                                      <span className="h-4 w-px bg-[#E2E8F0]" aria-hidden="true" />
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          onMoveLesson(module.id, lesson.id, "down")
+                                        }
+                                        disabled={submitting || lessonIndex === lessons.length - 1}
+                                        className="flex h-8 w-7 items-center justify-center text-[#64748B] transition hover:text-[#C2410C] disabled:cursor-not-allowed disabled:opacity-30"
+                                        aria-label={`Move ${lesson.title} down`}
+                                        title="Move lesson down"
+                                      >
+                                        <ChevronDown size={14} />
+                                      </button>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSelectedLesson({
+                                          courseId,
+                                          moduleId: module.id,
+                                          lessonId: lesson.id,
+                                        })
+                                      }
+                                      className="inline-flex items-center justify-center gap-1.5 rounded-[8px] bg-[#FFF7ED] px-3 py-2 text-xs font-bold text-[#C2410C] transition hover:bg-[#FFEDD5]"
+                                    >
+                                      <Plus size={14} />
+                                      Add Material
+                                    </button>
+                                  </div>
                                 )}
                               </div>
 

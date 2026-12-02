@@ -352,11 +352,12 @@ export const ReviewPipeline: React.FC<{
 };
 
 /**
- * Stitch screen 15 — review history & audit trail.
- * Only real, available fields are shown: status changes are not
- * recorded as events by the backend, so the history is the set of
- * real timestamps / review fields on the course itself. No checksum,
- * no attestation, no invented timeline events.
+ * Stitch screen 15 — review history & audit trail (legacy).
+ * Superseded by ReviewHistoryTimeline (features/course/components),
+ * which renders the real append-only timeline from
+ * GET /courses/:id/review-history. This component only shows the
+ * course record's own timestamps / latest-review fields and is kept
+ * for reference; prefer the timeline component for new uses.
  */
 export const ReviewHistory: React.FC<{
   status: string;
