@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { UserPlus } from 'lucide-react';
+import { UserPlus, LayoutGrid, Table } from 'lucide-react';
 import { useInstitution } from '@/store/InstitutionContext';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { getInitials } from '@/utils/formatters';
@@ -11,6 +11,7 @@ export function AllEducatorsView() {
 
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('all');
+  const [viewMode, setViewMode] = useState<'grid' | 'table'>('table');
 
   const fullTimeCount = 93 + educators.filter((e) => e.type === 'Full-Time').length;
   const partTimeCount = 51 + educators.filter((e) => e.type === 'Part-Time').length;
@@ -156,129 +157,237 @@ export function AllEducatorsView() {
         ))}
       </section>
 
-      {/* Educators Directory Table */}
-      <section className="bg-light-surface border border-light-border rounded-xl overflow-hidden">
-        <div className="p-4 flex flex-wrap items-center justify-between gap-3 border-b border-light-border">
-          <h2 className="text-lg font-semibold text-light-on-surface">Educators Directory</h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search educators..."
-              aria-label="Search educators"
-              className="h-10 px-3 rounded bg-light-surface-subtle border border-light-border-strong text-sm text-light-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
-            />
-            <select
-              value={deptFilter}
-              onChange={(e) => setDeptFilter(e.target.value)}
-              aria-label="Filter by department"
-              className="h-10 px-3 rounded bg-light-surface border border-light-border-strong text-sm font-semibold text-light-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
-            >
-              <option value="all">All Departments</option>
-              <option value="Physics">Physics</option>
-              <option value="Chemistry">Chemistry</option>
-              <option value="Mathematics">Mathematics</option>
-              <option value="Computer Science">Computer Science</option>
-              <option value="Languages & Civics">Languages &amp; Civics</option>
-            </select>
-          </div>
-        </div>
+      {/* Educators Directory - Grid / Table View */}
+      {viewMode === 'grid' ? (
+        <section className="bg-light-surface border border-light-border rounded-xl overflow-hidden">
+          <div className="p-4 flex flex-wrap items-center justify-between gap-3 border-b border-light-border">
+            <h2 className="text-lg font-semibold text-light-on-surface">Educators Directory</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search educators..."
+                aria-label="Search educators"
+                className="h-10 px-3 rounded bg-light-surface-subtle border border-light-border-strong text-sm text-light-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+              <select
+                value={deptFilter}
+                onChange={(e) => setDeptFilter(e.target.value)}
+                aria-label="Filter by department"
+                className="h-10 px-3 rounded bg-light-surface border border-light-border-strong text-sm font-semibold text-light-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <option value="all">All Departments</option>
+                <option value="Physics">Physics</option>
+                <option value="Chemistry">Chemistry</option>
+                <option value="Mathematics">Mathematics</option>
+                <option value="Computer Science">Computer Science</option>
+                <option value="Languages & Civics">Languages &amp; Civics</option>
+              </select>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-start border-collapse">
-            <thead className="bg-chrome text-on-chrome">
-              <tr>
-                <th scope="col" className="py-3 px-4 text-start text-sm font-semibold">
-                  Educator
-                </th>
-                <th scope="col" className="py-3 px-4 text-start text-sm font-semibold">
-                  Department
-                </th>
-                <th scope="col" className="py-3 px-4 text-start text-sm font-semibold">
-                  Employment
-                </th>
-                <th scope="col" className="py-3 px-4 text-start text-sm font-semibold">
-                  Courses
-                </th>
-                <th scope="col" className="py-3 px-4 text-start text-sm font-semibold">
-                  Status
-                </th>
-                <th scope="col" className="py-3 px-4 text-end text-sm font-semibold">
-                  Action
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-light-border">
-              {filtered.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="py-8 px-4 text-center text-sm text-light-on-surface-muted"
-                  >
-                    No educators match your filter.
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((e, idx) => (
-                  <tr
+              {/* View Mode Toggle - Single button toggles between grid/table */}
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                aria-label="Switch to table view"
+                title="Switch to table view"
+                className="h-10 w-10 rounded bg-light-surface border border-light-border-strong text-light-on-surface hover:bg-light-surface-subtle hover:border-primary-hover transition-all duration-150 flex items-center justify-center"
+              >
+                <Table className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <div className="p-4">
+            {filtered.length === 0 ? (
+              <div className="text-center py-10">
+                <p className="text-sm text-light-on-surface-muted">No educators match your filter.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {filtered.map((e) => (
+                  <article
                     key={e.id}
-                    className={`${
-                      idx % 2 === 0 ? 'bg-light-surface' : 'bg-light-surface-subtle'
-                    } hover:bg-primary-tint/40 transition-colors`}
+                    className="bg-light-surface-subtle/50 border border-light-border rounded-xl p-5 flex flex-col items-center text-center gap-3 hover:shadow-[0_2px_8px_rgba(15,23,42,0.08)] transition-all"
                   >
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-3">
+                    <span
+                      className={`w-14 h-14 rounded-full ${e.avatarBg} text-lg font-semibold flex items-center justify-center`}
+                    >
+                      {getInitials(e.name)}
+                    </span>
+                    <div className="w-full">
+                      <h3 className="font-semibold text-light-on-surface">{e.name}</h3>
+                      <p className="text-sm text-light-on-surface-secondary">{e.dept}</p>
+                      <p className="text-xs text-light-on-surface-muted mt-1">
                         <span
-                          className={`w-9 h-9 rounded-full ${e.avatarBg} text-sm font-semibold flex items-center justify-center shrink-0`}
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                            e.type === 'Full-Time'
+                              ? 'bg-success-tint text-on-success-tint'
+                              : 'bg-warning-tint text-on-warning-tint'
+                          }`}
                         >
-                          {getInitials(e.name)}
+                          {e.type}
                         </span>
-                        <div>
-                          <div className="text-sm font-semibold text-light-on-surface">
-                            {e.name}
-                          </div>
-                          <div className="text-sm text-light-on-surface-muted">{e.email}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 text-sm text-light-on-surface-secondary">
-                      {e.dept}
-                    </td>
-                    <td className="py-3 px-4 text-sm text-light-on-surface-secondary">
-                      {e.type}
-                    </td>
-                    <td className="py-3 px-4 text-sm text-light-on-surface tabular-nums">
-                      {e.courses} courses
-                    </td>
-                    <td className="py-3 px-4">
-                      <StatusBadge status={e.status} />
-                    </td>
-                    <td className="py-3 px-4 text-end whitespace-nowrap">
-                      <div className="inline-flex items-center gap-4">
-                        <button
-                          type="button"
-                          onClick={() => openEducatorProfile(e.id)}
-                          className="text-primary-hover text-sm font-semibold hover:underline"
-                        >
-                          View
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditEducator(e.id)}
-                          className="text-light-on-surface-secondary text-sm font-semibold hover:text-primary-hover hover:underline"
-                        >
-                          Edit
-                        </button>
-                      </div>
+                      </p>
+                    </div>
+                    <StatusBadge status={e.status} size="sm" />
+                    <div className="flex items-center gap-2 w-full pt-3 border-t border-light-border mt-auto">
+                      <button
+                        type="button"
+                        onClick={() => openEducatorProfile(e.id)}
+                        className="flex-1 min-h-[36px] px-3 rounded border border-primary-hover text-primary-hover text-sm font-semibold hover:bg-primary-tint/40 whitespace-nowrap"
+                      >
+                        View
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditEducator(e.id)}
+                        className="flex-1 min-h-[36px] px-3 rounded border border-light-border-strong text-light-on-surface text-sm font-semibold hover:bg-light-surface-subtle whitespace-nowrap"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      ) : (
+        <section className="bg-light-surface border border-light-border rounded-xl overflow-hidden">
+          <div className="p-4 flex flex-wrap items-center justify-between gap-3 border-b border-light-border">
+            <h2 className="text-lg font-semibold text-light-on-surface">Educators Directory</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search educators..."
+                aria-label="Search educators"
+                className="h-10 px-3 rounded bg-light-surface-subtle border border-light-border-strong text-sm text-light-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+              <select
+                value={deptFilter}
+                onChange={(e) => setDeptFilter(e.target.value)}
+                aria-label="Filter by department"
+                className="h-10 px-3 rounded bg-light-surface border border-light-border-strong text-sm font-semibold text-light-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <option value="all">All Departments</option>
+                <option value="Physics">Physics</option>
+                <option value="Chemistry">Chemistry</option>
+                <option value="Mathematics">Mathematics</option>
+                <option value="Computer Science">Computer Science</option>
+                <option value="Languages & Civics">Languages &amp; Civics</option>
+              </select>
+
+              {/* View Mode Toggle - Single button toggles between grid/table */}
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                aria-label="Switch to grid view"
+                title="Switch to grid view"
+                className="h-10 w-10 rounded bg-light-surface border border-light-border-strong text-light-on-surface hover:bg-light-surface-subtle hover:border-primary-hover transition-all duration-150 flex items-center justify-center"
+              >
+                <LayoutGrid className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-start border-collapse">
+              <thead className="bg-chrome text-on-chrome">
+                <tr>
+                  <th scope="col" className="py-3 px-4 text-start text-sm font-semibold">
+                    Educator
+                  </th>
+                  <th scope="col" className="py-3 px-4 text-start text-sm font-semibold">
+                    Department
+                  </th>
+                  <th scope="col" className="py-3 px-4 text-start text-sm font-semibold">
+                    Employment
+                  </th>
+                  <th scope="col" className="py-3 px-4 text-start text-sm font-semibold">
+                    Courses
+                  </th>
+                  <th scope="col" className="py-3 px-4 text-start text-sm font-semibold">
+                    Status
+                  </th>
+                  <th scope="col" className="py-3 px-4 text-end text-sm font-semibold">
+                    Action
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-light-border">
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="py-8 px-4 text-center text-sm text-light-on-surface-muted"
+                    >
+                      No educators match your filter.
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+                ) : (
+                  filtered.map((e, idx) => (
+                    <tr
+                      key={e.id}
+                      className={`${
+                        idx % 2 === 0 ? 'bg-light-surface' : 'bg-light-surface-subtle'
+                      } hover:bg-primary-tint/40 transition-colors`}
+                    >
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={`w-9 h-9 rounded-full ${e.avatarBg} text-sm font-semibold flex items-center justify-center shrink-0`}
+                          >
+                            {getInitials(e.name)}
+                          </span>
+                          <div>
+                            <div className="text-sm font-semibold text-light-on-surface">
+                              {e.name}
+                            </div>
+                            <div className="text-sm text-light-on-surface-muted">{e.email}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-sm text-light-on-surface-secondary">
+                        {e.dept}
+                      </td>
+                      <td className="py-3 px-4 text-sm text-light-on-surface-secondary">
+                        {e.type}
+                      </td>
+                      <td className="py-3 px-4 text-sm text-light-on-surface tabular-nums">
+                        {e.courses} courses
+                      </td>
+                      <td className="py-3 px-4">
+                        <StatusBadge status={e.status} />
+                      </td>
+                      <td className="py-3 px-4 text-end whitespace-nowrap">
+                        <div className="inline-flex items-center gap-4">
+                          <button
+                            type="button"
+                            onClick={() => openEducatorProfile(e.id)}
+                            className="text-primary-hover text-sm font-semibold hover:underline"
+                          >
+                            View
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditEducator(e.id)}
+                            className="text-light-on-surface-secondary text-sm font-semibold hover:text-primary-hover hover:underline"
+                          >
+                            Edit
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </div>
   );
 }
