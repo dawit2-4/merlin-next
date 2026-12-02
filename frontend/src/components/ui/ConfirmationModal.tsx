@@ -89,7 +89,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
         return `${base} bg-emerald-600 text-white hover:bg-emerald-700 shadow-md shadow-emerald-500/20`;
       case "primary":
       default:
-        return `${base} bg-[#FF6000] text-white hover:bg-[#E85500] shadow-md shadow-orange-500/20`;
+        return `${base} bg-[#FF7A00] text-[#1E293B] hover:bg-[#FF8C1A] shadow-md shadow-orange-500/20`;
     }
   };
 
@@ -113,7 +113,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
     >
       <div
         className={cn(
-          "w-full max-w-md rounded-3xl border border-slate-200 bg-white shadow-2xl",
+          "w-full max-w-md rounded-[16px] border border-slate-200 bg-white shadow-2xl",
           "dark:border-slate-800 dark:bg-slate-900",
           "animate-slide-up"
         )}

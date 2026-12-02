@@ -1,9 +1,16 @@
 package course
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/adadiko-org/NEXT/backend/internal/modules/course/domain"
+	"github.com/adadiko-org/NEXT/backend/internal/modules/course/service"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 // TestEducatorPublishIsNotRouted pins the lifecycle decision that the
@@ -44,5 +51,203 @@ func TestEducatorPublishIsNotRouted(t *testing.T) {
 		if !hasRoute(want.method, want.path) {
 			t.Errorf("expected %s %s to be registered", want.method, want.path)
 		}
+	}
+}
+
+/* ---------- Issue 2: preview authorization at the HTTP layer ---------- */
+
+type stubCourseService struct {
+	service.Service
+	listModules func(ctx context.Context, courseID, userID uuid.UUID) ([]domain.CourseModule, error)
+	canView     func(ctx context.Context, userID, courseID uuid.UUID) (bool, error)
+	isPreview   func(ctx context.Context, filePath string) (bool, error)
+	getLesson   func(ctx context.Context, lessonID, userID uuid.UUID, enrollmentID *uuid.UUID) (*domain.Lesson, error)
+}
+
+func (s *stubCourseService) ListCourseModules(ctx context.Context, courseID, userID uuid.UUID) ([]domain.CourseModule, error) {
+	return s.listModules(ctx, courseID, userID)
+}
+
+func (s *stubCourseService) CanViewCourseContent(ctx context.Context, userID, courseID uuid.UUID) (bool, error) {
+	return s.canView(ctx, userID, courseID)
+}
+
+func (s *stubCourseService) IsPreviewContent(ctx context.Context, filePath string) (bool, error) {
+	return s.isPreview(ctx, filePath)
+}
+
+func (s *stubCourseService) GetLesson(ctx context.Context, lessonID, userID uuid.UUID, enrollmentID *uuid.UUID) (*domain.Lesson, error) {
+	return s.getLesson(ctx, lessonID, userID, enrollmentID)
+}
+
+// testUserMiddleware mimics AuthenticateOptional: a valid X-Test-User header
+// sets userID, its absence leaves the request unauthenticated.
+func testUserMiddleware(c *gin.Context) {
+	if raw := c.GetHeader("X-Test-User"); raw != "" {
+		if id, err := uuid.Parse(raw); err == nil {
+			c.Set("userID", id)
+		}
+	}
+	c.Next()
+}
+
+func TestListCourseModulesHandlerPreview(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	ownerID := uuid.New()
+	strangerID := uuid.New()
+	courseID := uuid.New()
+	modules := []domain.CourseModule{
+		{ID: uuid.New(), CourseID: courseID, Title: "Module 1", OrderIndex: 0},
+		{ID: uuid.New(), CourseID: courseID, Title: "Module 2", OrderIndex: 1},
+	}
+
+	var seenUserID uuid.UUID
+	stub := &stubCourseService{
+		listModules: func(ctx context.Context, cID, userID uuid.UUID) ([]domain.CourseModule, error) {
+			seenUserID = userID
+			if cID != courseID {
+				return nil, service.ErrCourseNotFound
+			}
+			// The stub mirrors the service rule: only the owner may list
+			// modules of this (unpublished) course.
+			if userID != ownerID {
+				return nil, service.ErrCourseNotFound
+			}
+			return modules, nil
+		},
+	}
+	h := NewHandler(stub)
+	router := gin.New()
+	router.Use(testUserMiddleware)
+	router.GET("/api/v1/courses/:id/modules", h.ListCourseModules)
+
+	// Owner gets the modules, and the handler forwarded their identity.
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/courses/"+courseID.String()+"/modules", nil)
+	req.Header.Set("X-Test-User", ownerID.String())
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("owner: expected 200, got %d (%s)", w.Code, w.Body.String())
+	}
+	if seenUserID != ownerID {
+		t.Errorf("handler passed userID %v to the service, want owner %v", seenUserID, ownerID)
+	}
+	if !strings.Contains(w.Body.String(), "Module 1") || !strings.Contains(w.Body.String(), "Module 2") {
+		t.Errorf("owner response missing modules: %s", w.Body.String())
+	}
+
+	// Another authenticated user gets the same 404 as for a missing course.
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/courses/"+courseID.String()+"/modules", nil)
+	req.Header.Set("X-Test-User", strangerID.String())
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound {
+		t.Errorf("stranger: expected 404, got %d (%s)", w.Code, w.Body.String())
+	}
+
+	// Unauthenticated callers get 404 too (not the module list, not 500).
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/courses/"+courseID.String()+"/modules", nil)
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound {
+		t.Errorf("anonymous: expected 404, got %d (%s)", w.Code, w.Body.String())
+	}
+}
+
+func TestServePrivateFilePathParsingAndPreview(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	userID := uuid.New()
+	courseID := uuid.New()
+	lessonID := uuid.New()
+	materialID := uuid.New()
+	filePath := "/courses/" + courseID.String() + "/lessons/" + lessonID.String() + "/materials/" + materialID.String()
+
+	stub := &stubCourseService{
+		canView: func(ctx context.Context, uID, cID uuid.UUID) (bool, error) {
+			return uID == userID && cID == courseID, nil
+		},
+		isPreview: func(ctx context.Context, path string) (bool, error) {
+			// Only the preview lesson's files count as preview content.
+			return strings.Contains(path, lessonID.String()), nil
+		},
+	}
+	h := NewHandler(stub)
+	router := gin.New()
+	router.Use(testUserMiddleware)
+	router.GET("/api/v1/courses/uploads/private/*filepath", h.ServePrivateFile)
+
+	// Unauthenticated: 401, before any path handling.
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/courses/uploads/private"+filePath, nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("unauthenticated: expected 401, got %d (%s)", w.Code, w.Body.String())
+	}
+
+	// Authenticated owner, file absent from disk: the request must get
+	// past path parsing and authorization (404 file-not-found), proving
+	// the old always-400 path bug is fixed.
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/courses/uploads/private"+filePath, nil)
+	req.Header.Set("X-Test-User", userID.String())
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound {
+		t.Errorf("owner, missing file: expected 404 file-not-found, got %d (%s)", w.Code, w.Body.String())
+	}
+
+	// Another user on a non-preview file: 403 (not 400, not the file).
+	otherFile := "/courses/" + courseID.String() + "/materials/" + materialID.String()
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/courses/uploads/private"+otherFile, nil)
+	req.Header.Set("X-Test-User", uuid.New().String())
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusForbidden {
+		t.Errorf("stranger, non-preview file: expected 403, got %d (%s)", w.Code, w.Body.String())
+	}
+
+	// Another user on a preview lesson's file: the preview bypass lets
+	// the request through to the filesystem check (404, not 403).
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/courses/uploads/private"+filePath, nil)
+	req.Header.Set("X-Test-User", uuid.New().String())
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound {
+		t.Errorf("stranger, preview file: expected 404 file-not-found (preview bypass), got %d (%s)", w.Code, w.Body.String())
+	}
+
+	// Directory traversal stays rejected.
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/courses/uploads/private/courses/"+courseID.String()+"/../../etc/passwd", nil)
+	req.Header.Set("X-Test-User", userID.String())
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("traversal: expected 400, got %d (%s)", w.Code, w.Body.String())
+	}
+}
+
+func TestGetLessonHandlerMapsUnauthorizedTo403(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	lessonID := uuid.New()
+	moduleID := uuid.New()
+	courseID := uuid.New()
+
+	stub := &stubCourseService{
+		getLesson: func(ctx context.Context, lID, userID uuid.UUID, enrollmentID *uuid.UUID) (*domain.Lesson, error) {
+			return nil, service.ErrUnauthorizedContentAccess
+		},
+	}
+	h := NewHandler(stub)
+	router := gin.New()
+	router.Use(testUserMiddleware)
+	router.GET("/api/v1/courses/:id/modules/:moduleId/lessons/:lessonId", h.GetLesson)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/courses/"+courseID.String()+"/modules/"+moduleID.String()+"/lessons/"+lessonID.String(), nil)
+	req.Header.Set("X-Test-User", uuid.New().String())
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	// Previously this fell through to 500; unauthorized content access is
+	// a 403.
+	if w.Code != http.StatusForbidden {
+		t.Errorf("expected 403, got %d (%s)", w.Code, w.Body.String())
 	}
 }

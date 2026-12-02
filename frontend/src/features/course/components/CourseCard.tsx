@@ -100,7 +100,12 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   const educatorInitials = getInitials(educatorName || "Educator");
   const updatedAgo = formatDistanceToNow(course.updated_at);
 
-  const detailUrl = ROUTES.COURSE_DETAIL(course.id);
+  // Published courses use the public detail page. Unpublished courses
+  // 404 on the public detail route (server-rendered, no auth token), so
+  // their cards link to the authorized preview route instead.
+  const detailUrl = isPublished
+    ? ROUTES.COURSE_DETAIL(course.id)
+    : ROUTES.COURSE_PREVIEW(course.id);
 
   // Close the dropdown when clicking outside.
   useEffect(() => {

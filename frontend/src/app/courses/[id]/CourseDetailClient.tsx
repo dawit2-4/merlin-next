@@ -23,6 +23,7 @@ import {
   CheckCircle2,
   Heart,
   Share2,
+  Eye,
   ArrowRight,
   GraduationCap,
   Users,
@@ -63,6 +64,17 @@ interface CourseDetailClientProps {
   initialReviews: (CourseReview & { user_name?: string })[];
   initialMaterials: CourseMaterial[];
   initialEnrollment: Enrollment | null;
+  /**
+   * Authorized preview of an unpublished course (owner, institution
+   * reviewer, platform admin), rendered by /courses/[id]/preview. The
+   * course data was already fetched with the viewer's token — the backend
+   * admits exactly those roles and 404s everyone else — so this flag only
+   * changes presentation: a preview banner, no enrollment/review actions,
+   * and lesson content visible to the reviewer. Public access rules are
+   * unchanged: published courses never render in preview mode (the preview
+   * route redirects them to the public page).
+   */
+  isPreview?: boolean;
 }
 
 type CourseSection =
@@ -86,10 +98,15 @@ export default function CourseDetailClient({
   initialReviews,
   initialMaterials,
   initialEnrollment,
+  isPreview = false,
 }: CourseDetailClientProps) {
   const { isAuthenticated, activeRole, user } = useAuth();
 
   const course = initialCourse;
+
+  // Preview mode only applies to unpublished courses; the preview route
+  // redirects published courses to the public page, so this is defensive.
+  const isPreviewMode = isPreview && course.status !== "published";
 
   // Modules/materials are read-only here; nothing ever updates them,
   // so they are plain values, not state (fixes unused-setter lint errors).
@@ -129,6 +146,12 @@ export default function CourseDetailClient({
   // ---------------------------------------------------------------------------
 
   const fetchEnrollment = useCallback(async () => {
+    // No enrollment exists (or can be created) for an unpublished course,
+    // so preview mode skips the enrollment lookup entirely.
+    if (isPreviewMode) {
+      setEnrollment(null);
+      return;
+    }
     if (!isAuthenticated || activeRole !== "student" || !user) {
       setEnrollment(null);
       return;
@@ -149,7 +172,7 @@ export default function CourseDetailClient({
     } finally {
       setEnrollmentLoading(false);
     }
-  }, [course.id, isAuthenticated, activeRole, user]);
+  }, [course.id, isAuthenticated, activeRole, user, isPreviewMode]);
 
   useEffect(() => {
     fetchEnrollment();
@@ -243,6 +266,16 @@ export default function CourseDetailClient({
 
   const isStudent = isAuthenticated && activeRole === "student";
 
+  // Who is looking at this preview? The backend already admitted the
+  // viewer (owner, institution rep of the course's institution, or
+  // platform admin); the label only explains that to the viewer. Anyone
+  // else never reaches this component — GetCourse 404s for them.
+  const previewViewerLabel = isEducatorOwner
+    ? "You're previewing your own course"
+    : activeRole === "institution"
+      ? "You're previewing this course as an institution reviewer"
+      : "You're previewing this course as a platform admin";
+
   // Premium follows the backend enroll guard exactly: access_type premium
   // OR a price above zero blocks enrollment with HTTP 402 until a real
   // payment provider is integrated. No enrollment is created.
@@ -253,12 +286,15 @@ export default function CourseDetailClient({
   const canEnroll = isPublished && isStudent && !isEnrolled && !isPremium;
 
   const visibleSections = useMemo(() => {
+    // Unpublished courses have no learner reviews and no review form, so
+    // the reviews section is hidden in preview mode.
     return SECTION_CONFIG.filter((section) => {
+      if (section.id === "reviews" && isPreviewMode) return false;
       if (section.id === "curriculum") return modules.length > 0;
       if (section.id === "materials") return materials.length > 0;
       return true;
     });
-  }, [modules.length, materials.length]);
+  }, [modules.length, materials.length, isPreviewMode]);
 
   // ---------------------------------------------------------------------------
   // Navigation
@@ -665,36 +701,40 @@ export default function CourseDetailClient({
 
           {/* Hero actions */}
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setIsWishlisted((value) => !value)}
-              className={cn(
-                "flex h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-all",
-                isWishlisted
-                  ? "border-rose-400/30 bg-rose-500/15 text-rose-300"
-                  : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white",
-              )}
-              aria-pressed={isWishlisted}
-            >
-              <Heart
-                className={cn("h-4 w-4", isWishlisted && "fill-current")}
-              />
-              {isWishlisted ? "Saved" : "Save Course"}
-            </button>
+            {!isPreviewMode && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsWishlisted((value) => !value)}
+                  className={cn(
+                    "flex h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-all",
+                    isWishlisted
+                      ? "border-rose-400/30 bg-rose-500/15 text-rose-300"
+                      : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white",
+                  )}
+                  aria-pressed={isWishlisted}
+                >
+                  <Heart
+                    className={cn("h-4 w-4", isWishlisted && "fill-current")}
+                  />
+                  {isWishlisted ? "Saved" : "Save Course"}
+                </button>
 
-            <button
-              type="button"
-              onClick={handleShare}
-              className="relative flex h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 text-sm font-semibold text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-            >
-              <Share2 className="h-4 w-4" />
-              Share
-              {shareMessage && (
-                <span className="absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-white shadow-lg">
-                  {shareMessage}
-                </span>
-              )}
-            </button>
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  className="relative flex h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 text-sm font-semibold text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  <Share2 className="h-4 w-4" />
+                  Share
+                  {shareMessage && (
+                    <span className="absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-white shadow-lg">
+                      {shareMessage}
+                    </span>
+                  )}
+                </button>
+              </>
+            )}
 
             {isEducatorOwner && (
               <>
@@ -782,6 +822,64 @@ export default function CourseDetailClient({
       {/* ===================================================================== */}
 
       <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+        {/* Unpublished preview banner — only rendered in preview mode, which
+            the backend already restricted to the owner, the course's
+            institution reviewers and platform admins. */}
+        {isPreviewMode && (
+          <div
+            role="status"
+            className="mb-8 flex flex-col gap-4 rounded-[12px] border border-[#D97706]/40 bg-[#FFFBEB] p-5 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FF7A00] text-[#1E293B]">
+                <Eye className="h-5 w-5" />
+              </div>
+
+              <div>
+                <h3 className="flex flex-wrap items-center gap-2 font-bold text-[#1E293B]">
+                  Unpublished preview
+                  <StatusBadge status={course.status} size="sm" />
+                </h3>
+
+                <p className="mt-1 text-sm text-[#475569]">
+                  {previewViewerLabel}. Only the course owner, its
+                  institution&apos;s reviewers and platform admins can see
+                  this course — students can&apos;t enroll until it&apos;s
+                  published.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 gap-2">
+              {isEducatorOwner ? (
+                <Link
+                  href={ROUTES.EDUCATOR_COURSE_MANAGE(course.id)}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#FF7A00] px-4 py-2.5 text-sm font-bold text-[#1E293B] transition-colors hover:bg-[#FF8C1A]"
+                >
+                  <Settings className="h-4 w-4" />
+                  Back to Manage
+                </Link>
+              ) : activeRole === "institution" ? (
+                <Link
+                  href={ROUTES.INSTITUTION_COURSE_REVIEW_DETAIL(course.id)}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#FF7A00] px-4 py-2.5 text-sm font-bold text-[#1E293B] transition-colors hover:bg-[#FF8C1A]"
+                >
+                  <ArrowRight className="h-4 w-4" />
+                  Back to Review
+                </Link>
+              ) : (
+                <Link
+                  href={ROUTES.ADMIN}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#FF7A00] px-4 py-2.5 text-sm font-bold text-[#1E293B] transition-colors hover:bg-[#FF8C1A]"
+                >
+                  <ArrowRight className="h-4 w-4" />
+                  Back to Admin
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Enrollment notice */}
         {!isAuthenticated && (
           <div className="mb-8 flex flex-col gap-4 rounded-[12px] border border-orange-200 bg-orange-50 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-orange-900/40 dark:bg-orange-950/20">
@@ -1066,41 +1164,44 @@ export default function CourseDetailClient({
                 </article>
               )}
 
-              {/* Reviews preview */}
-              <article className="rounded-[12px] border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
-                <SectionHeading
-                  icon={MessageSquare}
-                  title="Learner feedback"
-                  description="See what learners think about this course."
-                  count={reviews.length}
-                />
+              {/* Reviews preview — unpublished courses have no learner
+                  reviews, so this is hidden in preview mode. */}
+              {!isPreviewMode && (
+                <article className="rounded-[12px] border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+                  <SectionHeading
+                    icon={MessageSquare}
+                    title="Learner feedback"
+                    description="See what learners think about this course."
+                    count={reviews.length}
+                  />
 
-                {reviews.length > 0 ? (
-                  <ReviewList reviews={reviews.slice(0, 3)} />
-                ) : (
-                  <div className="rounded-[12px] bg-slate-50 py-10 text-center dark:bg-slate-800/50">
-                    <Star className="mx-auto mb-3 h-8 w-8 text-slate-300 dark:text-slate-600" />
+                  {reviews.length > 0 ? (
+                    <ReviewList reviews={reviews.slice(0, 3)} />
+                  ) : (
+                    <div className="rounded-[12px] bg-slate-50 py-10 text-center dark:bg-slate-800/50">
+                      <Star className="mx-auto mb-3 h-8 w-8 text-slate-300 dark:text-slate-600" />
 
-                    <h3 className="font-semibold text-slate-900 dark:text-white">
-                      No reviews yet
-                    </h3>
+                      <h3 className="font-semibold text-slate-900 dark:text-white">
+                        No reviews yet
+                      </h3>
 
-                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                      Be the first learner to share your experience.
-                    </p>
-                  </div>
-                )}
+                      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                        Be the first learner to share your experience.
+                      </p>
+                    </div>
+                  )}
 
-                {reviews.length > 3 && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection("reviews")}
-                    className="mt-4 text-sm font-semibold text-[#FF7A00] hover:underline"
-                  >
-                    See all reviews
-                  </button>
-                )}
-              </article>
+                  {reviews.length > 3 && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("reviews")}
+                      className="mt-4 text-sm font-semibold text-[#FF7A00] hover:underline"
+                    >
+                      See all reviews
+                    </button>
+                  )}
+                </article>
+              )}
             </div>
 
             {/* Right sidebar */}
@@ -1136,7 +1237,30 @@ export default function CourseDetailClient({
                   </div>
 
                   {/* CTA */}
-                  {isEnrolled && isStudent ? (
+                  {isPreviewMode ? (
+                    <div
+                      className="w-full rounded-xl border border-[#D97706]/40 bg-[#FFFBEB] px-4 py-3 text-center"
+                      role="status"
+                    >
+                      <p className="flex items-center justify-center gap-2 text-sm font-bold text-[#92400E]">
+                        <Eye className="h-4 w-4" />
+                        Preview only
+                      </p>
+                      <p className="mt-1 text-xs leading-5 text-[#92400E]/80">
+                        This course is not published yet. Enrollment opens
+                        once it is approved and published.
+                      </p>
+                      {isEducatorOwner && (
+                        <Link
+                          href={ROUTES.EDUCATOR_COURSE_MANAGE(course.id)}
+                          className="mt-3 inline-flex items-center justify-center gap-2 rounded-xl bg-[#FF7A00] px-4 py-2.5 text-sm font-bold text-[#1E293B] transition-colors hover:bg-[#FF8C1A]"
+                        >
+                          <Settings className="h-4 w-4" />
+                          Manage Course
+                        </Link>
+                      )}
+                    </div>
+                  ) : isEnrolled && isStudent ? (
                     <Link
                       href={ROUTES.STUDENT_ENROLLMENTS}
                       className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white transition-colors hover:bg-emerald-700"
@@ -1473,14 +1597,14 @@ export default function CourseDetailClient({
                                           "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
                                           isPreview
                                             ? "bg-[#FF7A00] text-[#1E293B]"
-                                            : isEnrolled
+                                            : isPreviewMode || isEnrolled
                                               ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
                                               : "bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500",
                                         )}
                                       >
                                         {isPreview ? (
                                           <Play className="h-4 w-4" />
-                                        ) : isEnrolled ? (
+                                        ) : isPreviewMode || isEnrolled ? (
                                           <BookOpen className="h-4 w-4" />
                                         ) : (
                                           <Lock className="h-4 w-4" />
@@ -1500,7 +1624,7 @@ export default function CourseDetailClient({
                                             </span>
                                           )}
 
-                                          {!isPreview && !isEnrolled && (
+                                          {!isPreview && !isEnrolled && !isPreviewMode && (
                                             <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                                               <Lock className="h-2.5 w-2.5" />
                                               Locked
@@ -1520,6 +1644,16 @@ export default function CourseDetailClient({
                                             </>
                                           )}
                                         </div>
+
+                                        {/* Preview mode shows the real lesson
+                                            content to the authorized reviewer
+                                            (the backend returns full lesson
+                                            rows to owner/rep/admin). */}
+                                        {isPreviewMode && lesson.content && (
+                                          <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-sm leading-6 text-slate-600 dark:text-slate-300">
+                                            {lesson.content}
+                                          </p>
+                                        )}
                                       </div>
                                     </div>
 
@@ -1565,7 +1699,8 @@ export default function CourseDetailClient({
 
                                       {!isEnrolled &&
                                         !isPreview &&
-                                        !isStudent && (
+                                        !isStudent &&
+                                        !isPreviewMode && (
                                           <span className="text-xs text-slate-400">
                                             Enroll to access
                                           </span>
@@ -1762,7 +1897,7 @@ export default function CourseDetailClient({
         {/* REVIEW FORM */}
         {/* ================================================================= */}
 
-        {isStudent && (
+        {isStudent && !isPreviewMode && (
           <section className="mt-8">
             <div className="rounded-[12px] border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
               <SectionHeading

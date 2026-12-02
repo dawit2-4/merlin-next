@@ -75,7 +75,7 @@ export const CourseStatsBar: React.FC<CourseStatsBarProps> = ({
     />
     <StitchStatCard
       label="In Review"
-      value={pending_review + inst_pending_review + revision_required}
+      value={pending_review + inst_pending_review}
       icon={<Clock className="h-4 w-4" />}
       sub={`${pending_review + inst_pending_review} pending · ${revision_required} revision`}
       accent="bg-[#4F46E5]/10 text-[#4F46E5]"

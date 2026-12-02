@@ -892,6 +892,14 @@ func (h *Handler) GetLesson(c *gin.Context) {
 			response.Error(c, http.StatusNotFound, "Lesson not found", err.Error())
 			return
 		}
+		if errors.Is(err, service.ErrCourseNotFound) {
+			response.Error(c, http.StatusNotFound, "Course not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrUnauthorizedContentAccess) {
+			response.Error(c, http.StatusForbidden, "Access denied", err.Error())
+			return
+		}
 		response.Error(c, http.StatusInternalServerError, "Failed to retrieve lesson", err.Error())
 		return
 	}
@@ -971,8 +979,23 @@ func (h *Handler) ListCourseModules(c *gin.Context) {
 		return
 	}
 
-	modules, err := h.service.ListCourseModules(c.Request.Context(), courseID)
+	// Optional auth: the route is public (AuthenticateOptional), but an
+	// unpublished course's modules are only listed for its preview
+	// audience (owner, platform admin, own-institution rep) — see
+	// service.ListCourseModules.
+	var userID uuid.UUID
+	if val, exists := c.Get("userID"); exists {
+		if id, ok := val.(uuid.UUID); ok {
+			userID = id
+		}
+	}
+
+	modules, err := h.service.ListCourseModules(c.Request.Context(), courseID, userID)
 	if err != nil {
+		if errors.Is(err, service.ErrCourseNotFound) {
+			response.Error(c, http.StatusNotFound, "Course not found", err.Error())
+			return
+		}
 		response.Error(c, http.StatusInternalServerError, "Failed to list modules", err.Error())
 		return
 	}
@@ -998,6 +1021,14 @@ func (h *Handler) ListLessons(c *gin.Context) {
 	if err != nil {
 		if errors.Is(err, service.ErrLessonNotFound) {
 			response.Error(c, http.StatusNotFound, "Module not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrCourseNotFound) {
+			response.Error(c, http.StatusNotFound, "Course not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrUnauthorizedContentAccess) {
+			response.Error(c, http.StatusForbidden, "Access denied", err.Error())
 			return
 		}
 		response.Error(c, http.StatusInternalServerError, "Failed to list lessons", err.Error())
@@ -1068,6 +1099,10 @@ func (h *Handler) ListLessonMaterials(c *gin.Context) {
 	if err != nil {
 		if errors.Is(err, service.ErrLessonNotFound) {
 			response.Error(c, http.StatusNotFound, "Lesson not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrCourseNotFound) {
+			response.Error(c, http.StatusNotFound, "Course not found", err.Error())
 			return
 		}
 		response.Error(c, http.StatusInternalServerError, "Failed to list lesson materials", err.Error())
@@ -1566,8 +1601,11 @@ func (h *Handler) ServePrivateFile(c *gin.Context) {
 		return
 	}
 
-	// Clean the path to prevent directory traversal
-	filePath = filepath.Clean(filePath)
+	// Clean the path to prevent directory traversal. Gin's wildcard
+	// param carries a leading slash ("/courses/..."), so strip it first:
+	// without this, filepath.IsAbs rejects every routed request and no
+	// private file can ever be served.
+	filePath = strings.TrimPrefix(filepath.Clean(filePath), "/")
 	if filepath.IsAbs(filePath) || filepath.VolumeName(filePath) != "" {
 		response.Error(c, http.StatusBadRequest, "Invalid file path", "filepath must be relative")
 		return

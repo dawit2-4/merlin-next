@@ -1368,7 +1368,7 @@ func TestListCourseModules(t *testing.T) {
 	})
 
 	// --- Case 1: List modules for a course with no modules ---
-	modules, err := svc.ListCourseModules(ctx, courseID)
+	modules, err := svc.ListCourseModules(ctx, courseID, educatorID)
 	if err != nil {
 		t.Fatalf("expected success listing modules for course with no modules, got %v", err)
 	}
@@ -1395,7 +1395,7 @@ func TestListCourseModules(t *testing.T) {
 	mod3.OrderIndex = 2
 	repo.CreateModule(ctx, mod3)
 
-	modules, err = svc.ListCourseModules(ctx, courseID)
+	modules, err = svc.ListCourseModules(ctx, courseID, educatorID)
 	if err != nil {
 		t.Fatalf("expected success listing modules, got %v", err)
 	}
@@ -1419,7 +1419,7 @@ func TestListCourseModules(t *testing.T) {
 	otherCourseMod.Title = "Other Course Module"
 	repo.CreateModule(ctx, otherCourseMod)
 
-	modules, err = svc.ListCourseModules(ctx, courseID)
+	modules, err = svc.ListCourseModules(ctx, courseID, educatorID)
 	if err != nil {
 		t.Fatalf("expected success listing modules, got %v", err)
 	}
@@ -1511,7 +1511,7 @@ func TestDeleteModule(t *testing.T) {
 	}
 
 	// Verify module is gone
-	modules, err := svc.ListCourseModules(ctx, courseID)
+	modules, err := svc.ListCourseModules(ctx, courseID, educatorID)
 	if err != nil {
 		t.Fatalf("expected success listing modules after deletion, got %v", err)
 	}
@@ -2524,12 +2524,28 @@ func TestGetCourseRepAndAdminAccess(t *testing.T) {
 	if len(lessons) != 2 {
 		t.Errorf("admin should see all 2 lessons, got %d", len(lessons))
 	}
+	// A stranger gets nothing from a draft course — not even its preview
+	// lessons. (Unpublished courses have no public preview surface.)
+	lessons, err = svc.ListLessons(ctx, module.ID, strangerID, nil)
+	if !errors.Is(err, service.ErrUnauthorizedContentAccess) {
+		t.Errorf("stranger ListLessons on draft: expected ErrUnauthorizedContentAccess, got lessons=%v err=%v", lessons, err)
+	}
+	if _, err := svc.GetLesson(ctx, preview.ID, strangerID, nil); !errors.Is(err, service.ErrUnauthorizedContentAccess) {
+		t.Errorf("stranger GetLesson on draft preview lesson: expected ErrUnauthorizedContentAccess, got %v", err)
+	}
+
+	// Published courses keep the public preview: strangers see only the
+	// preview lesson, and may open it without auth.
+	course.Status = domain.CourseStatusPublished
 	lessons, err = svc.ListLessons(ctx, module.ID, strangerID, nil)
 	if err != nil {
-		t.Fatalf("stranger ListLessons failed: %v", err)
+		t.Fatalf("stranger ListLessons on published course failed: %v", err)
 	}
 	if len(lessons) != 1 || !lessons[0].IsPreview {
 		t.Errorf("stranger should see only the 1 preview lesson, got %d", len(lessons))
+	}
+	if _, err := svc.GetLesson(ctx, preview.ID, uuid.Nil, nil); err != nil {
+		t.Errorf("anonymous should open a published preview lesson, got %v", err)
 	}
 }
 
@@ -3178,5 +3194,332 @@ func TestListReviewHistoryAccess(t *testing.T) {
 		} else if !errors.Is(err, service.ErrUnauthorized) {
 			t.Errorf("%s: expected ErrUnauthorized, got %v", tc.name, err)
 		}
+	}
+}
+
+/* ---------- Issue 1 regression: admin approval -> published must be
+   visible on the educator dashboard ---------- */
+
+func TestAdminApprovePublishesAndEducatorListSeesIt(t *testing.T) {
+	ctx := context.Background()
+	educatorID := uuid.New()
+	repID := uuid.New()
+	adminID := uuid.New()
+	institutionID := uuid.New()
+
+	repo := newMockCourseRepo()
+	addMembership(repo, institutionID, educatorID)
+	addMembership(repo, institutionID, repID)
+	repo.admins[adminID] = true
+	svc := service.NewService(repo)
+
+	// The course under review, plus a second draft by the same educator.
+	course := newSubmittableCourse(repo, ctx, educatorID, institutionID, domain.CourseStatusDraft)
+	otherDraft := newSubmittableCourse(repo, ctx, educatorID, institutionID, domain.CourseStatusDraft)
+
+	// Full two-stage path: educator submits -> institution approves ->
+	// platform admin approves.
+	if _, err := svc.SubmitCourseForInstitutionReview(ctx, educatorID, course.ID); err != nil {
+		t.Fatalf("submit for institution review failed: %v", err)
+	}
+	if _, err := svc.ApproveCourseByInstitution(ctx, repID, institutionID, course.ID); err != nil {
+		t.Fatalf("institution approve failed: %v", err)
+	}
+	approved, err := svc.ApproveCourse(ctx, adminID, course.ID)
+	if err != nil {
+		t.Fatalf("admin approve failed: %v", err)
+	}
+	if approved.Status != domain.CourseStatusPublished {
+		t.Errorf("approved course status = %q, want %q", approved.Status, domain.CourseStatusPublished)
+	}
+	if approved.ReviewedBy == nil || *approved.ReviewedBy != adminID {
+		t.Errorf("approved course reviewed_by = %v, want admin %v", approved.ReviewedBy, adminID)
+	}
+	if approved.ReviewDecision != "approved" {
+		t.Errorf("approved course review_decision = %q, want %q", approved.ReviewDecision, "approved")
+	}
+
+	// The persisted row itself must be published (not just the returned
+	// copy): a re-read is what the educator dashboard list serves.
+	stored, err := repo.GetCourseByID(ctx, course.ID)
+	if err != nil {
+		t.Fatalf("re-reading approved course failed: %v", err)
+	}
+	if stored.Status != domain.CourseStatusPublished {
+		t.Errorf("stored course status = %q, want %q", stored.Status, domain.CourseStatusPublished)
+	}
+
+	// The approval must be recorded in review history in the same flow:
+	// institution approval and platform approval, in order.
+	history, err := svc.GetCourseReviewHistory(ctx, course.ID, educatorID)
+	if err != nil {
+		t.Fatalf("GetCourseReviewHistory failed: %v", err)
+	}
+	var sawInstitutionApproved, sawApproved bool
+	for _, h := range history {
+		switch h.Decision {
+		case "institution_approved":
+			sawInstitutionApproved = true
+			if h.PreviousStatus != domain.CourseStatusInstitutionPendingReview || h.NewStatus != domain.CourseStatusPendingReview {
+				t.Errorf("institution_approved history = %q -> %q, want inst_pending_review -> pending_review", h.PreviousStatus, h.NewStatus)
+			}
+			if h.ActorRole != "institution_representative" {
+				t.Errorf("institution_approved actor role = %q, want institution_representative", h.ActorRole)
+			}
+		case "approved":
+			sawApproved = true
+			if h.PreviousStatus != domain.CourseStatusPendingReview || h.NewStatus != domain.CourseStatusPublished {
+				t.Errorf("approved history = %q -> %q, want pending_review -> published", h.PreviousStatus, h.NewStatus)
+			}
+			if h.ActorRole != "platform_admin" {
+				t.Errorf("approved actor role = %q, want platform_admin", h.ActorRole)
+			}
+		}
+	}
+	if !sawInstitutionApproved || !sawApproved {
+		t.Errorf("review history missing approvals (institution=%v admin=%v): %+v", sawInstitutionApproved, sawApproved, history)
+	}
+
+	// The educator's own list (GET /courses?educator_id=<self>, the query
+	// both the educator courses page and the educator dashboard use) must
+	// include the published course with status "published".
+	filters := map[string]interface{}{"educator_id": educatorID.String()}
+	courses, total, err := svc.ListCourses(ctx, educatorID, true, 0, 100, filters)
+	if err != nil {
+		t.Fatalf("educator ListCourses failed: %v", err)
+	}
+	if total != 2 {
+		t.Errorf("educator list total = %d, want 2 (published + draft)", total)
+	}
+	var listedPublished bool
+	for _, c := range courses {
+		if c.ID == course.ID {
+			listedPublished = true
+			if c.Status != domain.CourseStatusPublished {
+				t.Errorf("educator list shows approved course with status %q, want %q", c.Status, domain.CourseStatusPublished)
+			}
+		}
+		if c.ID == otherDraft.ID && c.Status != domain.CourseStatusDraft {
+			t.Errorf("educator list shows other draft with status %q, want %q", c.Status, domain.CourseStatusDraft)
+		}
+	}
+	if !listedPublished {
+		t.Errorf("educator list does not contain the approved course")
+	}
+
+	// Public browsing still sees exactly the published course.
+	public, total, err := svc.ListCourses(ctx, uuid.Nil, false, 0, 10, nil)
+	if err != nil {
+		t.Fatalf("public ListCourses failed: %v", err)
+	}
+	if total != 1 || len(public) != 1 || public[0].ID != course.ID {
+		t.Errorf("public list = %d courses, want exactly the published course", total)
+	}
+
+	// The owner can open the published course directly.
+	got, err := svc.GetCourse(ctx, course.ID, educatorID)
+	if err != nil {
+		t.Fatalf("owner GetCourse failed: %v", err)
+	}
+	if got.Status != domain.CourseStatusPublished {
+		t.Errorf("owner GetCourse status = %q, want %q", got.Status, domain.CourseStatusPublished)
+	}
+
+	// Approval is not repeatable: a published course is no longer pending.
+	if _, err := svc.ApproveCourse(ctx, adminID, course.ID); err != service.ErrCourseNotPendingReview {
+		t.Errorf("second approve: expected ErrCourseNotPendingReview, got %v", err)
+	}
+}
+
+/* ---------- Issue 2: unpublished-course preview authorization ---------- */
+
+func TestCoursePreviewAuthorization(t *testing.T) {
+	ctx := context.Background()
+	educatorID := uuid.New()
+	repID := uuid.New()
+	otherRepID := uuid.New()
+	otherEducatorID := uuid.New()
+	adminID := uuid.New()
+	studentID := uuid.New()
+	institutionID := uuid.New()
+	otherInstitutionID := uuid.New()
+
+	statuses := []string{
+		domain.CourseStatusDraft,
+		domain.CourseStatusRevisionRequired,
+		domain.CourseStatusInstitutionPendingReview,
+		domain.CourseStatusPendingReview,
+		domain.CourseStatusPublished,
+	}
+
+	for _, status := range statuses {
+		t.Run(status, func(t *testing.T) {
+			repo := newMockCourseRepo()
+			addMembership(repo, institutionID, repID)
+			addMembership(repo, otherInstitutionID, otherRepID)
+			repo.admins[adminID] = true
+			svc := service.NewService(repo)
+
+			course := newTestCourse(educatorID)
+			course.InstitutionID = institutionID
+			course.Status = status
+			repo.CreateCourse(ctx, course)
+			module := newTestModule(course.ID)
+			repo.CreateModule(ctx, module)
+			previewLesson := newTestLesson(module.ID)
+			previewLesson.IsPreview = true
+			previewLesson.Content = "Preview content"
+			repo.CreateLesson(ctx, previewLesson)
+			fullLesson := newTestLesson(module.ID)
+			fullLesson.Content = "Full protected content"
+			repo.CreateLesson(ctx, fullLesson)
+			previewFilePath := "courses/" + course.ID.String() + "/lessons/" + previewLesson.ID.String() + "/materials/" + uuid.New().String()
+
+			published := status == domain.CourseStatusPublished
+
+			roles := []struct {
+				name    string
+				id      uuid.UUID
+				allowed bool // preview audience: owner, own-institution rep, admin
+			}{
+				{"owner", educatorID, true},
+				{"own-institution rep", repID, true},
+				{"platform admin", adminID, true},
+				{"cross-institution rep", otherRepID, false},
+				{"other educator", otherEducatorID, false},
+				{"student", studentID, false},
+				{"unauthenticated", uuid.Nil, false},
+			}
+
+			for _, role := range roles {
+				// GetCourse: the preview seam.
+				_, err := svc.GetCourse(ctx, course.ID, role.id)
+				if published || role.allowed {
+					if err != nil {
+						t.Errorf("[%s] GetCourse: expected success, got %v", role.name, err)
+					}
+				} else if !errors.Is(err, service.ErrCourseNotFound) {
+					t.Errorf("[%s] GetCourse: expected ErrCourseNotFound, got %v", role.name, err)
+				}
+
+				// ListCourseModules: published is public; unpublished is
+				// preview-audience only.
+				modules, err := svc.ListCourseModules(ctx, course.ID, role.id)
+				if published || role.allowed {
+					if err != nil {
+						t.Errorf("[%s] ListCourseModules: expected success, got %v", role.name, err)
+					} else if len(modules) != 1 {
+						t.Errorf("[%s] ListCourseModules: expected 1 module, got %d", role.name, len(modules))
+					}
+				} else if !errors.Is(err, service.ErrCourseNotFound) {
+					t.Errorf("[%s] ListCourseModules: expected ErrCourseNotFound, got %v", role.name, err)
+				}
+
+				// ListLessons: allowed viewers see everything; on a
+				// published course everyone else sees preview lessons
+				// only; on an unpublished course everyone else is denied.
+				lessons, err := svc.ListLessons(ctx, module.ID, role.id, nil)
+				if role.allowed {
+					if err != nil {
+						t.Errorf("[%s] ListLessons: expected success, got %v", role.name, err)
+					} else if len(lessons) != 2 {
+						t.Errorf("[%s] ListLessons: expected 2 lessons, got %d", role.name, len(lessons))
+					}
+				} else if published {
+					if err != nil {
+						t.Errorf("[%s] ListLessons (published): expected preview-only list, got %v", role.name, err)
+					} else if len(lessons) != 1 || !lessons[0].IsPreview {
+						t.Errorf("[%s] ListLessons (published): expected only the preview lesson, got %d", role.name, len(lessons))
+					}
+				} else if !errors.Is(err, service.ErrUnauthorizedContentAccess) {
+					t.Errorf("[%s] ListLessons: expected ErrUnauthorizedContentAccess, got %v", role.name, err)
+				}
+
+				// GetLesson: preview lessons are public only once the
+				// course is published; full lessons need content access.
+				for _, tc := range []struct {
+					name   string
+					lesson *domain.Lesson
+				}{{"preview", previewLesson}, {"full", fullLesson}} {
+					_, err := svc.GetLesson(ctx, tc.lesson.ID, role.id, nil)
+					if published && tc.name == "preview" {
+						if err != nil {
+							t.Errorf("[%s] GetLesson %s (published): expected success, got %v", role.name, tc.name, err)
+						}
+					} else if role.allowed {
+						if err != nil {
+							t.Errorf("[%s] GetLesson %s: expected success, got %v", role.name, tc.name, err)
+						}
+					} else if !errors.Is(err, service.ErrUnauthorizedContentAccess) {
+						t.Errorf("[%s] GetLesson %s: expected ErrUnauthorizedContentAccess, got %v", role.name, tc.name, err)
+					}
+				}
+
+				// Materials: allowed viewers get the real listing;
+				// unauthorized viewers get nothing from an unpublished
+				// course (not even titles) and titles-only on a
+				// published one (mock stores no materials, so assert
+				// only the error behaviour).
+				_, err = svc.ListCourseMaterials(ctx, course.ID, role.id)
+				if published || role.allowed {
+					if err != nil {
+						t.Errorf("[%s] ListCourseMaterials: expected success, got %v", role.name, err)
+					}
+				} else if !errors.Is(err, service.ErrCourseNotFound) {
+					t.Errorf("[%s] ListCourseMaterials: expected ErrCourseNotFound, got %v", role.name, err)
+				}
+				_, err = svc.ListLessonMaterials(ctx, previewLesson.ID, role.id)
+				if published || role.allowed {
+					if err != nil {
+						t.Errorf("[%s] ListLessonMaterials: expected success, got %v", role.name, err)
+					}
+				} else if !errors.Is(err, service.ErrCourseNotFound) {
+					t.Errorf("[%s] ListLessonMaterials: expected ErrCourseNotFound, got %v", role.name, err)
+				}
+
+				// CanViewCourseContent agrees with the preview audience
+				// (no enrollments or entitlements are seeded here, so
+				// nobody else can view content in any status).
+				canView, err := svc.CanViewCourseContent(ctx, role.id, course.ID)
+				if err != nil {
+					t.Errorf("[%s] CanViewCourseContent: unexpected error %v", role.name, err)
+				}
+				if canView != role.allowed {
+					t.Errorf("[%s] CanViewCourseContent: got %v, want %v", role.name, canView, role.allowed)
+				}
+			}
+
+			// Private-file preview bypass: a preview lesson's files are
+			// preview content only for a published course.
+			isPreview, err := svc.IsPreviewContent(ctx, previewFilePath)
+			if err != nil {
+				t.Fatalf("IsPreviewContent failed: %v", err)
+			}
+			if isPreview != published {
+				t.Errorf("IsPreviewContent = %v for status %q, want %v", isPreview, status, published)
+			}
+
+			// Review history stays preview-audience only in every status.
+			for _, tc := range []struct {
+				name    string
+				id      uuid.UUID
+				allowed bool
+			}{
+				{"owner", educatorID, true},
+				{"own-institution rep", repID, true},
+				{"platform admin", adminID, true},
+				{"cross-institution rep", otherRepID, false},
+				{"student", studentID, false},
+				{"unauthenticated", uuid.Nil, false},
+			} {
+				_, err := svc.GetCourseReviewHistory(ctx, course.ID, tc.id)
+				if tc.allowed && err != nil {
+					t.Errorf("[%s] GetCourseReviewHistory: expected success, got %v", tc.name, err)
+				}
+				if !tc.allowed && !errors.Is(err, service.ErrUnauthorized) {
+					t.Errorf("[%s] GetCourseReviewHistory: expected ErrUnauthorized, got %v", tc.name, err)
+				}
+			}
+		})
 	}
 }

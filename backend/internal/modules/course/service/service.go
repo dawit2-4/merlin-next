@@ -48,7 +48,7 @@ type Service interface {
 	CreateCourseModule(ctx context.Context, educatorID uuid.UUID, courseID uuid.UUID, input CreateModuleInput) (*domain.CourseModule, error)
 	UpdateCourseModule(ctx context.Context, educatorID uuid.UUID, moduleID uuid.UUID, input UpdateModuleInput) (*domain.CourseModule, error)
 	DeleteCourseModule(ctx context.Context, educatorID uuid.UUID, moduleID uuid.UUID) error
-	ListCourseModules(ctx context.Context, courseID uuid.UUID) ([]domain.CourseModule, error)
+	ListCourseModules(ctx context.Context, courseID uuid.UUID, userID uuid.UUID) ([]domain.CourseModule, error)
 
 	// Lessons
 	CreateLesson(ctx context.Context, educatorID uuid.UUID, moduleID uuid.UUID, input CreateLessonInput) (*domain.Lesson, error)
@@ -809,7 +809,27 @@ func (s *courseService) DeleteCourseModule(ctx context.Context, educatorID uuid.
 	return s.repo.SoftDeleteModuleCascade(ctx, moduleID)
 }
 
-func (s *courseService) ListCourseModules(ctx context.Context, courseID uuid.UUID) ([]domain.CourseModule, error) {
+// ListCourseModules returns a course's modules. Published courses are
+// public, so their module structure is visible to anyone. For an
+// unpublished course only the preview audience may see them — the educator
+// owner, a platform admin, or an institution representative of the course's
+// own institution (the same canInspectCourse audience as GetCourse).
+// Anyone else gets the same not-found response as for a missing course, so
+// the module structure of a draft / in-review course is not leaked.
+func (s *courseService) ListCourseModules(ctx context.Context, courseID uuid.UUID, userID uuid.UUID) ([]domain.CourseModule, error) {
+	course, err := s.repo.GetCourseByID(ctx, courseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
+	if course.Status != domain.CourseStatusPublished {
+		canInspect, err := s.canInspectCourse(ctx, course, userID)
+		if err != nil {
+			return nil, err
+		}
+		if !canInspect {
+			return nil, ErrCourseNotFound
+		}
+	}
 	modules, err := s.repo.ListModulesByCourse(ctx, courseID)
 	if err != nil {
 		return nil, err
@@ -923,16 +943,26 @@ func (s *courseService) GetLesson(ctx context.Context, lessonID uuid.UUID, userI
 		return nil, ErrLessonNotFound
 	}
 
-	// Preview lessons are visible to everyone
-	if lesson.IsPreview {
-		return lesson, nil
-	}
-
-	// Non-preview lessons require enrollment or course ownership
 	module, err := s.repo.GetModuleByID(ctx, lesson.ModuleID)
 	if err != nil {
 		return nil, ErrLessonNotFound
 	}
+	course, err := s.repo.GetCourseByID(ctx, module.CourseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
+
+	// Preview lessons are visible to everyone — but only once the course
+	// is published. A preview lesson of a draft / in-review course is
+	// still unpublished content: it is visible only to viewers who may
+	// inspect the course (owner, platform admin, own-institution rep) or
+	// who hold other content access (enrolled learner, entitlement).
+	if lesson.IsPreview && course.Status == domain.CourseStatusPublished {
+		return lesson, nil
+	}
+
+	// Non-preview lessons (and preview lessons of unpublished courses)
+	// require enrollment or course ownership
 	canView, err := s.CanViewCourseContent(ctx, userID, module.CourseID)
 	if err != nil {
 		return nil, err
@@ -960,6 +990,10 @@ func (s *courseService) ListLessons(ctx context.Context, moduleID uuid.UUID, use
 	if err != nil {
 		return nil, ErrLessonNotFound
 	}
+	course, err := s.repo.GetCourseByID(ctx, module.CourseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
 
 	lessons, err := s.repo.ListLessonsByModule(ctx, moduleID)
 	if err != nil {
@@ -972,6 +1006,14 @@ func (s *courseService) ListLessons(ctx context.Context, moduleID uuid.UUID, use
 		return nil, err
 	}
 	if !canView {
+		// An unpublished course has no public preview: not even its
+		// preview lessons are listed to unauthorized viewers (a student
+		// or anonymous user must not learn the curriculum of a draft /
+		// in-review course). Published courses keep the previous
+		// behaviour of listing preview lessons publicly.
+		if course.Status != domain.CourseStatusPublished {
+			return nil, ErrUnauthorizedContentAccess
+		}
 		// Return only preview lessons
 		var previewLessons []domain.Lesson
 		for _, l := range lessons {
@@ -1353,7 +1395,8 @@ func (s *courseService) DeleteCourseMaterial(ctx context.Context, educatorID uui
 
 func (s *courseService) ListCourseMaterials(ctx context.Context, courseID uuid.UUID, userID uuid.UUID) ([]domain.CourseMaterial, error) {
 	// Verify access using CanViewCourseContent (respects premium entitlements)
-	if _, err := s.repo.GetCourseByID(ctx, courseID); err != nil {
+	course, err := s.repo.GetCourseByID(ctx, courseID)
+	if err != nil {
 		return nil, ErrCourseNotFound
 	}
 	canView, err := s.CanViewCourseContent(ctx, userID, courseID)
@@ -1361,6 +1404,12 @@ func (s *courseService) ListCourseMaterials(ctx context.Context, courseID uuid.U
 		return nil, err
 	}
 	if !canView {
+		// An unpublished course has no public surface at all: not even
+		// material titles are disclosed to unauthorized viewers.
+		// Published courses keep the previous titles-only public view.
+		if course.Status != domain.CourseStatusPublished {
+			return nil, ErrCourseNotFound
+		}
 		// Return titles only for public viewing (no file URLs)
 		materials, err := s.repo.ListCourseMaterialsByCourse(ctx, courseID)
 		if err != nil {
@@ -1451,6 +1500,10 @@ func (s *courseService) ListLessonMaterials(ctx context.Context, lessonID uuid.U
 	if err != nil {
 		return nil, ErrLessonNotFound
 	}
+	course, err := s.repo.GetCourseByID(ctx, module.CourseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
 
 	// Verify access
 	canView, err := s.CanViewCourseContent(ctx, userID, module.CourseID)
@@ -1458,6 +1511,12 @@ func (s *courseService) ListLessonMaterials(ctx context.Context, lessonID uuid.U
 		return nil, err
 	}
 	if !canView {
+		// An unpublished course has no public surface at all: not even
+		// material titles are disclosed to unauthorized viewers.
+		// Published courses keep the previous titles-only public view.
+		if course.Status != domain.CourseStatusPublished {
+			return nil, ErrCourseNotFound
+		}
 		// Return titles only
 		materials, err := s.repo.ListLessonMaterialsByLesson(ctx, lessonID)
 		if err != nil {
@@ -1521,6 +1580,10 @@ func (s *courseService) CanViewCourseContent(ctx context.Context, userID uuid.UU
 func (s *courseService) IsPreviewContent(ctx context.Context, filePath string) (bool, error) {
 	// Parse the file path to determine if it's preview content
 	// Expected format: courses/{courseId}/materials/{materialId} or courses/{courseId}/lessons/{lessonId}/materials/{materialId}
+	// (ServePrivateFile passes the cleaned relative path; tolerate a
+	// leading slash so a direct caller cannot bypass the course check
+	// by smuggling one in.)
+	filePath = strings.TrimPrefix(filePath, "/")
 	pathParts := strings.Split(filePath, "/")
 	if len(pathParts) < 2 || pathParts[0] != "courses" {
 		return false, nil
@@ -1544,7 +1607,19 @@ func (s *courseService) IsPreviewContent(ctx context.Context, filePath string) (
 			return false, nil
 		}
 
-		return lesson.IsPreview, nil
+		// Preview files are public only for published courses. A preview
+		// lesson of a draft / in-review course must not let an
+		// unauthorized viewer fetch its files through the private-file
+		// bypass in ServePrivateFile.
+		module, err := s.repo.GetModuleByID(ctx, lesson.ModuleID)
+		if err != nil {
+			return false, nil
+		}
+		course, err := s.repo.GetCourseByID(ctx, module.CourseID)
+		if err != nil {
+			return false, nil
+		}
+		return lesson.IsPreview && course.Status == domain.CourseStatusPublished, nil
 	}
 
 	return false, nil

@@ -54,9 +54,16 @@ export const courseService = {
     return res.data!;
   },
 
-  async getCourse(courseId: string): Promise<Course> {
+  async getCourse(courseId: string, options?: { authToken?: string }): Promise<Course> {
+    // authToken override: the preview page retries with the dedicated
+    // platform-admin token when the regular user token is not admitted
+    // (e.g. an admin who is also signed in as a learner). apiRequest only
+    // sets Authorization when the caller did not provide one.
     const res = await apiRequest<Course>(`/courses/${courseId}`, {
       method: "GET",
+      ...(options?.authToken
+        ? { headers: { Authorization: `Bearer ${options.authToken}` } }
+        : {}),
     });
 
     return res.data!;

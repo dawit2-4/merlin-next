@@ -66,6 +66,7 @@ import {
 } from "@/types/course";
 import { formatDate, formatDuration, formatPrice } from "@/utils/formatters";
 import { cn } from "@/utils/cn";
+import { ROUTES } from "@/constants/routes";
 
 const buttonBase =
   "inline-flex items-center justify-center gap-2 rounded-[12px] px-4 py-2.5 text-sm font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98]";
@@ -846,7 +847,7 @@ export default function EducatorCourseManagePage() {
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF7A00]">
                 AdadiNEXT · Educator Suite · Curriculum Core
               </p>
-              <h1 className="truncate text-[22px] leading-[30px] font-bold tracking-tight text-[#1E293B]">
+              <h1 className="truncate text-[28px] leading-[36px] font-bold tracking-tight text-[#1E293B]">
                 {course?.title || "Course Management"}
               </h1>
               {course && (
@@ -858,8 +859,12 @@ export default function EducatorCourseManagePage() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {/* Unpublished courses 404 on the public detail route
+                (server-rendered, no auth token); the preview route is the
+                authorized way for the owner to see the course as learners
+                will. Published courses redirect from preview to public. */}
             <Link
-              href={`/courses/${id}`}
+              href={ROUTES.COURSE_PREVIEW(id)}
               className={STITCH.secondary}
             >
               <Eye size={15} />
@@ -1274,7 +1279,7 @@ export default function EducatorCourseManagePage() {
                     <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#64748B]">
                       <Users size={13} /> Students
                     </p>
-                    <p className="mt-1 text-2xl font-bold text-[#1E293B]">
+                    <p className="mt-1 text-[28px] leading-[36px] font-bold text-[#1E293B]">
                       {course.students_count ?? 0}
                     </p>
                   </div>
@@ -1282,7 +1287,7 @@ export default function EducatorCourseManagePage() {
                     <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#64748B]">
                       <Star size={13} /> Rating
                     </p>
-                    <p className="mt-1 text-2xl font-bold text-[#1E293B]">
+                    <p className="mt-1 text-[28px] leading-[36px] font-bold text-[#1E293B]">
                       {averageRating !== null
                         ? averageRating.toFixed(1)
                         : "—"}
@@ -1295,23 +1300,25 @@ export default function EducatorCourseManagePage() {
                   </div>
                   <div className="rounded-[12px] bg-[#F8FAFC] p-4 ring-1 ring-[#E2E8F0]">
                     <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Price</p>
-                    <p className="mt-1 text-2xl font-bold text-[#1E293B]">
+                    <p className="mt-1 text-[28px] leading-[36px] font-bold text-[#1E293B]">
                       {formatPrice(course.price, course.currency)}
                     </p>
                   </div>
                   <div className="rounded-[12px] bg-[#F8FAFC] p-4 ring-1 ring-[#E2E8F0]">
                     <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Level</p>
-                    <p className="mt-1 text-2xl font-bold capitalize text-[#1E293B]">
+                    <p className="mt-1 text-[28px] leading-[36px] font-bold capitalize text-[#1E293B]">
                       {course.level}
                     </p>
                   </div>
                 </div>
                 <Link
-                  href={`/courses/${id}`}
+                  href={ROUTES.COURSE_PREVIEW(id)}
                   className="mt-5 inline-flex items-center gap-1.5 text-sm font-bold text-[#C2410C] hover:underline"
                 >
                   <Eye size={15} />
-                  View public course page
+                  {courseStatus === "published"
+                    ? "View public course page"
+                    : "Preview course page"}
                 </Link>
               </section>
             )}

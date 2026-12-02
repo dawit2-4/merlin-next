@@ -9,6 +9,7 @@ import {
   XCircle,
   AlertCircle,
   Clock,
+  Eye,
   FileText,
   Layers,
   Loader2,
@@ -334,7 +335,20 @@ export default function InstitutionCourseReviewDetailPage() {
               </h1>
             </div>
           </div>
-          {course && <StatusBadge status={course.status} size="md" />}
+          {course && (
+            <div className="flex shrink-0 items-center gap-2">
+              {/* The public detail route 404s unpublished courses; the
+                  preview route shows the course as learners will see it. */}
+              <Link
+                href={ROUTES.COURSE_PREVIEW(course.id)}
+                className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-bold text-[#1E293B] transition-colors hover:border-[#FF7A00]/40 hover:bg-[#FFF7ED] hover:text-[#C2410C]"
+              >
+                <Eye size={14} />
+                Preview as learner
+              </Link>
+              <StatusBadge status={course.status} size="md" />
+            </div>
+          )}
         </div>
       </header>
 

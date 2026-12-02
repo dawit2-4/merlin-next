@@ -45,6 +45,11 @@ export const ROUTES = {
   // Public course learning
   COURSE_LEARN: (courseId: string, lessonId: string) =>
     `/courses/${courseId}/learn/${lessonId}`,
+  // Authorized preview of an unpublished course (owner, institution
+  // reviewer, platform admin). The public detail route is server-rendered
+  // without an auth token, so it 404s unpublished courses; the preview
+  // route is a client component that fetches with the viewer's token.
+  COURSE_PREVIEW: (id: string) => `/courses/${id}/preview`,
 // Admin Course Entitlements
   ADMIN_COURSE_ENTITLEMENTS: "/admin/courses/entitlements",
   ADMIN_COURSE_ENTITLEMENTS_COURSE: (courseId: string) =>

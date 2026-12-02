@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -16,6 +16,8 @@ import {
   LogOut,
   FileCheck,
   TrendingUp,
+  RefreshCw,
+  Eye,
   Menu,
   X,
 } from "lucide-react";
@@ -23,6 +25,7 @@ import { NotificationBell } from "@/features/notification/components/Notificatio
 import { authService } from "@/features/auth/services/authService";
 import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services/courseService";
+import { StatusBadge } from "@/features/course/components/StatusBadge";
 import type { Course } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
 import { Logo } from "@/components/shared/Logo";
@@ -54,24 +57,65 @@ export const EducatorDashboardScreen: React.FC<EducatorDashboardScreenProps> = (
     }
   };
 
-  // Fetch the authenticated educator's own courses from the backend
-  useEffect(() => {
+  // Fetch the authenticated educator's own courses from the backend.
+  // The educator-scoped list returns every status (draft through
+  // published); the backend only forces published-only for public,
+  // unscoped browsing, so an admin-approved course arrives here with
+  // status "published".
+  const fetchCourses = useCallback(async () => {
     if (!isAuthenticated || activeRole !== "educator" || !user?.id) return;
 
     setCoursesLoading(true);
-    courseService
-      .listCourses({ educator_id: user.id, limit: 100 })
-      .then((res) => {
-        setCourses(res.courses);
-      })
-      .catch((err) => {
-        console.warn("Could not fetch educator courses:", err);
-        setCourses([]);
-      })
-      .finally(() => {
-        setCoursesLoading(false);
+    try {
+      const res = await courseService.listCourses({
+        educator_id: user.id,
+        limit: 100,
       });
+      setCourses(res.courses || []);
+    } catch (err) {
+      console.warn("Could not fetch educator courses:", err);
+      setCourses([]);
+    } finally {
+      setCoursesLoading(false);
+    }
   }, [isAuthenticated, activeRole, user?.id]);
+
+  useEffect(() => {
+    fetchCourses();
+  }, [fetchCourses]);
+
+  // Approval happens in another session (institution / platform admin), so
+  // the dashboard must not rely on a single mount-time fetch: refetch when
+  // the tab regains focus so a course approved while the educator was away
+  // shows up as Published without a manual reload. A full page refresh
+  // also re-runs the mount fetch above, so refresh preserves the status.
+  useEffect(() => {
+    const handleFocus = () => {
+      fetchCourses();
+    };
+    window.addEventListener("focus", handleFocus);
+    return () => window.removeEventListener("focus", handleFocus);
+  }, [fetchCourses]);
+
+  // Stats are computed from the real course list only. They used to be
+  // hardcoded ("4 Courses" published, "48 Students", "14 Submissions",
+  // "89%"), so a platform-admin approval never changed anything on this
+  // screen — that was the reported bug. No enrollment/completion totals
+  // are available from the API, so only real course-status counts are
+  // shown; nothing is invented.
+  const stats = useMemo(
+    () => ({
+      total: courses.length,
+      published: courses.filter((c) => c.status === "published").length,
+      inReview: courses.filter(
+        (c) =>
+          c.status === "pending_review" ||
+          c.status === "inst_pending_review",
+      ).length,
+      draft: courses.filter((c) => c.status === "draft").length,
+    }),
+    [courses],
+  );
 
   const navItems = [
     { key: "classes", label: "My Classes", icon: Users },
@@ -277,27 +321,35 @@ export const EducatorDashboardScreen: React.FC<EducatorDashboardScreenProps> = (
               </div>
             </div>
 
-            {/* Quick Metrics */}
+            {/* Quick Metrics — real counts from the educator's courses */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-6 border-t border-white/10">
               <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
-                <p className="text-[10px] text-slate-400 font-medium">Active Students</p>
-                <p className="text-base sm:text-lg font-bold text-white mt-0.5">48 Students</p>
-                <p className="text-[10px] text-emerald-400 mt-0.5">Across 2 classes</p>
-              </div>
-              <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
                 <p className="text-[10px] text-slate-400 font-medium">Courses Published</p>
-                <p className="text-base sm:text-lg font-bold text-white mt-0.5">4 Courses</p>
-                <p className="text-[10px] text-blue-300 mt-0.5">Mathematics & Physics</p>
+                <p className="text-base sm:text-lg font-bold text-white mt-0.5">
+                  {stats.published} {stats.published === 1 ? "Course" : "Courses"}
+                </p>
+                <p className="text-[10px] text-emerald-400 mt-0.5">Live for learners</p>
               </div>
               <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
-                <p className="text-[10px] text-slate-400 font-medium">Pending Reviews</p>
-                <p className="text-base sm:text-lg font-bold text-white mt-0.5">14 Submissions</p>
-                <p className="text-[10px] text-amber-300 mt-0.5">Due today</p>
+                <p className="text-[10px] text-slate-400 font-medium">In Review</p>
+                <p className="text-base sm:text-lg font-bold text-white mt-0.5">
+                  {stats.inReview} {stats.inReview === 1 ? "Course" : "Courses"}
+                </p>
+                <p className="text-[10px] text-amber-300 mt-0.5">Institution &amp; admin review</p>
               </div>
               <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
-                <p className="text-[10px] text-slate-400 font-medium">Avg Completion Rate</p>
-                <p className="text-base sm:text-lg font-bold text-white mt-0.5">89%</p>
-                <p className="text-[10px] text-emerald-400 mt-0.5">+4% this month</p>
+                <p className="text-[10px] text-slate-400 font-medium">Draft Courses</p>
+                <p className="text-base sm:text-lg font-bold text-white mt-0.5">
+                  {stats.draft} {stats.draft === 1 ? "Course" : "Courses"}
+                </p>
+                <p className="text-[10px] text-blue-300 mt-0.5">Not yet submitted</p>
+              </div>
+              <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
+                <p className="text-[10px] text-slate-400 font-medium">Total Courses</p>
+                <p className="text-base sm:text-lg font-bold text-white mt-0.5">
+                  {stats.total} {stats.total === 1 ? "Course" : "Courses"}
+                </p>
+                <p className="text-[10px] text-emerald-400 mt-0.5">Across all statuses</p>
               </div>
             </div>
           </div>
@@ -306,13 +358,26 @@ export const EducatorDashboardScreen: React.FC<EducatorDashboardScreenProps> = (
           <div>
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-base font-bold text-slate-900">Your Active Classes</h2>
-              <button
-                type="button"
-                onClick={() => router.push(ROUTES.EDUCATOR_COURSES)}
-                className="text-xs font-semibold text-[#FF6000] hover:underline"
-              >
-                View all &rarr;
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={fetchCourses}
+                  disabled={coursesLoading}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${coursesLoading ? "animate-spin" : ""}`}
+                  />
+                  Refresh
+                </button>
+                <button
+                  type="button"
+                  onClick={() => router.push(ROUTES.EDUCATOR_COURSES)}
+                  className="text-xs font-semibold text-[#FF6000] hover:underline"
+                >
+                  View all &rarr;
+                </button>
+              </div>
             </div>
 
             {coursesLoading ? (
@@ -341,29 +406,44 @@ export const EducatorDashboardScreen: React.FC<EducatorDashboardScreenProps> = (
                       <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full uppercase tracking-wider">
                         {course.level}
                       </span>
-                      <span className="text-xs text-slate-400 font-medium">
-                        {course.status}
-                      </span>
+                      <StatusBadge status={course.status} size="sm" />
                     </div>
                     <h3 className="text-base font-bold text-slate-900">{course.title}</h3>
                     <p className="text-xs text-slate-500 mt-1">
                       Created {new Date(course.created_at).toLocaleDateString()}
                     </p>
 
-                    <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between">
-                      <div className="text-xs">
+                    <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                      <div className="text-xs min-w-0">
                         <span className="text-slate-400">Course ID: </span>
                         <span className="text-slate-800 font-bold text-xs truncate max-w-[120px]">
                           {course.id.slice(0, 8)}…
                         </span>
                       </div>
-                      <Link
-                        href={ROUTES.EDUCATOR_COURSES}
-                        className="text-xs font-bold text-[#FF6000] hover:text-[#E85500] flex items-center gap-1 cursor-pointer"
-                      >
-                        <span>Manage Class</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </Link>
+                      <div className="flex shrink-0 items-center gap-3">
+                        <Link
+                          href={
+                            course.status === "published"
+                              ? ROUTES.COURSE_DETAIL(course.id)
+                              : ROUTES.COURSE_PREVIEW(course.id)
+                          }
+                          className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 hover:text-[#C2410C] cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>
+                            {course.status === "published"
+                              ? "View Course"
+                              : "Preview"}
+                          </span>
+                        </Link>
+                        <Link
+                          href={ROUTES.EDUCATOR_COURSE_MANAGE(course.id)}
+                          className="text-xs font-bold text-[#FF6000] hover:text-[#E85500] flex items-center gap-1 cursor-pointer"
+                        >
+                          <span>Manage Class</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                      </div>
                     </div>
                   </div>
                 ))}
