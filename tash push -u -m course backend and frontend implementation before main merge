@@ -1,0 +1,72 @@
+[1mdiff --git a/backend/internal/api/http/router.go b/backend/internal/api/http/router.go[m
+[1mindex b6e916b..d580ecc 100644[m
+[1m--- a/backend/internal/api/http/router.go[m
+[1m+++ b/backend/internal/api/http/router.go[m
+[36m@@ -15,6 +15,9 @@[m [mimport ([m
+ 	adminService "github.com/adadiko-org/NEXT/backend/internal/modules/admin/service"[m
+ 	authRepo "github.com/adadiko-org/NEXT/backend/internal/modules/auth/repository"[m
+ 	authService "github.com/adadiko-org/NEXT/backend/internal/modules/auth/service"[m
+[32m+[m	[32mcourseHandler "github.com/adadiko-org/NEXT/backend/internal/modules/course"[m
+[32m+[m	[32mcourseRepo "github.com/adadiko-org/NEXT/backend/internal/modules/course/repository"[m
+[32m+[m	[32mcourseService "github.com/adadiko-org/NEXT/backend/internal/modules/course/service"[m
+ 	healthService "github.com/adadiko-org/NEXT/backend/internal/modules/health/service"[m
+ 	instRepo "github.com/adadiko-org/NEXT/backend/internal/modules/institution/repository"[m
+ 	instService "github.com/adadiko-org/NEXT/backend/internal/modules/institution/service"[m
+[36m@@ -93,8 +96,57 @@[m [mfunc NewRouter(cfg *config.Config, db *database.Database) *gin.Engine {[m
+ 			instGroup.Use(middleware.Authenticate(jwtManager))[m
+ 			iHandler.RegisterRoutes(instGroup)[m
+ 			iHandler.RegisterAdminRoutes(adminGroup)[m
+[32m+[m
+[32m+[m			[32m// Course module delivery[m
+[32m+[m			[32mcRepo := courseRepo.NewGormCourseRepository(db.DB)[m
+[32m+[m			[32mcSvc := courseService.NewService(cRepo)[m
+[32m+[m			[32mcHandler := courseHandler.NewHandler(cSvc)[m
+[32m+[m
+[32m+[m			[32mcoursePublic := apiV1.Group("/courses")[m
+[32m+[m			[32mcoursePublic.GET("", cHandler.ListCourses)[m
+[32m+[m			[32mcoursePublic.GET("/:id", cHandler.GetCourse)[m
+[32m+[m			[32mcoursePublic.GET("/:id/modules", cHandler.ListCourseModules)[m
+[32m+[m			[32mcoursePublic.GET("/:id/modules/:moduleId/lessons", cHandler.ListLessons)[m
+[32m+[m			[32mcoursePublic.GET("/:id/reviews", cHandler.ListCourseReviews)[m
+[32m+[m			[32mcoursePublic.GET("/:id/materials", cHandler.ListCourseMaterials)[m
+[32m+[m			[32mcoursePublic.GET("/:id/modules/:moduleId/lessons/:lessonId/materials", cHandler.ListLessonMaterials)[m
+[32m+[m
+[32m+[m			[32mcourseAuth := apiV1.Group("/courses")[m
+[32m+[m			[32mcourseAuth.Use(middleware.Authenticate(jwtManager))[m
+[32m+[m			[32mcourseAuth.POST("", cHandler.CreateCourse)[m
+[32m+[m			[32mcourseAuth.PUT("/:id", cHandler.UpdateCourse)[m
+[32m+[m			[32mcourseAuth.POST("/:id/publish", cHandler.PublishCourse)[m
+[32m+[m			[32mcourseAuth.POST("/:id/archive", cHandler.ArchiveCourse)[m
+[32m+[m			[32mcourseAuth.POST("/:id/modules", cHandler.CreateCourseModule)[m
+[32m+[m			[32mcourseAuth.PUT("/:id/modules/:moduleId", cHandler.UpdateCourseModule)[m
+[32m+[m			[32mcourseAuth.DELETE("/:id/modules/:moduleId", cHandler.DeleteCourseModule)[m
+[32m+[m			[32mcourseAuth.POST("/:id/modules/:moduleId/lessons", cHandler.CreateLesson)[m
+[32m+[m			[32mcourseAuth.PUT("/:id/modules/:moduleId/lessons/:lessonId", cHandler.UpdateLesson)[m
+[32m+[m			[32mcourseAuth.DELETE("/:id/modules/:moduleId/lessons/:lessonId", cHandler.DeleteLesson)[m
+[32m+[m			[32mcourseAuth.GET("/:id/modules/:moduleId/lessons/:lessonId", cHandler.GetLesson)[m
+[32m+[m			[32mcourseAuth.POST("/:id/enroll", cHandler.EnrollInCourse)[m
+[32m+[m			[32mcourseAuth.POST("/:id/reviews", cHandler.CreateReview)[m
+[32m+[m			[32mcourseAuth.PUT("/:id/reviews/:reviewId", cHandler.UpdateReview)[m
+[32m+[m			[32mcourseAuth.POST("/:id/materials", cHandler.CreateCourseMaterial)[m
+[32m+[m			[32mcourseAuth.DELETE("/:id/materials/:materialId", cHandler.DeleteCourseMaterial)[m
+[32m+[m			[32mcourseAuth.POST("/:id/modules/:moduleId/lessons/:lessonId/materials", cHandler.CreateLessonMaterial)[m
+[32m+[m			[32mcourseAuth.DELETE("/:id/modules/:moduleId/lessons/:lessonId/materials/:materialId", cHandler.DeleteLessonMaterial)[m
+[32m+[m
+[32m+[m			[32m// Enrollment module delivery (authenticated)[m
+[32m+[m			[32menrollmentAuth := apiV1.Group("/enrollments")[m
+[32m+[m			[32menrollmentAuth.Use(middleware.Authenticate(jwtManager))[m
+[32m+[m			[32menrollmentAuth.GET("", cHandler.ListEnrollments)[m
+[32m+[m			[32menrollmentAuth.GET("/:enrollmentId", cHandler.GetEnrollment)[m
+[32m+[m			[32menrollmentAuth.POST("/:enrollmentId/lessons/:lessonId/progress", cHandler.UpdateLessonProgress)[m
+[32m+[m			[32menrollmentAuth.GET("/:enrollmentId/lessons/:lessonId/progress", cHandler.GetLessonProgress)[m
+[32m+[m			[32menrollmentAuth.POST("/:enrollmentId/certificate", cHandler.IssueCertificate)[m
+[32m+[m			[32menrollmentAuth.GET("/:enrollmentId/certificate", cHandler.GetCertificate)[m
+ 		}[m
+ 	}[m
+ [m
+[32m+[m	[32mfor _, route := range router.Routes() {[m
+[32m+[m[32m    println(route.Method, route.Path)[m
+[32m+[m[32m}[m
+[32m+[m
+ 	return router[m
+ }[m
