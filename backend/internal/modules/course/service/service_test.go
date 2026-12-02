@@ -3197,6 +3197,116 @@ func TestListReviewHistoryAccess(t *testing.T) {
 	}
 }
 
+/* ---------- Status-display regression: institution approval must move
+   the course to pending_review, and the educator's list must show exactly
+   that status. The educator dashboard renders the status it receives, so
+   if this transition returned or stored anything else (e.g. the old
+   inst_pending_review), the dashboard would keep showing the course as
+   awaiting institution review after the institution had approved it. ---------- */
+
+func TestInstitutionApproveMovesCourseToPendingReview(t *testing.T) {
+	ctx := context.Background()
+	educatorID := uuid.New()
+	repID := uuid.New()
+	adminID := uuid.New()
+	institutionID := uuid.New()
+
+	repo := newMockCourseRepo()
+	addMembership(repo, institutionID, educatorID)
+	addMembership(repo, institutionID, repID)
+	repo.admins[adminID] = true
+	svc := service.NewService(repo)
+
+	course := newSubmittableCourse(repo, ctx, educatorID, institutionID, domain.CourseStatusDraft)
+
+	submitted, err := svc.SubmitCourseForInstitutionReview(ctx, educatorID, course.ID)
+	if err != nil {
+		t.Fatalf("submit for institution review failed: %v", err)
+	}
+	if submitted.Status != domain.CourseStatusInstitutionPendingReview {
+		t.Fatalf("submitted course status = %q, want %q", submitted.Status, domain.CourseStatusInstitutionPendingReview)
+	}
+
+	// Institution approval: inst_pending_review -> pending_review, and
+	// nothing else. The course is NOT published by this step.
+	approved, err := svc.ApproveCourseByInstitution(ctx, repID, institutionID, course.ID)
+	if err != nil {
+		t.Fatalf("institution approve failed: %v", err)
+	}
+	if approved.Status != domain.CourseStatusPendingReview {
+		t.Errorf("institution-approved course status = %q, want %q", approved.Status, domain.CourseStatusPendingReview)
+	}
+
+	// The persisted row itself must be pending_review (not just the
+	// returned copy): a re-read is what the educator dashboard list serves.
+	stored, err := repo.GetCourseByID(ctx, course.ID)
+	if err != nil {
+		t.Fatalf("re-reading institution-approved course failed: %v", err)
+	}
+	if stored.Status != domain.CourseStatusPendingReview {
+		t.Errorf("stored course status = %q, want %q", stored.Status, domain.CourseStatusPendingReview)
+	}
+
+	// The transition must be recorded in review history in order.
+	history, err := svc.GetCourseReviewHistory(ctx, course.ID, educatorID)
+	if err != nil {
+		t.Fatalf("GetCourseReviewHistory failed: %v", err)
+	}
+	if len(history) != 2 {
+		t.Fatalf("expected 2 history entries (submit + institution approve), got %d: %+v", len(history), history)
+	}
+	last := history[len(history)-1]
+	if last.PreviousStatus != domain.CourseStatusInstitutionPendingReview || last.NewStatus != domain.CourseStatusPendingReview {
+		t.Errorf("institution approve history = %q -> %q, want inst_pending_review -> pending_review", last.PreviousStatus, last.NewStatus)
+	}
+	if last.Decision != "institution_approved" {
+		t.Errorf("institution approve decision = %q, want institution_approved", last.Decision)
+	}
+	if last.ActorRole != "institution_representative" {
+		t.Errorf("institution approve actor role = %q, want institution_representative", last.ActorRole)
+	}
+
+	// The educator's own list (GET /courses?educator_id=<self>, the query
+	// both the educator courses page and the educator dashboard use) must
+	// show the course with status "pending_review".
+	filters := map[string]interface{}{"educator_id": educatorID.String()}
+	courses, total, err := svc.ListCourses(ctx, educatorID, true, 0, 100, filters)
+	if err != nil {
+		t.Fatalf("educator ListCourses failed: %v", err)
+	}
+	if total != 1 || len(courses) != 1 {
+		t.Fatalf("educator list = %d courses, want exactly the approved course", total)
+	}
+	if courses[0].Status != domain.CourseStatusPendingReview {
+		t.Errorf("educator list shows institution-approved course with status %q, want %q", courses[0].Status, domain.CourseStatusPendingReview)
+	}
+
+	// The owner can open the course directly and sees the same status.
+	got, err := svc.GetCourse(ctx, course.ID, educatorID)
+	if err != nil {
+		t.Fatalf("owner GetCourse failed: %v", err)
+	}
+	if got.Status != domain.CourseStatusPendingReview {
+		t.Errorf("owner GetCourse status = %q, want %q", got.Status, domain.CourseStatusPendingReview)
+	}
+
+	// Institution approval is not repeatable: the course is no longer
+	// awaiting institution review.
+	if _, err := svc.ApproveCourseByInstitution(ctx, repID, institutionID, course.ID); !errors.Is(err, service.ErrCourseNotInstitutionPendingReview) {
+		t.Errorf("second institution approve: expected ErrCourseNotInstitutionPendingReview, got %v", err)
+	}
+
+	// Two-stage flow is preserved: only the platform admin can now
+	// publish it, moving pending_review -> published.
+	published, err := svc.ApproveCourse(ctx, adminID, course.ID)
+	if err != nil {
+		t.Fatalf("platform admin approve after institution approve failed: %v", err)
+	}
+	if published.Status != domain.CourseStatusPublished {
+		t.Errorf("admin-approved course status = %q, want %q", published.Status, domain.CourseStatusPublished)
+	}
+}
+
 /* ---------- Issue 1 regression: admin approval -> published must be
    visible on the educator dashboard ---------- */
 

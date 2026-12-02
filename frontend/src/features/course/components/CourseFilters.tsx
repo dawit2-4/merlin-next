@@ -6,6 +6,7 @@ import { cn } from "@/utils/cn";
 import { StatusBadge } from "./StatusBadge";
 import { LevelBadge } from "./LevelBadge";
 import type { CourseStatus, CourseLevel, CourseAccessType } from "@/types/course";
+import { COURSE_STATUS, COURSE_STATUS_LABELS } from "@/types/course";
 
 interface CourseFiltersProps {
   status?: CourseStatus;
@@ -22,13 +23,26 @@ interface CourseFiltersProps {
   className?: string;
 }
 
+// Labels come from COURSE_STATUS_LABELS, the single source of truth.
+// The two review stages are separate options: institution approval moves
+// a course from one to the other, and the move must be visible.
 const STATUS_OPTIONS: { value: CourseStatus; label: string }[] = [
-  { value: "published", label: "Published" },
-  { value: "draft", label: "Draft" },
-  { value: "archived", label: "Archived" },
-  { value: "pending_review", label: "Pending Review" },
-  { value: "revision_required", label: "Revision Required" },
-  { value: "rejected", label: "Rejected" },
+  { value: COURSE_STATUS.PUBLISHED, label: COURSE_STATUS_LABELS.published },
+  { value: COURSE_STATUS.DRAFT, label: COURSE_STATUS_LABELS.draft },
+  { value: COURSE_STATUS.ARCHIVED, label: COURSE_STATUS_LABELS.archived },
+  {
+    value: COURSE_STATUS.INSTITUTION_PENDING_REVIEW,
+    label: COURSE_STATUS_LABELS.inst_pending_review,
+  },
+  {
+    value: COURSE_STATUS.PENDING_REVIEW,
+    label: COURSE_STATUS_LABELS.pending_review,
+  },
+  {
+    value: COURSE_STATUS.REVISION_REQUIRED,
+    label: COURSE_STATUS_LABELS.revision_required,
+  },
+  { value: COURSE_STATUS.REJECTED, label: COURSE_STATUS_LABELS.rejected },
 ];
 
 const LEVEL_OPTIONS: { value: CourseLevel; label: string }[] = [

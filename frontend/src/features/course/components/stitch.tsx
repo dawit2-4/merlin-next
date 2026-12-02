@@ -217,6 +217,10 @@ export const ReadinessChecklist: React.FC<{
  * Stitch screen 10 — review tracking pipeline.
  * Stages are derived only from the real course status; there is no
  * compliance score or event log in the backend, so none is shown.
+ * The two review stages are separate stages: institution approval moves
+ * a course from "Institution Review" to "Platform Approval", and the
+ * pipeline must move with it. They used to share one stage, so an
+ * institution approval left the pipeline showing the same current stage.
  */
 export const REVIEW_STAGES: {
   id: string;
@@ -227,7 +231,12 @@ export const REVIEW_STAGES: {
   {
     id: "institution",
     label: "Institution Review",
-    statuses: ["pending_review", "inst_pending_review"],
+    statuses: ["inst_pending_review"],
+  },
+  {
+    id: "platform",
+    label: "Platform Approval",
+    statuses: ["pending_review"],
   },
   {
     id: "decision",

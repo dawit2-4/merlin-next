@@ -97,20 +97,21 @@ export const EducatorDashboardScreen: React.FC<EducatorDashboardScreenProps> = (
     return () => window.removeEventListener("focus", handleFocus);
   }, [fetchCourses]);
 
-  // Stats are computed from the real course list only. They used to be
-  // hardcoded ("4 Courses" published, "48 Students", "14 Submissions",
-  // "89%"), so a platform-admin approval never changed anything on this
-  // screen — that was the reported bug. No enrollment/completion totals
-  // are available from the API, so only real course-status counts are
-  // shown; nothing is invented.
+  // Stats are computed from the real course list only. The two review
+  // stages are counted separately — institution approval moves a course
+  // from inst_pending_review to pending_review, and that move must be
+  // visible here. They used to be summed into one "In Review" card, so
+  // an institution approval changed nothing on this screen even though
+  // the backend status had changed.
   const stats = useMemo(
     () => ({
       total: courses.length,
       published: courses.filter((c) => c.status === "published").length,
-      inReview: courses.filter(
-        (c) =>
-          c.status === "pending_review" ||
-          c.status === "inst_pending_review",
+      awaitingInstitution: courses.filter(
+        (c) => c.status === "inst_pending_review",
+      ).length,
+      awaitingPlatform: courses.filter(
+        (c) => c.status === "pending_review",
       ).length,
       draft: courses.filter((c) => c.status === "draft").length,
     }),
@@ -322,7 +323,7 @@ export const EducatorDashboardScreen: React.FC<EducatorDashboardScreenProps> = (
             </div>
 
             {/* Quick Metrics — real counts from the educator's courses */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-6 border-t border-white/10">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-6 pt-6 border-t border-white/10">
               <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
                 <p className="text-[10px] text-slate-400 font-medium">Courses Published</p>
                 <p className="text-base sm:text-lg font-bold text-white mt-0.5">
@@ -331,11 +332,18 @@ export const EducatorDashboardScreen: React.FC<EducatorDashboardScreenProps> = (
                 <p className="text-[10px] text-emerald-400 mt-0.5">Live for learners</p>
               </div>
               <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
-                <p className="text-[10px] text-slate-400 font-medium">In Review</p>
+                <p className="text-[10px] text-slate-400 font-medium">Awaiting Institution Review</p>
                 <p className="text-base sm:text-lg font-bold text-white mt-0.5">
-                  {stats.inReview} {stats.inReview === 1 ? "Course" : "Courses"}
+                  {stats.awaitingInstitution} {stats.awaitingInstitution === 1 ? "Course" : "Courses"}
                 </p>
-                <p className="text-[10px] text-amber-300 mt-0.5">Institution &amp; admin review</p>
+                <p className="text-[10px] text-amber-300 mt-0.5">With your institution</p>
+              </div>
+              <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
+                <p className="text-[10px] text-slate-400 font-medium">Awaiting Platform Approval</p>
+                <p className="text-base sm:text-lg font-bold text-white mt-0.5">
+                  {stats.awaitingPlatform} {stats.awaitingPlatform === 1 ? "Course" : "Courses"}
+                </p>
+                <p className="text-[10px] text-amber-300 mt-0.5">With the platform admin</p>
               </div>
               <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
                 <p className="text-[10px] text-slate-400 font-medium">Draft Courses</p>

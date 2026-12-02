@@ -943,8 +943,8 @@ export const InstitutionDashboardScreen: React.FC<
                   {(
                     [
                       { id: "all", label: "All" },
-                      { id: "inst_pending_review", label: "Institution review" },
-                      { id: "pending_review", label: "Admin review" },
+                      { id: "inst_pending_review", label: "Awaiting Institution Review" },
+                      { id: "pending_review", label: "Awaiting Platform Approval" },
                     ] as const
                   ).map((tab) => (
                     <button
@@ -982,7 +982,7 @@ export const InstitutionDashboardScreen: React.FC<
                 <div className="bg-white rounded-3xl p-12 border border-slate-200/80 shadow-xs text-center">
                   <FileCheck className="w-12 h-12 text-slate-300 mx-auto mb-4" />
                   <h3 className="font-heading font-bold text-lg text-slate-900 mb-2">
-                    No Courses Pending Review
+                    No Courses Awaiting Institution Review
                   </h3>
                   <p className="text-slate-500 text-sm max-w-md mx-auto">
                     All courses have been reviewed. New submissions will appear here.

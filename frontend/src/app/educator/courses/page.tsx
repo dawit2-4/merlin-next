@@ -37,6 +37,7 @@ type CourseStatus =
   | "draft"
   | "archived"
   | "pending_review"
+  | "inst_pending_review"
   | "revision_required"
   | "rejected";
 
@@ -56,12 +57,18 @@ const inputStyles =
 const filterChipStyles =
   "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#FFF7ED] text-[#C2410C] ring-1 ring-[#FF7A00]/30 hover:bg-[#FFEDD5] transition-colors";
 
+// The two review stages are separate tabs with the exact labels from
+// COURSE_STATUS_LABELS — institution approval moves a course from the
+// "Awaiting Institution Review" tab to the "Awaiting Platform Approval"
+// tab. They used to share one "Pending Review" tab, so the move was
+// invisible here too.
 const STATUS_TABS: { id: CourseStatus; label: string }[] = [
   { id: "all", label: "All Courses" },
   { id: "published", label: "Published" },
   { id: "draft", label: "Draft" },
-  { id: "pending_review", label: "Pending Review" },
-  { id: "revision_required", label: "Revision Required" },
+  { id: "inst_pending_review", label: "Awaiting Institution Review" },
+  { id: "pending_review", label: "Awaiting Platform Approval" },
+  { id: "revision_required", label: "Revision Requested" },
   { id: "rejected", label: "Rejected" },
   { id: "archived", label: "Archived" },
 ];
@@ -107,8 +114,9 @@ export default function EducatorCoursesPage() {
       pending_review: courses.filter((c) => c.status === "pending_review")
         .length,
       // Institution review is the status the educator submit path actually
-      // sets (backend: inst_pending_review); it counts as pending review
-      // in the educator list, alongside admin pending_review.
+      // sets (backend: inst_pending_review). It is counted separately from
+      // admin pending_review — institution approval moves the course
+      // between the two, and the move must be visible in the tabs below.
       inst_pending_review: courses.filter(
         (c) => c.status === "inst_pending_review",
       ).length,
@@ -148,18 +156,11 @@ export default function EducatorCoursesPage() {
           }
         }
 
-        // The "Pending Review" filter covers both backend review
-        // statuses: admin pending_review and institution
-        // inst_pending_review. Other filters match exactly.
+        // Each status tab matches exactly one backend status. The two
+        // review stages are separate tabs (see STATUS_TABS), so a course
+        // moves tab when the institution approves it.
         if (statusFilter !== "all") {
-          if (statusFilter === "pending_review") {
-            if (
-              course.status !== "pending_review" &&
-              course.status !== "inst_pending_review"
-            ) {
-              return false;
-            }
-          } else if (course.status !== statusFilter) {
+          if (course.status !== statusFilter) {
             return false;
           }
         }
@@ -518,11 +519,7 @@ export default function EducatorCoursesPage() {
                 const count =
                   tab.id === "all"
                     ? stats.total
-                    : tab.id === "pending_review"
-                      // Pending Review tab counts both backend review
-                      // statuses (pending_review + inst_pending_review).
-                      ? stats.pending_review + stats.inst_pending_review
-                      : (stats[tab.id as keyof typeof stats] ?? 0);
+                    : (stats[tab.id as keyof typeof stats] ?? 0);
                 const active = statusFilter === tab.id;
                 return (
                   <button

@@ -3,6 +3,7 @@
 import React from "react";
 import { cn } from "@/utils/cn";
 import { CheckCircle2, FileText, Archive, Clock, AlertCircle, XCircle } from "lucide-react";
+import { COURSE_STATUS_LABELS } from "@/types/course";
 
 export type CourseStatus =
   | "published"
@@ -31,7 +32,9 @@ const sizeClasses: Record<BadgeSize, string> = {
 
 const statusConfig = {
   published: {
-    label: "Published",
+    // Labels come from COURSE_STATUS_LABELS (types/course.ts), the single
+    // source of truth — do not hardcode a different label here.
+    label: COURSE_STATUS_LABELS.published,
     icon: CheckCircle2,
     bg: "bg-[#059669]/10 text-[#059669] ring-1 ring-[#059669]/30",
     border: "border-[#059669]/30",
@@ -39,7 +42,7 @@ const statusConfig = {
     outline: "border-[#059669] text-[#059669]",
   },
   draft: {
-    label: "Draft",
+    label: COURSE_STATUS_LABELS.draft,
     icon: FileText,
     bg: "bg-[#D97706]/10 text-[#D97706] ring-1 ring-[#D97706]/30",
     border: "border-[#D97706]/30",
@@ -47,7 +50,7 @@ const statusConfig = {
     outline: "border-[#D97706] text-[#D97706]",
   },
   archived: {
-    label: "Archived",
+    label: COURSE_STATUS_LABELS.archived,
     icon: Archive,
     bg: "bg-[#64748B]/10 text-[#64748B] ring-1 ring-[#64748B]/30",
     border: "border-[#64748B]/30",
@@ -55,7 +58,7 @@ const statusConfig = {
     outline: "border-[#64748B] text-[#64748B]",
   },
   pending_review: {
-    label: "Pending Review",
+    label: COURSE_STATUS_LABELS.pending_review,
     icon: Clock,
     bg: "bg-[#4F46E5]/10 text-[#4F46E5] ring-1 ring-[#4F46E5]/30",
     border: "border-[#4F46E5]/30",
@@ -63,7 +66,7 @@ const statusConfig = {
     outline: "border-[#4F46E5] text-[#4F46E5]",
   },
   inst_pending_review: {
-    label: "Institution Review",
+    label: COURSE_STATUS_LABELS.inst_pending_review,
     icon: Clock,
     bg: "bg-[#4F46E5]/10 text-[#4F46E5] ring-1 ring-[#4F46E5]/30",
     border: "border-[#4F46E5]/30",
@@ -71,7 +74,7 @@ const statusConfig = {
     outline: "border-[#4F46E5] text-[#4F46E5]",
   },
   revision_required: {
-    label: "Revision Required",
+    label: COURSE_STATUS_LABELS.revision_required,
     icon: AlertCircle,
     bg: "bg-[#D97706]/10 text-[#D97706] ring-1 ring-[#D97706]/30",
     border: "border-[#D97706]/30",
@@ -79,7 +82,7 @@ const statusConfig = {
     outline: "border-[#D97706] text-[#D97706]",
   },
   rejected: {
-    label: "Rejected",
+    label: COURSE_STATUS_LABELS.rejected,
     icon: XCircle,
     bg: "bg-[#DC2626]/10 text-[#DC2626] ring-1 ring-[#DC2626]/30",
     border: "border-[#DC2626]/30",

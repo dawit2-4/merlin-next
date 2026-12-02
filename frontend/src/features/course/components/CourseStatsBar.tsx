@@ -19,8 +19,10 @@ interface CourseStatsBarProps {
   archived: number;
   pending_review?: number;
   // Courses in institution review (backend status inst_pending_review,
-  // set by the educator submit path). Counted together with
-  // pending_review in the "In Review" card.
+  // set by the educator submit path). The two review stages are counted
+  // separately — institution approval moves a course from one to the
+  // other, and that move must be visible. They used to be summed into
+  // one "In Review" card, so an institution approval changed nothing.
   inst_pending_review?: number;
   revision_required?: number;
   rejected?: number;
@@ -46,7 +48,7 @@ export const CourseStatsBar: React.FC<CourseStatsBarProps> = ({
 }) => (
   <div
     className={cn(
-      "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6",
+      "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4",
       className,
     )}
     role="region"
@@ -74,10 +76,17 @@ export const CourseStatsBar: React.FC<CourseStatsBarProps> = ({
       accent="bg-[#D97706]/10 text-[#D97706]"
     />
     <StitchStatCard
-      label="In Review"
-      value={pending_review + inst_pending_review}
+      label="Awaiting Institution Review"
+      value={inst_pending_review}
       icon={<Clock className="h-4 w-4" />}
-      sub={`${pending_review + inst_pending_review} pending · ${revision_required} revision`}
+      sub="With your institution"
+      accent="bg-[#4F46E5]/10 text-[#4F46E5]"
+    />
+    <StitchStatCard
+      label="Awaiting Platform Approval"
+      value={pending_review}
+      icon={<Clock className="h-4 w-4" />}
+      sub={`${pending_review} pending · ${revision_required} revision`}
       accent="bg-[#4F46E5]/10 text-[#4F46E5]"
     />
     <StitchStatCard

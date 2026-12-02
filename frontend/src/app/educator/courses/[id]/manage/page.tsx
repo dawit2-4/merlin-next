@@ -61,6 +61,7 @@ import type {
   LessonMaterial,
 } from "@/types/course";
 import {
+  getCourseStatusLabel,
   isCourseEditable,
   isCourseUnderReview,
 } from "@/types/course";
@@ -1024,7 +1025,7 @@ export default function EducatorCourseManagePage() {
                       <>
                         <div className="inline-flex items-center gap-2 rounded-[12px] border border-[#D97706]/30 bg-[#D97706]/5 px-4 py-2.5 text-sm font-semibold text-[#D97706]">
                           <Clock size={16} />
-                          Awaiting review
+                          {getCourseStatusLabel(courseStatus)}
                         </div>
                         <button
                           type="button"
@@ -1489,8 +1490,9 @@ export default function EducatorCourseManagePage() {
             {isUnderReview && (
               <section className="rounded-[12px] border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6">
                 <p className="text-sm leading-6 text-[#475569]">
-                  Your course is awaiting institution review. Editing is
-                  disabled until the review is complete.
+                  {courseStatus === "pending_review"
+                    ? "Your course has been approved by your institution and is awaiting platform approval. Editing is disabled until the review is complete."
+                    : "Your course is awaiting institution review. Editing is disabled until the review is complete."}
                 </p>
               </section>
             )}

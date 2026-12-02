@@ -18,6 +18,34 @@ export const COURSE_STATUS = {
 
 export type CourseStatus = (typeof COURSE_STATUS)[keyof typeof COURSE_STATUS];
 
+/**
+ * The single source of truth for how a course status is displayed to the
+ * user. Every status-dependent component (StatusBadge, dashboard stats,
+ * My Courses tabs/filters, CourseStatsBar, CourseFilters, manage page,
+ * review pipeline) must use these labels instead of its own copy, so the
+ * two review stages can never collapse into one generic "Under Review" /
+ * "Pending Review" bucket again: institution approval moves a course
+ * from inst_pending_review to pending_review, and the label must change
+ * with it — "Awaiting Institution Review" -> "Awaiting Platform Approval".
+ */
+export const COURSE_STATUS_LABELS: Record<CourseStatus, string> = {
+  [COURSE_STATUS.DRAFT]: "Draft",
+  [COURSE_STATUS.PUBLISHED]: "Published",
+  [COURSE_STATUS.ARCHIVED]: "Archived",
+  [COURSE_STATUS.PENDING_REVIEW]: "Awaiting Platform Approval",
+  [COURSE_STATUS.INSTITUTION_PENDING_REVIEW]: "Awaiting Institution Review",
+  [COURSE_STATUS.REVISION_REQUIRED]: "Revision Requested",
+  [COURSE_STATUS.REJECTED]: "Rejected",
+} as const;
+
+export function getCourseStatusLabel(status?: string | null): string {
+  if (!status) return COURSE_STATUS_LABELS[COURSE_STATUS.DRAFT];
+  return (
+    (COURSE_STATUS_LABELS as Record<string, string>)[status] ??
+    COURSE_STATUS_LABELS[COURSE_STATUS.DRAFT]
+  );
+}
+
 export const COURSE_LEVEL = {
   BEGINNER: "beginner",
   INTERMEDIATE: "intermediate",
