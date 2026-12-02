@@ -1,7 +1,37 @@
 import type { Metadata } from "next";
+import {
+  Plus_Jakarta_Sans,
+  JetBrains_Mono,
+  Noto_Sans_Ethiopic,
+  Noto_Sans_Arabic,
+} from "next/font/google";
 import localFont from "next/font/local";
 import "./globals.css";
 import { AuthProvider } from "@/store/AuthContext";
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-plus-jakarta",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["500", "600"],
+  variable: "--font-jetbrains-mono",
+});
+
+const notoEthiopic = Noto_Sans_Ethiopic({
+  subsets: ["ethiopic"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-ethiopic",
+});
+
+const notoArabic = Noto_Sans_Arabic({
+  subsets: ["arabic"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-arabic",
+});
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff",
@@ -27,7 +57,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="scroll-smooth">
+    <html
+      lang="en"
+      dir="ltr"
+      className={`scroll-smooth ${plusJakarta.variable} ${jetbrainsMono.variable} ${notoEthiopic.variable} ${notoArabic.variable}`}
+    >
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen bg-white text-brand-dark`}>
         <AuthProvider>{children}</AuthProvider>
       </body>
