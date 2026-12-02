@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import {
   GraduationCap,
   LayoutDashboard,
@@ -13,7 +13,6 @@ import {
   FileText,
   ShieldCheck,
   Settings,
-  ChevronDown,
   X,
 } from 'lucide-react';
 import { useInstitution } from '@/store/InstitutionContext';
@@ -23,34 +22,17 @@ export function Sidebar() {
   const {
     activeView,
     switchView,
-    openLearnerProfile,
-    openEditLearner,
-    selectedLearnerId,
-    openEducatorProfile,
-    openEditEducator,
-    selectedEducatorId,
     sidebarCollapsed,
     mobileDrawerOpen,
     setMobileDrawerOpen,
     institution,
   } = useInstitution();
 
-  const [learnersOpen, setLearnersOpen] = useState(true);
-  const [educatorsOpen, setEducatorsOpen] = useState(false);
-  const [contentOpen, setContentOpen] = useState(false);
-
   const navItemClass = (isActive: boolean) =>
     `flex items-center gap-3 px-3 py-2 min-h-[44px] rounded border-s-[3px] text-sm font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
       isActive
         ? 'bg-chrome-active text-on-chrome border-primary'
         : 'text-chrome-muted border-transparent hover:bg-chrome-active hover:text-on-chrome'
-    }`;
-
-  const subItemClass = (isActive: boolean) =>
-    `flex items-center gap-2 px-3 py-1.5 min-h-[36px] rounded text-sm transition-colors duration-150 ${
-      isActive
-        ? 'bg-chrome-active text-on-chrome font-semibold'
-        : 'text-chrome-muted hover:bg-chrome-active hover:text-on-chrome'
     }`;
 
   const handleNav = (view: ViewId, label: string) => {
@@ -160,160 +142,34 @@ export function Sidebar() {
               </p>
             )}
             <ul className="flex flex-col gap-1">
-              {/* Learner Management */}
+              {/* Learner Management - Direct link to All Learners */}
               <li>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (sidebarCollapsed) {
-                      handleNav('learners-all', 'All Learners');
-                    } else {
-                      setLearnersOpen((v) => !v);
-                    }
-                  }}
-                  aria-expanded={learnersOpen}
-                  title="Learner Management"
-                  className={`w-full flex items-center justify-between gap-3 px-3 py-2 min-h-[44px] rounded border-s-[3px] text-sm font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
-                    activeView.startsWith('learners-')
-                      ? 'text-on-chrome border-primary bg-chrome-active/60'
-                      : 'text-chrome-muted border-transparent hover:bg-chrome-active hover:text-on-chrome'
-                  }`}
+                  onClick={() => handleNav('learners-all', 'All Learners')}
+                  title="All Learners"
+                  className={`w-full ${navItemClass(
+                    activeView === 'learners-all' || activeView === 'learners-add' || activeView === 'learners-edit' || activeView === 'learners-profile'
+                  )}`}
                 >
-                  <span className="flex items-center gap-3 min-w-0">
-                    <Users className="w-5 h-5 shrink-0" aria-hidden="true" />
-                    {!sidebarCollapsed && <span className="truncate">Learner Management</span>}
-                  </span>
-                  {!sidebarCollapsed && (
-                    <ChevronDown
-                      className={`w-4 h-4 shrink-0 transition-transform duration-150 ${
-                        learnersOpen ? 'rotate-0' : '-rotate-90 rtl:rotate-90'
-                      }`}
-                      aria-hidden="true"
-                    />
-                  )}
+                  <Users className={`w-5 h-5 shrink-0 ${activeView.startsWith('learners-') ? 'text-primary' : ''}`} aria-hidden="true" />
+                  {!sidebarCollapsed && <span className="truncate">Learner Management</span>}
                 </button>
-                {!sidebarCollapsed && learnersOpen && (
-                  <ul className="mt-1 ps-6 flex flex-col gap-1">
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => handleNav('learners-all', 'All Learners')}
-                        className={`w-full ${subItemClass(activeView === 'learners-all')}`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60 shrink-0" />
-                        <span>All Learners</span>
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => handleNav('learners-add', 'Add Learner')}
-                        className={`w-full ${subItemClass(activeView === 'learners-add')}`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60 shrink-0" />
-                        <span>Add Learner</span>
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => openEditLearner(selectedLearnerId)}
-                        className={`w-full ${subItemClass(activeView === 'learners-edit')}`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60 shrink-0" />
-                        <span>Edit Learner</span>
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => openLearnerProfile(selectedLearnerId)}
-                        className={`w-full ${subItemClass(activeView === 'learners-profile')}`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60 shrink-0" />
-                        <span>Learner Profile</span>
-                      </button>
-                    </li>
-                  </ul>
-                )}
               </li>
 
-              {/* Educator Management */}
+              {/* Educator Management - Direct link to All Educators */}
               <li>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (sidebarCollapsed) {
-                      handleNav('educators-all', 'All Educators');
-                    } else {
-                      setEducatorsOpen((v) => !v);
-                    }
-                  }}
-                  aria-expanded={educatorsOpen}
-                  title="Educator Management"
-                  className={`w-full flex items-center justify-between gap-3 px-3 py-2 min-h-[44px] rounded border-s-[3px] text-sm font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
-                    activeView.startsWith('educators-')
-                      ? 'text-on-chrome border-primary bg-chrome-active/60'
-                      : 'text-chrome-muted border-transparent hover:bg-chrome-active hover:text-on-chrome'
-                  }`}
+                  onClick={() => handleNav('educators-all', 'All Educators')}
+                  title="All Educators"
+                  className={`w-full ${navItemClass(
+                    activeView === 'educators-all' || activeView === 'educators-add' || activeView === 'educators-edit' || activeView === 'educators-profile'
+                  )}`}
                 >
-                  <span className="flex items-center gap-3 min-w-0">
-                    <IdCard className="w-5 h-5 shrink-0" aria-hidden="true" />
-                    {!sidebarCollapsed && <span className="truncate">Educator Management</span>}
-                  </span>
-                  {!sidebarCollapsed && (
-                    <ChevronDown
-                      className={`w-4 h-4 shrink-0 transition-transform duration-150 ${
-                        educatorsOpen ? 'rotate-0' : '-rotate-90 rtl:rotate-90'
-                      }`}
-                      aria-hidden="true"
-                    />
-                  )}
+                  <IdCard className={`w-5 h-5 shrink-0 ${activeView.startsWith('educators-') ? 'text-primary' : ''}`} aria-hidden="true" />
+                  {!sidebarCollapsed && <span className="truncate">Educator Management</span>}
                 </button>
-                {!sidebarCollapsed && educatorsOpen && (
-                  <ul className="mt-1 ps-6 flex flex-col gap-1">
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => handleNav('educators-all', 'All Educators')}
-                        className={`w-full ${subItemClass(activeView === 'educators-all')}`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60 shrink-0" />
-                        <span>All Educators</span>
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => handleNav('educators-add', 'Add Educator')}
-                        className={`w-full ${subItemClass(activeView === 'educators-add')}`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60 shrink-0" />
-                        <span>Add Educator</span>
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => openEditEducator(selectedEducatorId)}
-                        className={`w-full ${subItemClass(activeView === 'educators-edit')}`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60 shrink-0" />
-                        <span>Edit Educator</span>
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => openEducatorProfile(selectedEducatorId)}
-                        className={`w-full ${subItemClass(activeView === 'educators-profile')}`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60 shrink-0" />
-                        <span>Educator Profile</span>
-                      </button>
-                    </li>
-                  </ul>
-                )}
               </li>
 
               {/* Academic Content */}
