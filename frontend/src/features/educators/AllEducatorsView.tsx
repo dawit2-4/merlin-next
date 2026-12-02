@@ -13,10 +13,6 @@ export function AllEducatorsView() {
   const [deptFilter, setDeptFilter] = useState('all');
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('table');
 
-  const fullTimeCount = 93 + educators.filter((e) => e.type === 'Full-Time').length;
-  const partTimeCount = 51 + educators.filter((e) => e.type === 'Part-Time').length;
-  const totalCount = fullTimeCount + partTimeCount;
-
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return educators.filter((e) => {
@@ -49,112 +45,6 @@ export function AllEducatorsView() {
           <UserPlus className="w-4 h-4" aria-hidden="true" />
           <span>Add Educator</span>
         </button>
-      </section>
-
-      {/* 4-Card Educator KPI Strip */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
-        <article className="bg-light-surface border border-light-border rounded-xl p-4 flex flex-col justify-between gap-2">
-          <p className="text-xs font-semibold uppercase tracking-wider text-light-on-surface-muted">
-            Total Educators
-          </p>
-          <p className="text-[28px] leading-9 font-bold text-light-on-surface tabular-nums">
-            {totalCount}
-          </p>
-          <span className="inline-flex self-start items-center px-2 py-0.5 rounded-full bg-success-tint text-on-success-tint text-xs font-medium">
-            +6 this month
-          </span>
-          <div className="w-full h-1.5 bg-light-border rounded-full overflow-hidden">
-            <div className="h-full bg-indigo-accent rounded-full" style={{ width: '82%' }} />
-          </div>
-        </article>
-
-        <article className="bg-light-surface border border-light-border rounded-xl p-4 flex flex-col justify-between gap-2">
-          <p className="text-xs font-semibold uppercase tracking-wider text-light-on-surface-muted">
-            Full-Time
-          </p>
-          <p className="text-[28px] leading-9 font-bold text-light-on-surface tabular-nums">
-            {fullTimeCount}
-          </p>
-          <span className="inline-flex self-start items-center px-2 py-0.5 rounded-full bg-success-tint text-on-success-tint text-xs font-medium">
-            +4 this month
-          </span>
-          <div className="w-full h-1.5 bg-light-border rounded-full overflow-hidden">
-            <div className="h-full bg-success rounded-full" style={{ width: '65%' }} />
-          </div>
-        </article>
-
-        <article className="bg-light-surface border border-light-border rounded-xl p-4 flex flex-col justify-between gap-2">
-          <p className="text-xs font-semibold uppercase tracking-wider text-light-on-surface-muted">
-            Part-Time
-          </p>
-          <p className="text-[28px] leading-9 font-bold text-light-on-surface tabular-nums">
-            {partTimeCount}
-          </p>
-          <span className="inline-flex self-start items-center px-2 py-0.5 rounded-full bg-warning-tint text-on-warning-tint text-xs font-medium">
-            +2 this month
-          </span>
-          <div className="w-full h-1.5 bg-light-border rounded-full overflow-hidden">
-            <div className="h-full bg-primary rounded-full" style={{ width: '35%' }} />
-          </div>
-        </article>
-
-        <article className="bg-light-surface border border-light-border rounded-xl p-4 flex flex-col justify-between gap-2">
-          <p className="text-xs font-semibold uppercase tracking-wider text-light-on-surface-muted">
-            Departments
-          </p>
-          <p className="text-[28px] leading-9 font-bold text-light-on-surface tabular-nums">14</p>
-          <span className="inline-flex self-start items-center px-2 py-0.5 rounded-full bg-indigo-tint text-on-indigo-tint text-xs font-medium">
-            All staffed
-          </span>
-          <div className="w-full h-1.5 bg-light-border rounded-full overflow-hidden">
-            <div className="h-full bg-indigo-accent rounded-full" style={{ width: '100%' }} />
-          </div>
-        </article>
-      </section>
-
-      {/* Featured Educators 4-Card Row */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
-        {educators.slice(0, 4).map((e) => (
-          <article
-            key={e.id}
-            className="bg-light-surface border border-light-border rounded-xl p-6 flex flex-col items-center text-center gap-3"
-          >
-            <span
-              className={`w-16 h-16 rounded-full ${e.avatarBg} text-xl font-semibold flex items-center justify-center`}
-            >
-              {getInitials(e.name)}
-            </span>
-            <div>
-              <h3 className="text-lg font-semibold text-light-on-surface">{e.name}</h3>
-              <p className="text-sm text-light-on-surface-secondary">{e.dept}</p>
-            </div>
-            <span
-              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                e.type === 'Full-Time'
-                  ? 'bg-success-tint text-on-success-tint'
-                  : 'bg-warning-tint text-on-warning-tint'
-              }`}
-            >
-              {e.type}
-            </span>
-            <div className="w-full flex items-center gap-2 mt-auto pt-2">
-              <button
-                type="button"
-                onClick={() => openEducatorProfile(e.id)}
-                className="flex-1 min-h-[36px] px-3 rounded border border-primary-hover text-primary-hover text-sm font-semibold hover:bg-primary-tint/40 whitespace-nowrap"
-              >
-                View Profile
-              </button>
-              <button
-                type="button"
-                onClick={() => openEditEducator(e.id)}
-                className="min-h-[36px] px-3 rounded border border-light-border-strong bg-light-surface text-light-on-surface text-sm font-semibold hover:bg-light-surface-subtle whitespace-nowrap"
-              >
-                Edit
-              </button>
-            </div>
-          </article>
-        ))}
       </section>
 
       {/* Educators Directory - Grid / Table View */}
