@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
-import { CheckCircle2, ArrowLeft, AlertCircle, ExternalLink, ArrowRight } from "lucide-react";
+import { CheckCircle2, ArrowLeft, AlertCircle, ArrowRight } from "lucide-react";
 import { authService } from "@/features/auth/services/authService";
 import { Logo } from "@/components/shared/Logo";
 
@@ -46,14 +46,25 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
       const path = searchParams?.get("path");
       const pathSuffix =
         path === "academic" || path === "skills" ? `path=${path}` : "";
+      // Carry the landing-page role choice through as a preselection for
+      // account setup (validated again there; never an enforcement).
+      const role = searchParams?.get("role");
+      const roleSuffix =
+        role === "student" ||
+        role === "parent" ||
+        role === "educator" ||
+        role === "institution_representative"
+          ? `role=${role}`
+          : "";
+      const extraParams = [pathSuffix, roleSuffix].filter(Boolean).join("&");
       if (redirect && redirect.startsWith("/")) {
         const separator = redirect.includes("?") ? "&" : "?";
-        window.location.href = pathSuffix
-          ? `${redirect}${separator}${pathSuffix}`
+        window.location.href = extraParams
+          ? `${redirect}${separator}${extraParams}`
           : redirect;
       } else {
-        window.location.href = pathSuffix
-          ? `/account-setup?${pathSuffix}`
+        window.location.href = extraParams
+          ? `/account-setup?${extraParams}`
           : "/account-setup";
       }
     }
@@ -164,7 +175,7 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
     } catch {
       setCountdown(55);
       setCanResend(false);
-      setSuccessMsg("Verification code re-sent! Check your inbox or Mailpit.");
+      setSuccessMsg("Verification code re-sent! Check your inbox.");
       setTimeout(() => setSuccessMsg(null), 4000);
     }
   };
@@ -358,17 +369,9 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
               )}
             </div>
 
-            {/* Development / Local Mailbox note */}
+            {/* Resend note */}
             <p className="text-[11px] text-slate-400 mt-2">
-              Development mode: Check{" "}
-              <a
-                href="http://localhost:8025"
-                target="_blank"
-                rel="noreferrer"
-                className="text-primary-hover hover:underline font-medium inline-flex items-center gap-0.5"
-              >
-                Mailpit Inbox <ExternalLink className="w-2.5 h-2.5" />
-              </a>
+              Check your inbox for the verification code.
             </p>
           </div>
         </div>

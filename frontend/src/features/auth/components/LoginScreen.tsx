@@ -12,13 +12,36 @@ import { Logo } from "@/components/shared/Logo";
  * The learning path chosen on the landing page (`?path=academic|skills`).
  * It is carried through register -> verify-email -> account-setup so the
  * onboarding flow knows which path the learner picked. Only the two known
- * values are forwarded; anything else is dropped. The same choice is also
- * stored in localStorage (`adadinext_selected_path`) by ChoosePathSection.
+ * values are forwarded; anything else is dropped.
+ *
+ * NOTE (Phase 1): the landing no longer writes this — the path-choice
+ * section was replaced by pillar exploration cards and nothing stores
+ * `adadinext_selected_path` anymore. This forwarding is kept as-is
+ * (harmless) so an old `?path=` link still flows through unchanged.
  */
 function getLearningPathSuffix(): string {
   if (typeof window === "undefined") return "";
   const path = new URLSearchParams(window.location.search).get("path");
   return path === "academic" || path === "skills" ? `&path=${path}` : "";
+}
+
+/**
+ * The role chosen on the landing page (`?role=student|parent|educator|
+ * institution_representative`). It is carried through register ->
+ * verify-email -> account-setup so `FinishAccountSetupScreen` can use it
+ * as an initial preselection only. Only the known values are forwarded;
+ * anything else is dropped. The screen itself validates the value again
+ * and the user can still change the role — this is never an enforcement.
+ */
+function getRoleSuffix(): string {
+  if (typeof window === "undefined") return "";
+  const role = new URLSearchParams(window.location.search).get("role");
+  return role === "student" ||
+    role === "parent" ||
+    role === "educator" ||
+    role === "institution_representative"
+    ? `&role=${role}`
+    : "";
 }
 
 interface LoginScreenProps {
@@ -291,13 +314,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         const redirectParam = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("redirect") : null;
         const redirectSuffix = redirectParam ? `&redirect=${encodeURIComponent(redirectParam)}` : "";
         const pathSuffix = getLearningPathSuffix();
+        const roleSuffix = getRoleSuffix();
         if (typeof window !== "undefined") {
           localStorage.setItem("adadinext_pending_email", cleanEmail);
         }
         if (onSuccess) {
           onSuccess();
         } else {
-          window.location.href = `/verify-email?email=${encodeURIComponent(cleanEmail)}${redirectSuffix}${pathSuffix}`;
+          window.location.href = `/verify-email?email=${encodeURIComponent(cleanEmail)}${redirectSuffix}${pathSuffix}${roleSuffix}`;
         }
         return;
       }
@@ -356,13 +380,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         const redirectParam = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("redirect") : null;
         const redirectSuffix = redirectParam ? `&redirect=${encodeURIComponent(redirectParam)}` : "";
         const pathSuffix = getLearningPathSuffix();
+        const roleSuffix = getRoleSuffix();
         if (typeof window !== "undefined") {
           localStorage.setItem("adadinext_pending_email", cleanEmail);
         }
         if (onSuccess) {
           onSuccess();
         } else {
-          window.location.href = `/verify-email?email=${encodeURIComponent(cleanEmail)}${redirectSuffix}${pathSuffix}`;
+          window.location.href = `/verify-email?email=${encodeURIComponent(cleanEmail)}${redirectSuffix}${pathSuffix}${roleSuffix}`;
         }
         return;
       }
