@@ -47,6 +47,7 @@ interface InstitutionHeaderProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
   institutionName?: string;
+  institutionId?: string;
   adminName?: string;
   adminEmail?: string;
   avatarUrl?: string;
@@ -58,9 +59,10 @@ export const InstitutionHeader: React.FC<InstitutionHeaderProps> = ({
   onOpenMobileSidebar,
   searchQuery,
   onSearchChange,
-  institutionName = "Adadi Academy",
-  adminName = "Dr. Abebe Bekele",
-  adminEmail = "admin@adadiacademy.edu",
+  institutionName,
+  institutionId,
+  adminName,
+  adminEmail,
   avatarUrl,
   onLogout,
 }) => {
@@ -85,6 +87,13 @@ export const InstitutionHeader: React.FC<InstitutionHeaderProps> = ({
     }
     return adminName.slice(0, 2).toUpperCase();
   }, [adminName]);
+
+  // No verified display name exists for the representative:
+  // InstitutionRepresentativeProfile carries only id/user_id/timestamps, so
+  // the header shows a generic role label unless a real name is passed in.
+  // The signed-in user's email (authService.getStoredSession().user?.email)
+  // is the only verified identity available for the email line.
+  const displayAdminName = adminName || "Institution Admin";
 
   // Fetch notifications from API
   const fetchNotifications = useCallback(async () => {
@@ -180,7 +189,7 @@ export const InstitutionHeader: React.FC<InstitutionHeaderProps> = ({
       case "institution_verification_submitted":
         return <Clock className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />;
       default:
-        return <Bell className="w-4 h-4 text-brand-orange flex-shrink-0 mt-0.5" />;
+        return <Bell className="w-4 h-4 text-primary-hover flex-shrink-0 mt-0.5" />;
     }
   };
 
@@ -241,7 +250,7 @@ export const InstitutionHeader: React.FC<InstitutionHeaderProps> = ({
           >
             <Bell className="w-5 h-5" />
             {unreadCount > 0 && (
-              <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-brand-orange text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white">
+              <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-brand-orange text-on-primary text-[10px] font-bold flex items-center justify-center ring-2 ring-white">
                 {unreadCount > 99 ? "99+" : unreadCount}
               </span>
             )}
@@ -255,7 +264,7 @@ export const InstitutionHeader: React.FC<InstitutionHeaderProps> = ({
                     Notifications
                   </h3>
                   {unreadCount > 0 && (
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-orange-100 text-brand-orange">
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-orange-100 text-primary-hover">
                       {unreadCount} new
                     </span>
                   )}
@@ -264,7 +273,7 @@ export const InstitutionHeader: React.FC<InstitutionHeaderProps> = ({
                   <button
                     type="button"
                     onClick={handleMarkAllAsRead}
-                    className="text-xs text-brand-orange hover:text-orange-700 font-medium transition-colors"
+                    className="text-xs text-primary-hover hover:text-orange-700 font-medium transition-colors"
                   >
                     Mark all as read
                   </button>
@@ -323,7 +332,7 @@ export const InstitutionHeader: React.FC<InstitutionHeaderProps> = ({
               {!imgError && avatarUrl ? (
                 <img
                   src={avatarUrl}
-                  alt={adminName}
+                  alt={displayAdminName}
                   onError={() => setImgError(true)}
                   className="w-full h-full object-cover"
                 />
@@ -344,7 +353,7 @@ export const InstitutionHeader: React.FC<InstitutionHeaderProps> = ({
                     {!imgError && avatarUrl ? (
                       <img
                         src={avatarUrl}
-                        alt={adminName}
+                        alt={displayAdminName}
                         onError={() => setImgError(true)}
                         className="w-full h-full object-cover"
                       />
@@ -356,9 +365,11 @@ export const InstitutionHeader: React.FC<InstitutionHeaderProps> = ({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold text-slate-900 truncate">
-                      {adminName}
+                      {displayAdminName}
                     </p>
-                    <p className="text-xs text-slate-500 truncate">{adminEmail}</p>
+                    {adminEmail && (
+                      <p className="text-xs text-slate-500 truncate">{adminEmail}</p>
+                    )}
                   </div>
                 </div>
 
@@ -372,9 +383,11 @@ export const InstitutionHeader: React.FC<InstitutionHeaderProps> = ({
               <div className="px-3 py-2 text-xs text-slate-600 border-b border-slate-100">
                 <div className="flex items-center gap-2 text-slate-700 font-semibold mb-1">
                   <Building2 className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{institutionName}</span>
+                  <span>{institutionName || "Institution"}</span>
                 </div>
-                <span className="text-[11px] text-slate-400">ID: inst-adadi-2026-998</span>
+                {institutionId && (
+                  <span className="text-[11px] text-slate-400">ID: {institutionId}</span>
+                )}
               </div>
 
               {/* Actions */}

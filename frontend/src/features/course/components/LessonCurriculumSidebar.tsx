@@ -74,7 +74,7 @@ export function LessonCurriculumSidebar({
             <button
               onClick={onNextClick}
               disabled={!nextLessonId}
-              className="flex-1 px-3 py-2 text-xs font-medium text-[#FF6000] bg-white border border-[#FF6000] rounded-lg hover:bg-[#FFF5F0] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-1"
+              className="flex-1 px-3 py-2 text-xs font-medium text-primary-hover bg-white border border-[#FF6000] rounded-lg hover:bg-[#FFF5F0] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-1"
             >
               Next
               <ChevronRight className="w-3 h-3" />
@@ -168,7 +168,7 @@ export function LessonCurriculumSidebar({
                           <p
                             className={cn(
                               "text-sm truncate font-medium",
-                              current ? "text-[#FF6000]" : "text-slate-900",
+                              current ? "text-primary-hover" : "text-slate-900",
                               completed && !current && "text-slate-500 line-through",
                               !accessible && "text-slate-400",
                             )}
@@ -183,7 +183,7 @@ export function LessonCurriculumSidebar({
                         </div>
 
                         {current && (
-                          <span className="text-xs font-medium text-[#FF6000] bg-[#FFF5F0] px-2 py-0.5 rounded-full">
+                          <span className="text-xs font-medium text-primary-hover bg-[#FFF5F0] px-2 py-0.5 rounded-full">
                             Current
                           </span>
                         )}
@@ -217,7 +217,7 @@ export function LessonCurriculumSidebar({
           <button
             onClick={onNextClick}
             disabled={!nextLessonId}
-            className="flex-1 px-4 py-2 text-sm font-medium text-[#FF6000] bg-white border border-[#FF6000] rounded-lg hover:bg-[#FFF5F0] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-1"
+            className="flex-1 px-4 py-2 text-sm font-medium text-primary-hover bg-white border border-[#FF6000] rounded-lg hover:bg-[#FFF5F0] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-1"
           >
             Next
             <ChevronRight className="w-4 h-4" />

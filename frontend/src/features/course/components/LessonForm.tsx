@@ -160,7 +160,7 @@ export const LessonForm: React.FC<LessonFormProps> = ({
             type="checkbox"
             checked={data.is_preview ?? false}
             onChange={(e) => setField("is_preview", e.target.checked)}
-            className="w-4 h-4 text-[#FF7A00] border-slate-200 rounded focus:ring-[#FF7A00] disabled:bg-slate-50"
+            className="w-4 h-4 text-primary-hover border-slate-200 rounded focus:ring-[#FF7A00] disabled:bg-slate-50"
             disabled={loading}
           />
           <label className="text-sm text-slate-700 cursor-pointer disabled:opacity-50">

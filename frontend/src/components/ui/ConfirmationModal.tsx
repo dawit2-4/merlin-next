@@ -86,7 +86,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
       case "danger":
         return `${base} bg-red-600 text-white hover:bg-red-700 shadow-md shadow-red-500/20`;
       case "success":
-        return `${base} bg-emerald-600 text-white hover:bg-emerald-700 shadow-md shadow-emerald-500/20`;
+        return `${base} bg-success-solid text-white hover:bg-emerald-700 shadow-md shadow-emerald-500/20`;
       case "primary":
       default:
         return `${base} bg-[#FF7A00] text-[#1E293B] hover:bg-[#FF8C1A] shadow-md shadow-orange-500/20`;

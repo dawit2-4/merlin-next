@@ -231,7 +231,7 @@ export const RatingSummary: React.FC<{
       {breakdown && totalReviews > 0 && (
         <button
           type="button"
-          className="text-sm text-slate-500 dark:text-slate-400 hover:text-[#FF6000] dark:hover:text-orange-400 font-medium transition-colors"
+          className="text-sm text-slate-500 dark:text-slate-400 hover:text-primary-hover dark:hover:text-orange-400 font-medium transition-colors"
         >
           View all {totalReviews} reviews
         </button>

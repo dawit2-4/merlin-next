@@ -179,11 +179,11 @@ export const SelectProfileScreen: React.FC<SelectProfileScreenProps> = ({
             }`}
           >
             <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-orange-100 flex items-center justify-center text-[#FF6000] flex-shrink-0 group-hover:scale-105 transition-transform">
+              <div className="w-12 h-12 rounded-2xl bg-orange-100 flex items-center justify-center text-primary-hover flex-shrink-0 group-hover:scale-105 transition-transform">
                 <GraduationCap className="w-6 h-6" />
               </div>
               <div className="space-y-0.5">
-                <h3 className="text-sm font-bold text-slate-900 group-hover:text-[#FF6000] transition-colors">
+                <h3 className="text-sm font-bold text-slate-900 group-hover:text-primary-hover transition-colors">
                   As a Student
                 </h3>
                 <p className="text-[11px] text-slate-500 leading-snug">
@@ -191,7 +191,7 @@ export const SelectProfileScreen: React.FC<SelectProfileScreenProps> = ({
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-5 h-5 text-[#FF6000] flex-shrink-0 group-hover:translate-x-1 transition-transform" />
+            <ChevronRight className="w-5 h-5 text-primary-hover flex-shrink-0 group-hover:translate-x-1 transition-transform" />
           </button>
 
           {/* 2. As a Parent */}
@@ -217,7 +217,7 @@ export const SelectProfileScreen: React.FC<SelectProfileScreenProps> = ({
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-5 h-5 text-[#FF6000] flex-shrink-0 group-hover:translate-x-1 transition-transform" />
+            <ChevronRight className="w-5 h-5 text-primary-hover flex-shrink-0 group-hover:translate-x-1 transition-transform" />
           </button>
 
           {/* 3. As an Educator */}
@@ -243,7 +243,7 @@ export const SelectProfileScreen: React.FC<SelectProfileScreenProps> = ({
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-5 h-5 text-[#FF6000] flex-shrink-0 group-hover:translate-x-1 transition-transform" />
+            <ChevronRight className="w-5 h-5 text-primary-hover flex-shrink-0 group-hover:translate-x-1 transition-transform" />
           </button>
 
           {/* 4. As an Institution Representative */}
@@ -269,7 +269,7 @@ export const SelectProfileScreen: React.FC<SelectProfileScreenProps> = ({
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-5 h-5 text-[#FF6000] flex-shrink-0 group-hover:translate-x-1 transition-transform" />
+            <ChevronRight className="w-5 h-5 text-primary-hover flex-shrink-0 group-hover:translate-x-1 transition-transform" />
           </button>
         </div>
 

@@ -45,7 +45,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onGetStarted }) =>
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#111625] flex flex-col justify-between overflow-x-hidden selection:bg-[#FF6000] selection:text-white">
+    <div className="min-h-screen w-full bg-[#111625] flex flex-col justify-between overflow-x-hidden selection:bg-primary selection:text-on-primary">
       {/* Upper Hero Section (Full width, dark navy background matching design) */}
       <section className="relative flex-1 w-full flex flex-col justify-between pt-6 sm:pt-10 px-6 sm:px-12 lg:px-20 overflow-hidden">
         {/* Ambient Orange & Golden Radial Lighting */}
@@ -75,12 +75,12 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onGetStarted }) =>
           {/* Left Column: Headline & 3 Features */}
           <div className="lg:col-span-7 space-y-6 sm:space-y-8 text-left">
             <div>
-              <p className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-[#FF6000] mb-2">
+              <p className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-primary-hover mb-2">
                 All-In-One Education Ecosystem
               </p>
               <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-tight">
                 One Login.<br />
-                <span className="text-[#FF6000]">A World of Learning.</span>
+                <span className="text-primary-hover">A World of Learning.</span>
               </h1>
             </div>
 
@@ -168,7 +168,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onGetStarted }) =>
             <button
               type="button"
               onClick={handleStart}
-              className="w-full py-4 px-8 rounded-2xl bg-[#FF6000] hover:bg-[#E85500] text-white font-bold text-base sm:text-lg shadow-button hover:shadow-orange-400/50 transition-all flex items-center justify-center gap-3 active:scale-[0.99] cursor-pointer"
+              className="w-full py-4 px-8 rounded-2xl bg-primary hover:bg-primary-hover text-on-primary font-bold text-base sm:text-lg shadow-button hover:shadow-orange-400/50 transition-all flex items-center justify-center gap-3 active:scale-[0.99] cursor-pointer"
             >
               <span>Get Started</span>
               <ArrowRight className="w-5 h-5 transition-transform group-hover:translate-x-1" />
@@ -176,7 +176,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onGetStarted }) =>
 
             <p className="text-xs text-slate-500">
               Already have an account?{" "}
-              <Link href="/login" className="text-[#FF6000] font-semibold hover:underline">
+              <Link href="/login" className="text-primary-hover font-semibold hover:underline">
                 Sign in
               </Link>
             </p>

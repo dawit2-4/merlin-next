@@ -442,7 +442,7 @@ function CoursesPageContent() {
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <div className="mb-2 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#FF6000]">
+              <div className="mb-2 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary-hover">
                 <Sparkles size={14} />
                 Discover your next skill
               </div>
@@ -464,7 +464,7 @@ function CoursesPageContent() {
                 className={cn(
                   "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition",
                   viewMode === "grid"
-                    ? "bg-white text-[#FF6000] shadow-sm dark:bg-slate-700 dark:text-orange-400"
+                    ? "bg-white text-primary-hover shadow-sm dark:bg-slate-700 dark:text-orange-400"
                     : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white",
                 )}
                 aria-label="Grid view"
@@ -480,7 +480,7 @@ function CoursesPageContent() {
                 className={cn(
                   "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition",
                   viewMode === "list"
-                    ? "bg-white text-[#FF6000] shadow-sm dark:bg-slate-700 dark:text-orange-400"
+                    ? "bg-white text-primary-hover shadow-sm dark:bg-slate-700 dark:text-orange-400"
                     : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white",
                 )}
                 aria-label="List view"
@@ -532,7 +532,7 @@ function CoursesPageContent() {
               className={cn(
                 "flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition sm:hidden",
                 showFilters || hasActiveFilters
-                  ? "border-orange-200 bg-orange-50 text-[#FF6000] dark:border-orange-900/50 dark:bg-orange-950/20"
+                  ? "border-orange-200 bg-orange-50 text-primary-hover dark:border-orange-900/50 dark:bg-orange-950/20"
                   : "border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300",
               )}
               aria-expanded={showFilters}
@@ -540,7 +540,7 @@ function CoursesPageContent() {
               <SlidersHorizontal size={17} />
               Filters
               {activeFilterCount > 0 && (
-                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#FF6000] px-1 text-[10px] font-bold text-white">
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-on-primary">
                   {activeFilterCount}
                 </span>
               )}
@@ -610,7 +610,7 @@ function CoursesPageContent() {
               className={cn(
                 "flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition",
                 hasActiveFilters || sortBy !== "newest"
-                  ? "border-slate-200 bg-white text-slate-600 hover:border-orange-200 hover:bg-orange-50 hover:text-[#FF6000] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-orange-950/20"
+                  ? "border-slate-200 bg-white text-slate-600 hover:border-orange-200 hover:bg-orange-50 hover:text-primary-hover dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-orange-950/20"
                   : "cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-600",
               )}
             >
@@ -728,7 +728,7 @@ function CoursesPageContent() {
           </div>
 
           {loading && (
-            <div className="flex items-center gap-2 text-xs font-medium text-[#FF6000]">
+            <div className="flex items-center gap-2 text-xs font-medium text-primary-hover">
               <Loader2 size={15} className="animate-spin" />
               Updating
             </div>
@@ -763,7 +763,7 @@ function CoursesPageContent() {
             <button
               type="button"
               onClick={fetchCourses}
-              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#FF6000] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#E85500]"
+              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary transition hover:bg-primary-hover"
             >
               <RefreshCw size={16} />
               Try Again

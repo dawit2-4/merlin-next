@@ -327,7 +327,7 @@ export default function InstitutionCourseReviewDetailPage() {
               <ArrowLeft size={18} />
             </Link>
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF7A00]">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-primary-hover">
                 AdadiNEXT · Institution Review
               </p>
               <h1 className="truncate text-[22px] leading-[30px] font-bold tracking-tight text-[#1E293B]">

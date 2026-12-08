@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { ChevronRight, Play, User } from "lucide-react";
 import { EnrolledCourse } from "../../types/student";
+import { EmptyState } from "@/features/course/components";
 
 interface ContinueLearningSectionProps {
   courses?: EnrolledCourse[];
@@ -14,37 +15,44 @@ export const ContinueLearningSection: React.FC<ContinueLearningSectionProps> = (
   courses,
   onCourseClick,
 }) => {
-  const defaultCourses: EnrolledCourse[] = [
-    {
-      id: "course-1",
-      title: "Advanced React & TypeScript Patterns",
-      category: "Development",
-      instructor: "Sara Mitchell",
-      progressPercent: 28,
-      thumbnailType: "react",
-      thumbnailGradient: "from-slate-900 via-[#0B1528] to-[#0A2540]",
-    },
-    {
-      id: "course-2",
-      title: "UX Design Fundamentals & Systems",
-      category: "Design",
-      instructor: "James Okafor",
-      progressPercent: 65,
-      thumbnailType: "design",
-      thumbnailGradient: "from-slate-800 via-amber-950/40 to-slate-900",
-    },
-    {
-      id: "course-3",
-      title: "Data Science with Python & Pandas",
-      category: "Data",
-      instructor: "Dr. Priya Sharma",
-      progressPercent: 91,
-      thumbnailType: "data",
-      thumbnailGradient: "from-black via-[#041F10] to-[#01140A]",
-    },
-  ];
+  // Only real enrolled courses passed in via props are rendered
+  // (StudentDashboardScreen maps courseService.listEnrollments() +
+  // listCourses() to EnrolledCourse[]). An empty list is an honest
+  // empty state, not placeholder courses.
+  const items = courses ?? [];
 
-  const items = courses || defaultCourses;
+  if (items.length === 0) {
+    return (
+      <section className="space-y-4">
+        {/* Section Header */}
+        <div className="flex items-end justify-between">
+          <div>
+            <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 leading-tight">
+              Continue Learning
+            </h2>
+            <p className="text-xs sm:text-[13px] text-slate-500 font-normal mt-0.5">
+              Pick up where you left off
+            </p>
+          </div>
+
+          <Link
+            href="/dashboard/student?view=courses"
+            className="text-xs sm:text-sm font-bold text-[#0D7A53] hover:text-[#0A6645] flex items-center gap-0.5 transition-colors group"
+          >
+            <span>View all</span>
+            <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+          </Link>
+        </div>
+
+        <div className="rounded-2xl bg-white border border-slate-200/80">
+          <EmptyState
+            title="No courses in progress yet"
+            description="Enroll in a course to start learning — your courses will appear here."
+          />
+        </div>
+      </section>
+    );
+  }
 
   // Render responsive SVG illustrations mimicking the screenshot's course thumbnails
   const renderThumbnailVisual = (type: string) => {

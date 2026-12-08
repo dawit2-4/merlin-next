@@ -153,7 +153,7 @@ const CourseReviewDetailModal: React.FC<CourseReviewDetailModalProps> = ({
           <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60 rounded-2xl p-5">
             <div className="flex items-start gap-4">
               <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#FF6000] to-[#E85500] flex items-center justify-center flex-shrink-0">
-                <BookOpen className="w-7 h-7 text-white" />
+                <BookOpen className="w-7 h-7 text-on-primary" />
               </div>
               <div className="flex-1 min-w-0">
                 <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
@@ -1263,7 +1263,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <span>Approvals</span>
                     </div>
                     {stats && stats.pending_student_verifications > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white shadow-2xs">
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-warning-tint text-on-warning-tint shadow-2xs">
                         {stats.pending_student_verifications}
                       </span>
                     )}
@@ -1390,12 +1390,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     onClick={() => setActiveTab("institutions")}
                     className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-medium transition-all ${
                       activeTab === "institutions"
-                        ? "bg-white dark:bg-slate-800 text-[#FF6000] dark:text-orange-400 shadow-sm border border-slate-200/60 dark:border-slate-700"
+                        ? "bg-white dark:bg-slate-800 text-primary-hover dark:text-orange-400 shadow-sm border border-slate-200/60 dark:border-slate-700"
                         : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <Building2 className="w-4 h-4 text-[#FF6000]" />
+                      <Building2 className="w-4 h-4 text-primary-hover" />
                       <span>Institutions</span>
                     </div>
                   </button>
@@ -1404,18 +1404,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     onClick={() => setActiveTab("institution_verifications")}
                     className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-medium transition-all ${
                       activeTab === "institution_verifications"
-                        ? "bg-white dark:bg-slate-800 text-[#FF6000] dark:text-orange-400 shadow-sm border border-slate-200/60 dark:border-slate-700"
+                        ? "bg-white dark:bg-slate-800 text-primary-hover dark:text-orange-400 shadow-sm border border-slate-200/60 dark:border-slate-700"
                         : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <FileCheck className="w-4 h-4 text-[#FF6000]" />
+                      <FileCheck className="w-4 h-4 text-primary-hover" />
                       <span>Pending Verification</span>
                     </div>
                     {typeof stats?.pending_institution_verifications ===
                       "number" &&
                       stats.pending_institution_verifications > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#FF6000] text-white shadow-2xs">
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-primary text-on-primary shadow-2xs">
                           {stats.pending_institution_verifications}
                         </span>
                       )}
@@ -1433,16 +1433,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     onClick={() => setActiveTab("course_review")}
                     className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-medium transition-all ${
                       activeTab === "course_review"
-                        ? "bg-white dark:bg-slate-800 text-[#FF6000] dark:text-orange-400 shadow-sm border border-slate-200/60 dark:border-slate-700"
+                        ? "bg-white dark:bg-slate-800 text-primary-hover dark:text-orange-400 shadow-sm border border-slate-200/60 dark:border-slate-700"
                         : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <FileText className="w-4 h-4 text-[#FF6000]" />
+                      <FileText className="w-4 h-4 text-primary-hover" />
                       <span>Pending Review</span>
                     </div>
                     {totalPendingCourses > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#FF6000] text-white shadow-2xs">
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-primary text-on-primary shadow-2xs">
                         {totalPendingCourses}
                       </span>
                     )}
@@ -1453,12 +1453,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     }
                     className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-medium transition-all ${
                       activeTab === "course_entitlements"
-                        ? "bg-white dark:bg-slate-800 text-[#FF6000] dark:text-orange-400 shadow-sm border border-slate-200/60 dark:border-slate-700"
+                        ? "bg-white dark:bg-slate-800 text-primary-hover dark:text-orange-400 shadow-sm border border-slate-200/60 dark:border-slate-700"
                         : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <Crown className="w-4 h-4 text-[#FF6000]" />
+                      <Crown className="w-4 h-4 text-primary-hover" />
                       <span>Course Entitlements</span>
                     </div>
                   </button>
@@ -1772,14 +1772,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <span className="text-[11px] font-semibold">
                       Total Institutions
                     </span>
-                    <div className="w-6 h-6 rounded-lg bg-orange-50 dark:bg-orange-950/60 text-[#FF6000] flex items-center justify-center">
+                    <div className="w-6 h-6 rounded-lg bg-orange-50 dark:bg-orange-950/60 text-primary-hover flex items-center justify-center">
                       <Building2 className="w-3.5 h-3.5" />
                     </div>
                   </div>
                   <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight mb-2">
                     {institutionStats.total}
                   </div>
-                  <div className="inline-flex items-center gap-1 text-[10px] font-bold text-[#FF6000] bg-orange-50 dark:bg-orange-950/40 px-2 py-0.5 rounded-full">
+                  <div className="inline-flex items-center gap-1 text-[10px] font-bold text-primary-hover bg-orange-50 dark:bg-orange-950/40 px-2 py-0.5 rounded-full">
                     <span>Registered</span>
                     <span className="text-slate-400 font-normal">entities</span>
                   </div>
@@ -2807,7 +2807,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <Building2 className="w-5 h-5 text-[#FF6000]" />
+                    <Building2 className="w-5 h-5 text-primary-hover" />
                     <span>Institutions Directory</span>
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
@@ -2829,7 +2829,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <FileCheck className="w-5 h-5 text-[#FF6000]" />
+                    <FileCheck className="w-5 h-5 text-primary-hover" />
                     <span>Pending Verification</span>
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
@@ -2853,7 +2853,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <FileText className="w-5 h-5 text-[#FF6000]" />
+                    <FileText className="w-5 h-5 text-primary-hover" />
                     <span>Course Review Queue</span>
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
@@ -3772,7 +3772,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {activeTab === "course_entitlements" && (
         <div className="flex-1 flex items-center justify-center p-8">
           <div className="text-center">
-            <Crown className="w-16 h-16 text-[#FF6000] mx-auto mb-4" />
+            <Crown className="w-16 h-16 text-primary-hover mx-auto mb-4" />
             <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">
               Course Entitlements Management
             </h3>
@@ -3782,7 +3782,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </p>
             <button
               onClick={() => router.push(ROUTES.ADMIN_COURSE_ENTITLEMENTS)}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-[#FF6000] hover:bg-[#E85500] shadow-md shadow-orange-500/25 transition-all"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold text-on-primary bg-primary hover:bg-primary-hover shadow-md shadow-orange-500/25 transition-all"
             >
               <Crown className="w-4 h-4" />
               <span>Open Entitlements Manager</span>

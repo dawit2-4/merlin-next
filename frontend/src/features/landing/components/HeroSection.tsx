@@ -19,7 +19,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onGetStartedClick }) =
             <div className="space-y-4">
               <h1 className="text-4xl sm:text-5xl lg:text-[3.5rem] font-black tracking-tight text-slate-900 leading-[1.12]">
                 Personalized Learning.{" "}
-                <span className="text-brand-orange block mt-1">Brighter Futures.</span>
+                <span className="text-primary block mt-1">Brighter Futures.</span>
               </h1>
               <p className="text-base sm:text-lg text-slate-600 max-w-xl mx-auto lg:mx-0 leading-relaxed font-normal">
                 <strong className="font-semibold text-slate-800">AdadiNEXT</strong> is a next-generation learning platform that connects learners, parents, educators, and institutions with high-quality educational content, tools, and resources.
@@ -31,7 +31,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onGetStartedClick }) =
               <button
                 type="button"
                 onClick={onGetStartedClick}
-                className="inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-full bg-brand-orange text-white text-base font-semibold hover:bg-brand-orange-hover shadow-button hover:shadow-orange-300/40 transition-all active:scale-[0.98] cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-lg bg-primary text-on-primary text-base font-semibold hover:bg-primary-hover hover:text-on-primary-hover shadow-button hover:shadow-orange-300/40 transition-all active:scale-[0.98] cursor-pointer"
               >
                 <span>Get Started for Free</span>
                 <ArrowRight className="w-5 h-5 transition-transform group-hover:translate-x-1" />
@@ -75,7 +75,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onGetStartedClick }) =
             <div className="relative w-full max-w-[550px] aspect-[550/350]">
               <Image
                 src="/images/hero-student.png"
-                alt="AdadiNEXT Student Learning"
+                alt="AdadiNEXT Learner"
                 fill
                 priority
                 className="object-contain"

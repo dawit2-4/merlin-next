@@ -3,9 +3,6 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
-  StudentHeader,
-  StudentSidebar,
-  StudentNavKey,
   StudentHeroBanner,
   StudentStatsRow,
   ContinueLearningSection,
@@ -14,33 +11,44 @@ import {
   StudentRecentActivity,
   StudentVerificationBanner,
 } from "./student";
+import type { StudentNavKey } from "./student";
+import { DASHBOARD_VIEW_NAV } from "@/config/navigation";
+import { useDashboardNav } from "@/components/layout/DashboardNavContext";
 import { authService } from "@/features/auth/services/authService";
 import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services/courseService";
 import type { Course, Enrollment } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
-import { EnrolledCourse } from "../types/student";
+import { EnrolledCourse, type RecentActivityItem } from "../types/student";
+import { EmptyState } from "@/features/course/components";
 
-interface StudentDashboardScreenProps {
-  onLogout?: () => void;
-}
-
-export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
-  onLogout,
-}) => {
+export const StudentDashboardScreen: React.FC = () => {
   const router = useRouter();
   const { user, activeRole, isAuthenticated } = useAuth();
 
-  // Student profile states - default to the reference design name Rezaul Tuhin
-  const [studentName, setStudentName] = useState("Rezaul Tuhin");
+  // Student profile states — "Learner" is a generic label shown only
+  // until the signed-in learner's real profile has loaded.
+  const [studentName, setStudentName] = useState("Learner");
   const [studentGrade, setStudentGrade] = useState("Pro Student");
   const [activeTab, setActiveTab] = useState<StudentNavKey>("dashboard");
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  // Verification state from database
-  const [isVerified, setIsVerified] = useState<boolean>(true);
+  // Publish this screen's navigation to the shared AppShell. The shell
+  // renders the sidebar; this screen keeps owning its view state.
+  const activeTabLabel =
+    DASHBOARD_VIEW_NAV.student.find((item) => item.key === activeTab)?.label ??
+    "Dashboard";
+  useDashboardNav({
+    items: DASHBOARD_VIEW_NAV.student,
+    activeKey: activeTab,
+    onSelect: (key) => setActiveTab(key as StudentNavKey),
+    title: activeTabLabel,
+  });
+
+  // Verification state from database — default to unverified / pending
+  // until the learner profile fetch resolves.
+  const [isVerified, setIsVerified] = useState<boolean>(false);
   const [verificationStatus, setVerificationStatus] =
-    useState<string>("approved");
+    useState<string>("pending");
   const [verificationNote, setVerificationNote] = useState<string>("");
   const [docType, setDocType] = useState<string>("");
 
@@ -140,15 +148,6 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
     }
   }, [isAuthenticated, activeRole, user?.id]);
 
-  const handleLogout = () => {
-    authService.logout();
-    if (onLogout) {
-      onLogout();
-    } else {
-      router.push("/login");
-    }
-  };
-
   const handleContinueCourse = (course?: EnrolledCourse) => {
     if (!course) {
       router.push(ROUTES.STUDENT_ENROLLMENTS);
@@ -198,31 +197,65 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
     })
     .filter(Boolean) as EnrolledCourse[];
 
+  // Real enrollment counts for the stats row — from
+  // courseService.listEnrollments(), no invented figures.
+  const coursesEnrolledCount = enrollments.length;
+  const completedCount = enrollments.filter(
+    (e) => e.status === "completed",
+  ).length;
+
+  // Real recent activity derived only from verified enrollment fields
+  // (Enrollment.enrolled_at / completed_at and the enrolled course title).
+  // No quiz, assignment, hours, or streak data exists, so nothing else
+  // is shown here.
+  const recentActivities: RecentActivityItem[] = enrollments
+    .map(
+      (
+        enrollment,
+      ): { item: RecentActivityItem; sortKey: number } | null => {
+      const course = coursesById[enrollment.course_id];
+      if (!course) return null;
+      const isCompleted = enrollment.status === "completed";
+      const dateStr = isCompleted
+        ? enrollment.completed_at
+        : enrollment.enrolled_at;
+      const date = dateStr ? new Date(dateStr) : null;
+      const validDate =
+        date && !Number.isNaN(date.getTime()) ? date : null;
+      return {
+        item: {
+          id: enrollment.id,
+          action: isCompleted ? "Completed" : "Enrolled in",
+          detail: course.title,
+          timestamp: validDate
+            ? validDate.toLocaleDateString(undefined, {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })
+            : "",
+          type: "completed" as const,
+        },
+        sortKey: validDate ? validDate.getTime() : 0,
+      };
+    })
+    .filter(
+      (entry): entry is { item: RecentActivityItem; sortKey: number } =>
+        entry !== null,
+    )
+    .sort((a, b) => b.sortKey - a.sortKey)
+    .slice(0, 5)
+    .map((entry) => entry.item);
+
   return (
-    <div className="min-h-screen bg-[#F8F9FA] text-slate-800 flex flex-col font-sans antialiased selection:bg-emerald-500 selection:text-white">
-      <StudentHeader
-        studentName={studentName}
-        studentGrade={studentGrade}
-        onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
-        onLogout={handleLogout}
+    <div className="space-y-6 sm:space-y-7">
+      <StudentVerificationBanner
+        isVerified={isVerified}
+        status={verificationStatus}
+        notes={verificationNote}
+        documentType={docType}
+        gradeLevel={studentGrade}
       />
-
-      <div className="flex-1 flex w-full">
-        <StudentSidebar
-          activeTab={activeTab}
-          onTabChange={(tab) => setActiveTab(tab)}
-          isMobileOpen={isMobileMenuOpen}
-          onCloseMobile={() => setIsMobileMenuOpen(false)}
-        />
-
-        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6 sm:space-y-7 overflow-y-auto">
-          <StudentVerificationBanner
-            isVerified={isVerified}
-            status={verificationStatus}
-            notes={verificationNote}
-            documentType={docType}
-            gradeLevel={studentGrade}
-          />
 
           {activeTab === "dashboard" && (
             <>
@@ -232,7 +265,10 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
                 onViewSchedule={handleViewSchedule}
               />
 
-              <StudentStatsRow />
+              <StudentStatsRow
+                coursesEnrolled={coursesEnrolledCount}
+                completed={completedCount}
+              />
 
               <ContinueLearningSection
                 courses={continueCourses}
@@ -240,15 +276,13 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
               />
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 pt-1">
-                <StudentDeadlinesCard
-                  onDeadlineClick={(item) =>
-                    alert(`Opening assignment: ${item.title}`)
-                  }
-                />
+                {/* No deadline destination exists, so the card is
+                    non-interactive and shows an honest empty state. */}
+                <StudentDeadlinesCard />
 
                 <StudentCalendarWidget />
 
-                <StudentRecentActivity />
+                <StudentRecentActivity activities={recentActivities} />
               </div>
             </>
           )}
@@ -300,45 +334,13 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="p-6 rounded-2xl bg-white border border-slate-200/80 text-center space-y-3">
-                  <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-500 mx-auto flex items-center justify-center text-2xl font-black">
-                    🔥
-                  </div>
-                  <h3 className="font-bold text-slate-900 text-sm">
-                    12-Day Streak Champion
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Maintained consistent daily learning progress for 12 days in
-                    a row.
-                  </p>
-                </div>
-
-                <div className="p-6 rounded-2xl bg-white border border-slate-200/80 text-center space-y-3">
-                  <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 mx-auto flex items-center justify-center text-2xl font-black">
-                    🎓
-                  </div>
-                  <h3 className="font-bold text-slate-900 text-sm">
-                    Course Master
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Successfully completed 9 core courses with passing quiz
-                    evaluations.
-                  </p>
-                </div>
-
-                <div className="p-6 rounded-2xl bg-white border border-slate-200/80 text-center space-y-3">
-                  <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 mx-auto flex items-center justify-center text-2xl font-black">
-                    ⏱️
-                  </div>
-                  <h3 className="font-bold text-slate-900 text-sm">
-                    Century Club
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Surpassed 120+ active learning hours on the platform.
-                  </p>
-                </div>
-              </div>
+              {/* No achievement/badge endpoint exists, so no earned
+                  achievements can be verified. Show an honest empty
+                  state instead of invented badges. */}
+              <EmptyState
+                title="No achievements yet"
+                description="Achievements and badges will appear here once you earn them."
+              />
             </div>
           )}
 
@@ -390,36 +392,14 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
                 </button>
               </div>
 
-              <div className="bg-white rounded-2xl border border-slate-200/80 p-6 space-y-4">
-                <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50">
-                  <div className="w-10 h-10 rounded-full bg-emerald-700 text-white font-bold text-xs flex items-center justify-center">
-                    SM
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-900">
-                      Sara Mitchell (Instructor)
-                    </h4>
-                    <p className="text-xs text-slate-500">
-                      Your feedback on React Module 3 submission has been
-                      posted.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50">
-                  <div className="w-10 h-10 rounded-full bg-blue-700 text-white font-bold text-xs flex items-center justify-center">
-                    JO
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-900">
-                      James Okafor (Instructor)
-                    </h4>
-                    <p className="text-xs text-slate-500">
-                      Office hours are open tomorrow at 3:00 PM for UX case
-                      study review.
-                    </p>
-                  </div>
-                </div>
+              {/* No messaging endpoint exists, so no instructor messages
+                  can be shown. Show an honest empty state instead of
+                  invented messages. */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-6">
+                <EmptyState
+                  title="No messages yet"
+                  description="Messages from your instructors will appear here."
+                />
               </div>
             </div>
           )}
@@ -446,12 +426,10 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <StudentDeadlinesCard />
-                <StudentRecentActivity />
+                <StudentRecentActivity activities={recentActivities} />
               </div>
             </div>
           )}
-        </main>
-      </div>
     </div>
   );
 };

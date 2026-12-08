@@ -105,7 +105,7 @@ export const DocumentUploadField: React.FC<DocumentUploadFieldProps> = ({
       <div className="flex items-center justify-between">
         <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700">
           Required Document:{" "}
-          <span className="text-[#FF6000] normal-case font-bold">{req.certificateName}</span>
+          <span className="text-primary-hover normal-case font-bold">{req.certificateName}</span>
           {required && <span className="text-red-500 ml-1">*</span>}
         </label>
         <span className="text-[10px] text-slate-400 font-medium">Max 10MB (PDF, PNG, JPG)</span>
@@ -160,7 +160,7 @@ export const DocumentUploadField: React.FC<DocumentUploadFieldProps> = ({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="text-[10px] font-semibold text-[#FF6000] hover:underline px-2 py-1"
+              className="text-[10px] font-semibold text-primary-hover hover:underline px-2 py-1"
             >
               Replace
             </button>
@@ -194,13 +194,13 @@ export const DocumentUploadField: React.FC<DocumentUploadFieldProps> = ({
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center space-y-1.5">
-              <div className="w-10 h-10 rounded-2xl bg-orange-100 text-[#FF6000] flex items-center justify-center mb-0.5">
+              <div className="w-10 h-10 rounded-2xl bg-orange-100 text-primary-hover flex items-center justify-center mb-0.5">
                 <UploadCloud className="w-5 h-5" />
               </div>
               <div>
                 <span className="text-xs font-bold text-slate-800">
                   Click to upload{" "}
-                  <span className="text-[#FF6000] underline">{req.certificateName}</span>
+                  <span className="text-primary-hover underline">{req.certificateName}</span>
                 </span>
                 <span className="text-xs text-slate-400"> or drag and drop</span>
               </div>

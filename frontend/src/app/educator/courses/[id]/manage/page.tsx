@@ -845,7 +845,7 @@ export default function EducatorCourseManagePage() {
             </Link>
 
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF7A00]">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-primary-hover">
                 AdadiNEXT · Educator Suite · Curriculum Core
               </p>
               <h1 className="truncate text-[28px] leading-[36px] font-bold tracking-tight text-[#1E293B]">

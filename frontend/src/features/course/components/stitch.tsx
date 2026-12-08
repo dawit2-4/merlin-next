@@ -43,7 +43,7 @@ export const STITCH = {
   h2: "text-[22px] leading-[30px] font-bold text-[#1E293B]",
   h3: "text-[18px] leading-[26px] font-bold text-[#1E293B]",
   eyebrow:
-    "text-[11px] font-bold uppercase tracking-wider text-[#FF7A00]",
+    "text-[11px] font-bold uppercase tracking-wider text-primary-hover",
   input:
     "w-full rounded-[8px] border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#1E293B] placeholder:text-[#64748B] outline-none transition-all focus:border-[#FF7A00] focus:ring-2 focus:ring-[#FF7A00]/25 disabled:bg-[#F8FAFC]",
   /** Brand-orange primary action: dark slate text on #FF7A00, never white. */
@@ -280,7 +280,7 @@ export const ReviewPipeline: React.FC<{
                 className={cn(
                   "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold",
                   isDone
-                    ? "bg-[#059669] text-white"
+                    ? "bg-success-solid text-white"
                     : isCurrent
                       ? "bg-[#FF7A00] text-[#1E293B] ring-4 ring-[#FF7A00]/20"
                       : "bg-white text-[#64748B] ring-2 ring-[#E2E8F0]",

@@ -326,7 +326,7 @@ export default function EducatorCoursesPage() {
         <div className={STITCH.shell}>
           <div className="flex items-center justify-between gap-4 py-4">
             <div className="min-w-0">
-              <p className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#FF7A00]">
+              <p className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-primary-hover">
                 <BookOpen className="h-3.5 w-3.5" />
                 AdadiNEXT · Educator Suite
               </p>
@@ -683,7 +683,7 @@ export default function EducatorCoursesPage() {
             <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-8">
               <EmptyState
                 icon={
-                  <Layers className="h-10 w-10 text-[#FF7A00]" />
+                  <Layers className="h-10 w-10 text-primary-hover" />
                 }
                 title={hasActiveFilters ? "No courses found" : "No courses yet"}
                 description={

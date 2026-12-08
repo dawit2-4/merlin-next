@@ -93,7 +93,7 @@ export default function StudentCertificatesPage() {
             action={
               <Link
                 href={ROUTES.COURSES}
-                className="px-4 py-2 rounded-xl bg-[#FF6000] text-white text-xs font-bold hover:bg-[#E85500] transition-colors"
+                className="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold hover:bg-primary-hover transition-colors"
               >
                 Browse Courses
               </Link>
@@ -110,7 +110,7 @@ export default function StudentCertificatesPage() {
                 <div className="px-6 sm:px-8 py-4">
                   <Link
                     href={ROUTES.STUDENT_CERTIFICATE(cert.enrollment_id)}
-                    className="px-4 py-2 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-xs font-bold text-center block transition-all active:scale-[0.98]"
+                    className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-on-primary text-xs font-bold text-center block transition-all active:scale-[0.98]"
                   >
                     View Certificate
                   </Link>

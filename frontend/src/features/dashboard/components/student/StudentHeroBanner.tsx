@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Play, BarChart2, Flame } from "lucide-react";
+import { Play } from "lucide-react";
 
 interface StudentHeroBannerProps {
   studentName: string;
@@ -14,7 +14,7 @@ export const StudentHeroBanner: React.FC<StudentHeroBannerProps> = ({
   onContinueLearning,
   onViewSchedule,
 }) => {
-  const firstName = studentName.split(" ")[0] || "Rezaul";
+  const firstName = studentName.split(" ")[0] || "Learner";
 
   return (
     <div className="relative rounded-3xl overflow-hidden shadow-card border border-emerald-950/20 text-white">
@@ -49,18 +49,12 @@ export const StudentHeroBanner: React.FC<StudentHeroBannerProps> = ({
       <div className="relative z-10 p-6 sm:p-8 lg:p-9 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         {/* Left: Text & CTA */}
         <div className="max-w-xl space-y-4">
-          {/* 12-Day Streak Badge */}
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/40 backdrop-blur-md border border-emerald-500/30 text-emerald-300 text-xs font-semibold shadow-inner">
-            <Flame className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-            <span className="tracking-wide uppercase text-[11px] font-bold">12-Day Streak</span>
-          </div>
-
           <div>
             <h1 className="text-2xl sm:text-3xl lg:text-[32px] font-extrabold tracking-tight text-white leading-tight">
               Welcome back, {firstName}
             </h1>
             <p className="text-xs sm:text-sm text-emerald-100/80 mt-1.5 leading-relaxed font-normal">
-              You&apos;re on a roll! You&apos;ve completed 3 lessons this week. Keep the momentum going.
+              Pick up where you left off and keep the momentum going.
             </p>
           </div>
 
@@ -84,23 +78,6 @@ export const StudentHeroBanner: React.FC<StudentHeroBannerProps> = ({
             >
               View Schedule
             </button>
-          </div>
-        </div>
-
-        {/* Right: Glassmorphism Learning Stat Badge */}
-        <div className="w-full md:w-auto flex md:justify-end">
-          <div className="w-full sm:w-auto bg-black/35 backdrop-blur-md border border-white/15 rounded-2xl p-4 sm:px-5 sm:py-4 flex items-center gap-3.5 shadow-xl">
-            <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 text-emerald-300 flex items-center justify-center flex-shrink-0">
-              <BarChart2 className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="block text-[11px] text-emerald-200/80 font-medium leading-tight">
-                This Week
-              </span>
-              <span className="block text-sm sm:text-base font-extrabold text-white leading-tight mt-0.5">
-                6.5 hrs learned
-              </span>
-            </div>
           </div>
         </div>
       </div>

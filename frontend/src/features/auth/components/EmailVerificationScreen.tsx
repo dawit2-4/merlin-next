@@ -42,10 +42,19 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
           ? new URLSearchParams(window.location.search)
           : null;
       const redirect = searchParams?.get("redirect");
+      // Carry the landing-page learning path through to account setup.
+      const path = searchParams?.get("path");
+      const pathSuffix =
+        path === "academic" || path === "skills" ? `path=${path}` : "";
       if (redirect && redirect.startsWith("/")) {
-        window.location.href = redirect;
+        const separator = redirect.includes("?") ? "&" : "?";
+        window.location.href = pathSuffix
+          ? `${redirect}${separator}${pathSuffix}`
+          : redirect;
       } else {
-        window.location.href = "/account-setup";
+        window.location.href = pathSuffix
+          ? `/account-setup?${pathSuffix}`
+          : "/account-setup";
       }
     }
   }, [onSuccess]);
@@ -194,7 +203,7 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
   };
 
   return (
-    <div className="min-h-screen w-full bg-white flex flex-col justify-between font-sans selection:bg-[#FF6000] selection:text-white relative">
+    <div className="min-h-screen w-full bg-white flex flex-col justify-between font-sans selection:bg-primary selection:text-on-primary relative">
       {/* Top Header Bar */}
       <header className="w-full max-w-6xl mx-auto px-6 py-6 sm:py-8 flex items-center justify-between z-10">
         <Logo size="md" />
@@ -322,7 +331,7 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
               <button
                 type="submit"
                 disabled={loading || verificationCode.length < 6}
-                className="w-full max-w-[260px] py-3.5 sm:py-4 px-8 rounded-2xl bg-[#FF6000] hover:bg-[#E85500] active:scale-[0.99] disabled:bg-orange-300 disabled:shadow-none text-white font-semibold text-sm sm:text-base shadow-lg shadow-orange-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full max-w-[260px] py-3.5 sm:py-4 px-8 rounded-2xl bg-primary hover:bg-primary-hover active:scale-[0.99] disabled:bg-orange-300 disabled:shadow-none text-on-primary font-semibold text-sm sm:text-base shadow-lg shadow-orange-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>{loading ? "Verifying..." : "Confirm"}</span>
                 {!loading && <ArrowRight className="w-4 h-4" />}
@@ -342,7 +351,7 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
                 <button
                   type="button"
                   onClick={handleResend}
-                  className="font-bold text-[#FF6000] hover:text-[#E85500] hover:underline cursor-pointer transition-colors"
+                  className="font-bold text-primary-hover hover:text-[#E85500] hover:underline cursor-pointer transition-colors"
                 >
                   Resend code
                 </button>
@@ -356,7 +365,7 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
                 href="http://localhost:8025"
                 target="_blank"
                 rel="noreferrer"
-                className="text-[#FF6000] hover:underline font-medium inline-flex items-center gap-0.5"
+                className="text-primary-hover hover:underline font-medium inline-flex items-center gap-0.5"
               >
                 Mailpit Inbox <ExternalLink className="w-2.5 h-2.5" />
               </a>

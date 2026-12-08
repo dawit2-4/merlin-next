@@ -90,7 +90,7 @@ export default function StudentCertificatePage({
             action={
               <Link
                 href={ROUTES.STUDENT_CERTIFICATES}
-                className="px-4 py-2 rounded-xl bg-[#FF6000] text-white text-xs font-bold hover:bg-[#E85500] transition-colors"
+                className="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold hover:bg-primary-hover transition-colors"
               >
                 Back to Certificates
               </Link>
@@ -111,7 +111,7 @@ export default function StudentCertificatePage({
             <div>
               <Link
                 href={ROUTES.STUDENT_CERTIFICATES}
-                className="text-sm text-slate-500 hover:text-[#FF6000] hover:underline"
+                className="text-sm text-slate-500 hover:text-primary-hover hover:underline"
               >
                 ← My Certificates
               </Link>
@@ -139,7 +139,7 @@ export default function StudentCertificatePage({
         <div className="mt-8 flex justify-center">
           <Link
             href={ROUTES.STUDENT_CERTIFICATES}
-            className="text-sm text-[#FF6000] font-medium hover:underline"
+            className="text-sm text-primary-hover font-medium hover:underline"
           >
             Back to My Certificates
           </Link>

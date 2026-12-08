@@ -29,27 +29,30 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     ref
   ) => {
     const baseStyles =
-      "inline-flex items-center justify-center font-bold transition-all duration-200 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98]";
+      "inline-flex items-center justify-center font-semibold transition-all duration-150 ease-out rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98]";
 
+    // Stitch button styles. Primary is Brand Orange #FF7A00 with Dark Slate
+    // #1E293B text (never white on orange); on hover it shifts to Deep
+    // Orange #C2410C with white text and lifts 2px.
     const variantStyles = {
       primary:
-        "bg-[#FF6000] text-white hover:bg-[#E85500] shadow-md shadow-orange-500/25 hover:shadow-lg focus-visible:ring-[#FF6000]/50",
+        "bg-primary text-on-primary hover:bg-primary-hover hover:text-on-primary-hover hover:-translate-y-0.5 shadow-sm focus-visible:ring-primary/50",
       secondary:
-        "bg-slate-100 text-slate-900 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 shadow-sm focus-visible:ring-slate-400/50",
+        "bg-white text-light-on-surface border border-light-border-strong hover:bg-light-surface-subtle dark:bg-slate-900 dark:text-slate-100 dark:border-slate-700 dark:hover:bg-slate-800 shadow-sm focus-visible:ring-slate-400/50",
       outline:
-        "border-2 border-slate-200 dark:border-slate-700 bg-transparent text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 focus-visible:ring-slate-400/50",
+        "border border-light-border-strong dark:border-slate-700 bg-transparent text-light-on-surface-secondary dark:text-slate-300 hover:bg-light-surface-subtle dark:hover:bg-slate-800 focus-visible:ring-slate-400/50",
       ghost:
-        "bg-transparent text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white focus-visible:ring-slate-400/50",
+        "bg-transparent text-light-on-surface-secondary dark:text-slate-400 hover:bg-light-surface-subtle dark:hover:bg-slate-800 hover:text-light-on-surface dark:hover:text-white focus-visible:ring-slate-400/50",
       danger:
-        "bg-red-600 text-white hover:bg-red-700 shadow-md shadow-red-500/25 hover:shadow-lg focus-visible:ring-red-500/50",
+        "bg-error text-on-error hover:bg-[#B91C1C] shadow-sm focus-visible:ring-error/50",
     };
 
     const sizeStyles = {
       xs: "px-2.5 py-1.5 text-[10px] gap-1",
       sm: "px-3 py-1.5 text-xs gap-1.5",
-      md: "px-4 py-2 text-sm gap-2",
-      lg: "px-6 py-3 text-base gap-2",
-      xl: "px-8 py-4 text-lg gap-2.5",
+      md: "min-h-[44px] px-4 py-2 text-sm gap-2",
+      lg: "min-h-[44px] px-6 py-3 text-base gap-2",
+      xl: "min-h-[48px] px-8 py-3.5 text-base gap-2.5",
     };
 
     const widthStyles = fullWidth ? "w-full" : "";

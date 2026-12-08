@@ -166,7 +166,7 @@ export default function EducatorCourseCreatePage() {
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-[8px] bg-orange-50 dark:bg-orange-950/30 flex items-center justify-center">
-                <BookOpen className="w-5 h-5 text-[#FF7A00]" />
+                <BookOpen className="w-5 h-5 text-primary-hover" />
               </div>
               <div>
                 <h1 className="text-xl font-bold text-[#1E293B]">
@@ -184,7 +184,7 @@ export default function EducatorCourseCreatePage() {
           <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-8 shadow-sm">
             <div className="flex flex-col items-center justify-center py-12">
               <div className="w-12 h-12 rounded-[12px] bg-orange-50 dark:bg-orange-950/30 flex items-center justify-center mb-4">
-                <Loader2 className="w-6 h-6 text-[#FF7A00] animate-spin" />
+                <Loader2 className="w-6 h-6 text-primary-hover animate-spin" />
               </div>
 
               <p className="text-sm font-semibold text-[#1E293B]">
@@ -217,7 +217,7 @@ export default function EducatorCourseCreatePage() {
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href={ROUTES.EDUCATOR_COURSES}
-              className="flex items-center justify-center w-10 h-10 rounded-[8px] border border-slate-200 dark:border-slate-700 bg-white text-[#475569] hover:text-[#FF7A00] hover:border-orange-200 dark:hover:border-orange-900 transition-all shrink-0"
+              className="flex items-center justify-center w-10 h-10 rounded-[8px] border border-slate-200 dark:border-slate-700 bg-white text-[#475569] hover:text-primary-hover hover:border-orange-200 dark:hover:border-orange-900 transition-all shrink-0"
               aria-label="Back to my courses"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -225,8 +225,8 @@ export default function EducatorCourseCreatePage() {
 
             <div className="min-w-0">
               <div className="flex items-center gap-2 mb-1">
-                <BookOpen className="w-3.5 h-3.5 text-[#FF7A00]" />
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#FF7A00]">
+                <BookOpen className="w-3.5 h-3.5 text-primary-hover" />
+                <span className="text-[11px] font-bold uppercase tracking-wider text-primary-hover">
                   Educator Workspace
                 </span>
               </div>
@@ -264,7 +264,7 @@ export default function EducatorCourseCreatePage() {
             </p>
 
             <h2 className="text-[28px] leading-[36px] font-bold tracking-tight text-[#1E293B] mt-3">
-              Create something <span className="text-[#FF7A00]">great.</span>
+              Create something <span className="text-primary-hover">great.</span>
             </h2>
 
             <p className="text-sm sm:text-base text-[#475569] mt-2">
@@ -318,7 +318,7 @@ export default function EducatorCourseCreatePage() {
           <div className="flex items-center gap-2 text-sm text-[#475569]">
             <Link
               href={ROUTES.EDUCATOR_COURSES}
-              className="hover:text-[#FF7A00] transition-colors"
+              className="hover:text-primary-hover transition-colors"
             >
               My Courses
             </Link>
@@ -331,13 +331,13 @@ export default function EducatorCourseCreatePage() {
           </div>
 
           <div className="mt-5">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-50 dark:bg-orange-950/30 border border-orange-100 dark:border-orange-900/40 text-[#FF7A00] text-xs font-semibold mb-3">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-50 dark:bg-orange-950/30 border border-orange-100 dark:border-orange-900/40 text-primary-hover text-xs font-semibold mb-3">
               <GraduationCap className="w-3.5 h-3.5" />
               Course Creation
             </div>
 
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1E293B] font-heading">
-              Create something <span className="text-[#FF7A00]">great.</span>
+              Create something <span className="text-primary-hover">great.</span>
             </h2>
 
             <p className="text-sm sm:text-base text-[#475569] mt-2 leading-relaxed max-w-xl">
@@ -350,7 +350,7 @@ export default function EducatorCourseCreatePage() {
         {/* Form notifications */}
         {categoriesLoading && (
           <div className="mb-5 flex items-center gap-3 p-4 rounded-[8px] border border-[#E2E8F0] bg-white">
-            <Loader2 className="w-4 h-4 text-[#FF7A00] animate-spin shrink-0" />
+            <Loader2 className="w-4 h-4 text-primary-hover animate-spin shrink-0" />
 
             <div>
               <p className="text-sm font-medium text-[#1E293B]">
@@ -400,7 +400,7 @@ export default function EducatorCourseCreatePage() {
         {/* Bottom information */}
         <div className="mt-5 flex items-start gap-3 px-1">
           <div className="w-8 h-8 rounded-lg bg-orange-50 dark:bg-orange-950/30 flex items-center justify-center shrink-0">
-            <BookOpen className="w-4 h-4 text-[#FF7A00]" />
+            <BookOpen className="w-4 h-4 text-primary-hover" />
           </div>
 
           <div>

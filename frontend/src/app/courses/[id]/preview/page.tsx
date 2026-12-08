@@ -180,7 +180,7 @@ export default function CoursePreviewPage() {
       <div className="w-full max-w-lg rounded-[16px] border border-[#E2E8F0] bg-white p-6 text-center shadow-sm sm:p-8">
         {state === "loading" && (
           <>
-            <Loader2 className="mx-auto h-10 w-10 animate-spin text-[#FF7A00]" />
+            <Loader2 className="mx-auto h-10 w-10 animate-spin text-primary-hover" />
             <h1 className="mt-4 text-xl font-bold text-[#1E293B]">
               Loading course preview…
             </h1>

@@ -396,7 +396,7 @@ function CourseLearnPageContent({ params }: CourseLearnPageProps) {
           </div>
 
           <div className="flex items-center justify-center gap-2 mt-8 text-sm text-slate-500">
-            <Loader2 className="w-4 h-4 animate-spin text-[#FF6000]" />
+            <Loader2 className="w-4 h-4 animate-spin text-primary-hover" />
             Loading your learning experience...
           </div>
         </div>
@@ -425,7 +425,7 @@ function CourseLearnPageContent({ params }: CourseLearnPageProps) {
             <button
               type="button"
               onClick={fetchData}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#FF6000] hover:bg-[#E85500] text-white rounded-xl font-semibold transition-colors"
+              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 bg-primary hover:bg-primary-hover text-on-primary rounded-xl font-semibold transition-colors"
             >
               <RefreshCw className="w-4 h-4" />
               Try again
@@ -480,7 +480,7 @@ function CourseLearnPageContent({ params }: CourseLearnPageProps) {
             {/* Status */}
             <div className="flex items-center gap-2 flex-shrink-0">
               {isPreview && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-orange-50 dark:bg-orange-950/30 border border-orange-100 dark:border-orange-900/40 text-[#FF6000] text-xs font-bold">
+                <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-orange-50 dark:bg-orange-950/30 border border-orange-100 dark:border-orange-900/40 text-primary-hover text-xs font-bold">
                   <PlayCircle className="w-3.5 h-3.5" />
                   Preview
                 </span>
@@ -518,7 +518,7 @@ function CourseLearnPageContent({ params }: CourseLearnPageProps) {
             ) : (
               <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-8 sm:p-12 text-center">
                 <div className="w-16 h-16 rounded-2xl bg-orange-50 dark:bg-orange-950/30 flex items-center justify-center mx-auto mb-5">
-                  <GraduationCap className="w-8 h-8 text-[#FF6000]" />
+                  <GraduationCap className="w-8 h-8 text-primary-hover" />
                 </div>
 
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-2">
@@ -533,7 +533,7 @@ function CourseLearnPageContent({ params }: CourseLearnPageProps) {
                 <button
                   type="button"
                   onClick={() => router.push(`/courses/${course.id}`)}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#FF6000] hover:bg-[#E85500] text-white rounded-xl font-semibold transition-all active:scale-[0.98]"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-primary hover:bg-primary-hover text-on-primary rounded-xl font-semibold transition-all active:scale-[0.98]"
                 >
                   <BookOpen className="w-4 h-4" />
                   View course details
@@ -546,14 +546,14 @@ function CourseLearnPageContent({ params }: CourseLearnPageProps) {
               <section className="mt-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-5 sm:p-6">
                 <div className="flex items-center justify-between gap-4 mb-3">
                   <div className="flex items-center gap-2">
-                    <BookOpen className="w-4 h-4 text-[#FF6000]" />
+                    <BookOpen className="w-4 h-4 text-primary-hover" />
 
                     <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                       Course progress
                     </h2>
                   </div>
 
-                  <span className="text-sm font-bold text-[#FF6000] tabular-nums">
+                  <span className="text-sm font-bold text-primary-hover tabular-nums">
                     {progressPercentage}%
                   </span>
                 </div>

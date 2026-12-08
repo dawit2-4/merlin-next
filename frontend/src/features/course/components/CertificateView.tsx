@@ -30,7 +30,7 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
     >
       {/* Certificate header ribbon */}
       <div className="bg-[#FF6000] px-6 py-3">
-        <h2 className="text-white font-bold text-lg tracking-wider">
+        <h2 className="text-on-primary font-bold text-lg tracking-wider">
           Certificate of Completion
         </h2>
       </div>
@@ -158,7 +158,7 @@ export const EnrollmentCard: React.FC<EnrollmentCardProps> = ({
                 <button
                   type="button"
                   onClick={onViewCertificate}
-                  className="text-xs font-semibold text-[#FF6000] hover:underline"
+                  className="text-xs font-semibold text-primary-hover hover:underline"
                 >
                   View Certificate
                 </button>
@@ -166,7 +166,7 @@ export const EnrollmentCard: React.FC<EnrollmentCardProps> = ({
                 <button
                   type="button"
                   onClick={onIssueCertificate}
-                  className="px-3 py-1.5 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-[10px] font-bold shadow-sm shadow-orange-500/20 transition-all"
+                  className="px-3 py-1.5 rounded-xl bg-primary hover:bg-primary-hover text-on-primary text-[10px] font-bold shadow-sm shadow-orange-500/20 transition-all"
                 >
                   Issue Certificate
                 </button>
@@ -228,7 +228,7 @@ export const MaterialList: React.FC<MaterialListProps> = ({
             href={material.file_url}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs font-semibold text-[#FF6000] hover:underline px-2"
+            className="text-xs font-semibold text-primary-hover hover:underline px-2"
           >
             Open
           </a>

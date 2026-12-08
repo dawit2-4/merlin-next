@@ -186,7 +186,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
           <nav className="mb-4 flex items-center gap-1.5 text-sm" aria-label="Breadcrumb">
             <Link
               href={ROUTES.DASHBOARD_EDUCATOR}
-              className="flex items-center gap-1.5 text-slate-500 hover:text-[#FF7A00] transition-colors"
+              className="flex items-center gap-1.5 text-slate-500 hover:text-primary-hover transition-colors"
             >
               <LayoutDashboard className="h-4 w-4" />
               <span>Dashboard</span>
@@ -194,7 +194,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
             <ChevronRight className="h-4 w-4 text-slate-300 flex-shrink-0" />
             <Link
               href={ROUTES.EDUCATOR_COURSES}
-              className="text-slate-500 hover:text-[#FF7A00] transition-colors truncate max-w-[150px]"
+              className="text-slate-500 hover:text-primary-hover transition-colors truncate max-w-[150px]"
             >
               My Courses
             </Link>
@@ -203,7 +203,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                 <ChevronRight className="h-4 w-4 text-slate-300 flex-shrink-0" />
                 <Link
                   href={ROUTES.EDUCATOR_COURSE_MANAGE(id)}
-                  className="text-slate-500 hover:text-[#FF7A00] transition-colors truncate max-w-[200px]"
+                  className="text-slate-500 hover:text-primary-hover transition-colors truncate max-w-[200px]"
                 >
                   {course.title}
                 </Link>
@@ -220,7 +220,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
             {(activeTab === "lessons" && currentModule) && (
               <>
                 <ChevronRight className="h-4 w-4 text-slate-300 flex-shrink-0" />
-                <span className="text-[#FF7A00] font-medium truncate max-w-[150px]">
+                <span className="text-primary-hover font-medium truncate max-w-[150px]">
                   {editingLessonId ? "Edit Lesson" : "Add Lesson"}
                 </span>
               </>
@@ -231,7 +231,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
             <div>
               <Link
                 href={ROUTES.EDUCATOR_COURSE_MANAGE(id)}
-                className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-[#FF7A00] hover:underline mb-2"
+                className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-primary-hover hover:underline mb-2"
               >
                 <ArrowLeft className="h-4 w-4" />
                 <span>Back to Course</span>
@@ -322,7 +322,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
 
             {modules.length === 0 ? (
               <EmptyState
-                icon={<Layers className="h-12 w-12 text-[#FF7A00]" />}
+                icon={<Layers className="h-12 w-12 text-primary-hover" />}
                 title="No modules yet"
                 description="Add your first module to start building the course curriculum."
                 action={
@@ -369,7 +369,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                       <div className="flex items-center gap-2">
                         <Link
                           href={ROUTES.EDUCATOR_COURSE_MODULE(id, module.id)}
-                          className="text-xs text-[#FF7A00] font-medium hover:underline px-2 py-1"
+                          className="text-xs text-primary-hover font-medium hover:underline px-2 py-1"
                         >
                           Manage Lessons
                         </Link>
@@ -403,7 +403,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
           <div className="space-y-6">
             {!currentModule && (
               <EmptyState
-                icon={<BookOpen className="h-12 w-12 text-[#FF7A00]" />}
+                icon={<BookOpen className="h-12 w-12 text-primary-hover" />}
                 title="No module selected"
                 description="Please select a module from the Modules tab to manage its lessons."
               />
@@ -435,7 +435,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
 
                 {lessons.length === 0 ? (
                   <EmptyState
-                    icon={<FileText className="h-12 w-12 text-[#FF7A00]" />}
+                    icon={<FileText className="h-12 w-12 text-primary-hover" />}
                     title="No lessons yet"
                     description="Add lessons to this module to build the course content."
                     action={
@@ -470,7 +470,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                               </h3>
                               <div className="flex items-center gap-2 mt-1">
                                 {lesson.is_preview && (
-                                  <span className="px-1.5 py-0.5 rounded bg-orange-50 text-[#FF7A00] text-[10px] font-bold">
+                                  <span className="px-1.5 py-0.5 rounded bg-orange-50 text-primary-hover text-[10px] font-bold">
                                     Preview
                                   </span>
                                 )}
@@ -487,7 +487,7 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
                                   setEditingLessonId(lesson.id);
                                   setOpenLessonModal(true);
                                 }}
-                                className="text-xs text-[#FF7A00] font-medium hover:underline px-2 py-1"
+                                className="text-xs text-primary-hover font-medium hover:underline px-2 py-1"
                               >
                                 Edit
                               </button>
@@ -516,14 +516,14 @@ export default function EducatorModulePage({ params }: ModulePageProps) {
               {/* Context header */}
               <div className="mb-4 p-4 bg-[#F8FAFC] rounded-t-3xl border-b border-slate-200">
                 <div className="flex items-center gap-2 text-sm text-slate-600">
-                  <BookOpen className="h-4 w-4 text-[#FF7A00]" />
+                  <BookOpen className="h-4 w-4 text-primary-hover" />
                   <span className="font-medium">Course:</span>
                   <span className="text-slate-900">{course?.title || "Loading..."}</span>
                   <ChevronRight className="h-4 w-4 text-slate-300" />
                   <span className="font-medium">Module:</span>
                   <span className="text-slate-900">{currentModule?.title}</span>
                   <ChevronRight className="h-4 w-4 text-slate-300" />
-                  <span className="font-medium text-[#FF7A00]">
+                  <span className="font-medium text-primary-hover">
                     {editingLessonId ? "Edit Lesson" : "Add Lesson"}
                   </span>
                 </div>

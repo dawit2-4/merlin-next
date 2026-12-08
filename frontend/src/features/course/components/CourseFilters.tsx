@@ -136,7 +136,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
           className={cn(
             "flex items-center gap-2 px-4 py-3 rounded-xl border bg-white dark:bg-slate-800 text-sm font-medium transition-all",
             hasActiveFilters && status
-              ? "border-[#FF6000] text-[#FF6000] bg-orange-50 dark:bg-orange-900/20"
+              ? "border-[#FF6000] text-primary-hover bg-orange-50 dark:bg-orange-900/20"
               : "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600"
           )}
           aria-expanded={isStatusOpen}
@@ -164,7 +164,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
               className={cn(
                 "w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center gap-2",
                 !status
-                  ? "bg-orange-50 dark:bg-orange-900/30 text-[#FF6000] font-bold"
+                  ? "bg-orange-50 dark:bg-orange-900/30 text-primary-hover font-bold"
                   : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
               )}
             >
@@ -182,7 +182,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
                 className={cn(
                   "w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center gap-2",
                   status === opt.value
-                    ? "bg-orange-50 dark:bg-orange-900/30 text-[#FF6000] font-bold"
+                    ? "bg-orange-50 dark:bg-orange-900/30 text-primary-hover font-bold"
                     : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
                 )}
               >
@@ -202,7 +202,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
             className={cn(
               "flex items-center gap-2 px-4 py-3 rounded-xl border bg-white dark:bg-slate-800 text-sm font-medium transition-all",
               hasActiveFilters && categoryId !== "all"
-                ? "border-[#FF6000] text-[#FF6000] bg-orange-50 dark:bg-orange-900/20"
+                ? "border-[#FF6000] text-primary-hover bg-orange-50 dark:bg-orange-900/20"
                 : "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600"
             )}
             aria-expanded={isCategoryOpen}
@@ -228,7 +228,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
                 className={cn(
                   "w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center gap-2",
                   categoryId === "all"
-                    ? "bg-orange-50 dark:bg-orange-900/30 text-[#FF6000] font-bold"
+                    ? "bg-orange-50 dark:bg-orange-900/30 text-primary-hover font-bold"
                     : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
                 )}
               >
@@ -247,7 +247,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
                   className={cn(
                     "w-full text-left px-4 py-2.5 text-sm transition-colors",
                     categoryId === cat.id
-                      ? "bg-orange-50 dark:bg-orange-900/30 text-[#FF6000] font-bold"
+                      ? "bg-orange-50 dark:bg-orange-900/30 text-primary-hover font-bold"
                       : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
                   )}
                 >
@@ -267,7 +267,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
           className={cn(
             "flex items-center gap-2 px-4 py-3 rounded-xl border bg-white dark:bg-slate-800 text-sm font-medium transition-all",
             hasActiveFilters && level !== "all"
-              ? "border-[#FF6000] text-[#FF6000] bg-orange-50 dark:bg-orange-900/20"
+              ? "border-[#FF6000] text-primary-hover bg-orange-50 dark:bg-orange-900/20"
               : "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600"
           )}
           aria-expanded={isLevelOpen}
@@ -295,7 +295,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
               className={cn(
                 "w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center gap-2",
                 level === "all"
-                  ? "bg-orange-50 dark:bg-orange-900/30 text-[#FF6000] font-bold"
+                  ? "bg-orange-50 dark:bg-orange-900/30 text-primary-hover font-bold"
                   : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
               )}
             >
@@ -313,7 +313,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
                 className={cn(
                   "w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center gap-2",
                   level === opt.value
-                    ? "bg-orange-50 dark:bg-orange-900/30 text-[#FF6000] font-bold"
+                    ? "bg-orange-50 dark:bg-orange-900/30 text-primary-hover font-bold"
                     : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
                 )}
               >
@@ -332,7 +332,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
           className={cn(
             "flex items-center gap-2 px-4 py-3 rounded-xl border bg-white dark:bg-slate-800 text-sm font-medium transition-all",
             hasActiveFilters && accessType !== "all"
-              ? "border-[#FF6000] text-[#FF6000] bg-orange-50 dark:bg-orange-900/20"
+              ? "border-[#FF6000] text-primary-hover bg-orange-50 dark:bg-orange-900/20"
               : "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600"
           )}
           aria-expanded={isAccessTypeOpen}
@@ -362,7 +362,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
               className={cn(
                 "w-full text-left px-4 py-2.5 text-sm transition-colors",
                 accessType === "all"
-                  ? "bg-orange-50 dark:bg-orange-900/30 text-[#FF6000] font-bold"
+                  ? "bg-orange-50 dark:bg-orange-900/30 text-primary-hover font-bold"
                   : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
               )}
             >
@@ -379,7 +379,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
                 className={cn(
                   "w-full text-left px-4 py-2.5 text-sm transition-colors",
                   accessType === opt.value
-                    ? "bg-orange-50 dark:bg-orange-900/30 text-[#FF6000] font-bold"
+                    ? "bg-orange-50 dark:bg-orange-900/30 text-primary-hover font-bold"
                     : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
                 )}
               >
@@ -404,7 +404,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
             onAccessTypeChange("all");
             onCategoryChange("all");
           }}
-          className="px-4 py-3 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-[#FF6000] dark:hover:text-[#FF6000] hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5 self-end"
+          className="px-4 py-3 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-primary-hover dark:hover:text-primary-hover hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5 self-end"
         >
           <X className="w-4 h-4" />
           Clear All

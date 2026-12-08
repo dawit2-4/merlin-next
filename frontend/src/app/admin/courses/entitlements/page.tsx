@@ -362,7 +362,7 @@ export default function AdminCourseEntitlementsPage() {
         {/* Grant Access Card */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-sm mb-8">
           <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-6 flex items-center gap-2">
-            <Plus className="w-5 h-5 text-[#FF6000]" />
+            <Plus className="w-5 h-5 text-primary-hover" />
             Grant Premium Access
           </h3>
 
@@ -477,7 +477,7 @@ export default function AdminCourseEntitlementsPage() {
             <button
               onClick={handleGrant}
               disabled={grantLoading || !selectedCourseId || !selectedLearner}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-[#FF6000] hover:bg-[#E85500] disabled:opacity-50 disabled:cursor-not-allowed shadow-md shadow-orange-500/25 transition-all"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold text-on-primary bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed shadow-md shadow-orange-500/25 transition-all"
             >
               {grantLoading ? (
                 <>
@@ -508,7 +508,7 @@ export default function AdminCourseEntitlementsPage() {
               </div>
               {selectedCourseId && (
                 <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                  <Crown className="w-3.5 h-3.5 text-[#FF6000]" />
+                  <Crown className="w-3.5 h-3.5 text-primary-hover" />
                   <span>For: {getCourseTitle(selectedCourseId)}</span>
                 </div>
               )}

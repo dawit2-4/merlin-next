@@ -461,7 +461,7 @@ export default function CourseDetailClient({
   }) => (
     <div className="mb-6 flex items-start justify-between gap-4">
       <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-[#FF7A00] dark:bg-orange-950/40 dark:text-orange-400">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-primary-hover dark:bg-orange-950/40 dark:text-orange-400">
           <Icon className="h-5 w-5" />
         </div>
 
@@ -556,7 +556,7 @@ export default function CourseDetailClient({
           href={material.file_url}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex shrink-0 items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-[#FF7A00] transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
+          className="flex shrink-0 items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-primary-hover transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
           aria-label={`Open ${material.title}`}
         >
           <ExternalLink className="h-4 w-4" />
@@ -884,7 +884,7 @@ export default function CourseDetailClient({
         {!isAuthenticated && (
           <div className="mb-8 flex flex-col gap-4 rounded-[12px] border border-orange-200 bg-orange-50 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-orange-900/40 dark:bg-orange-950/20">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-[#FF7A00] dark:bg-orange-900/40">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-primary-hover dark:bg-orange-900/40">
                 <GraduationCap className="h-5 w-5" />
               </div>
 
@@ -901,7 +901,7 @@ export default function CourseDetailClient({
 
             <Link
               href={ROUTES.LOGIN}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#FF7A00] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#C2410C]"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-on-primary transition-colors hover:bg-[#C2410C]"
             >
               Sign In
               <ArrowRight className="h-4 w-4" />
@@ -912,7 +912,7 @@ export default function CourseDetailClient({
         {/* Enrollment loading */}
         {isStudent && enrollmentLoading && (
           <div className="mb-8 flex items-center gap-3 rounded-[12px] border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-            <Loader2 className="h-5 w-5 animate-spin text-[#FF7A00]" />
+            <Loader2 className="h-5 w-5 animate-spin text-primary-hover" />
             <p className="text-sm text-slate-500 dark:text-slate-400">
               Checking your enrollment...
             </p>
@@ -1070,7 +1070,7 @@ export default function CourseDetailClient({
                         key={item.title}
                         className="flex items-center gap-3 rounded-[12px] bg-slate-50 p-4 dark:bg-slate-800/60"
                       >
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#FF7A00] shadow-sm dark:bg-slate-900">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-primary-hover shadow-sm dark:bg-slate-900">
                           <Icon className="h-5 w-5" />
                         </div>
 
@@ -1103,7 +1103,7 @@ export default function CourseDetailClient({
                     <button
                       type="button"
                       onClick={() => setActiveSection("materials")}
-                      className="shrink-0 text-sm font-semibold text-[#FF7A00] hover:underline"
+                      className="shrink-0 text-sm font-semibold text-primary-hover hover:underline"
                     >
                       View all
                     </button>
@@ -1131,7 +1131,7 @@ export default function CourseDetailClient({
                     <button
                       type="button"
                       onClick={() => setActiveSection("curriculum")}
-                      className="shrink-0 text-sm font-semibold text-[#FF7A00] hover:underline"
+                      className="shrink-0 text-sm font-semibold text-primary-hover hover:underline"
                     >
                       View all
                     </button>
@@ -1143,7 +1143,7 @@ export default function CourseDetailClient({
                         key={module.id}
                         className="flex items-center gap-4 rounded-[12px] border border-slate-200 p-4 dark:border-slate-800"
                       >
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 font-bold text-[#FF7A00] dark:bg-orange-950/40">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 font-bold text-primary-hover dark:bg-orange-950/40">
                           {index + 1}
                         </div>
 
@@ -1195,7 +1195,7 @@ export default function CourseDetailClient({
                     <button
                       type="button"
                       onClick={() => setActiveSection("reviews")}
-                      className="mt-4 text-sm font-semibold text-[#FF7A00] hover:underline"
+                      className="mt-4 text-sm font-semibold text-primary-hover hover:underline"
                     >
                       See all reviews
                     </button>
@@ -1542,7 +1542,7 @@ export default function CourseDetailClient({
                         className="flex w-full items-center gap-4 px-5 py-5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40 sm:px-8"
                         aria-expanded={expanded}
                       >
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-sm font-bold text-[#FF7A00] dark:bg-orange-950/40 dark:text-orange-400">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-sm font-bold text-primary-hover dark:bg-orange-950/40 dark:text-orange-400">
                           {moduleIndex + 1}
                         </div>
 
@@ -1618,7 +1618,7 @@ export default function CourseDetailClient({
                                           </h4>
 
                                           {isPreview && (
-                                            <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-[#FF7A00] dark:bg-orange-950/40 dark:text-orange-400">
+                                            <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-primary-hover dark:bg-orange-950/40 dark:text-orange-400">
                                               <Play className="h-2.5 w-2.5" />
                                               Preview
                                             </span>
@@ -1665,7 +1665,7 @@ export default function CourseDetailClient({
                                             enrollment.id,
                                             lesson.id,
                                           )}
-                                          className="inline-flex items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-[#FF7A00] transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
+                                          className="inline-flex items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-primary-hover transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
                                         >
                                           <Play className="h-3.5 w-3.5" />
                                           Start lesson
@@ -1680,7 +1680,7 @@ export default function CourseDetailClient({
                                             href={ROUTES.COURSE_ENROLL(
                                               course.id,
                                             )}
-                                            className="inline-flex items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-[#FF7A00] transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
+                                            className="inline-flex items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-primary-hover transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
                                           >
                                             Enroll
                                             <ArrowRight className="h-3.5 w-3.5" />
@@ -1690,7 +1690,7 @@ export default function CourseDetailClient({
                                       {!isAuthenticated && isPreview && (
                                         <Link
                                           href={ROUTES.LOGIN}
-                                          className="inline-flex items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-[#FF7A00] transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
+                                          className="inline-flex items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-primary-hover transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
                                         >
                                           Sign in
                                           <ArrowRight className="h-3.5 w-3.5" />

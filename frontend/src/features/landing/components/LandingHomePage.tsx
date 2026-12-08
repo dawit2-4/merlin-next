@@ -7,10 +7,8 @@ import {
   Heart,
   BookOpen,
   Sparkles,
-  CheckCircle2,
   ArrowRight,
   ChevronDown,
-  Star,
   ShieldCheck,
   Award,
   Zap,
@@ -28,13 +26,14 @@ import {
   FileCheck,
 } from "lucide-react";
 import { Logo } from "@/components/shared/Logo";
+import { ChoosePathSection } from "./ChoosePathSection";
 
 export const LandingHomePage: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeRoleTab, setActiveRoleTab] = useState<"student" | "parent" | "educator">("student");
 
   return (
-    <div className="min-h-screen bg-white text-slate-900 font-sans selection:bg-[#FF6000] selection:text-white overflow-x-hidden">
+    <div className="min-h-screen bg-white text-slate-900 font-sans selection:bg-primary selection:text-on-primary overflow-x-hidden">
       {/* ========================================================================= */}
       {/* 1. FLOATING ISLAND NAVBAR (matching landingpage.webp)                     */}
       {/* ========================================================================= */}
@@ -47,37 +46,37 @@ export const LandingHomePage: React.FC = () => {
 
           {/* Center: Navigation Links */}
           <nav className="hidden lg:flex items-center space-x-7 text-xs sm:text-sm font-semibold text-slate-600">
-            <Link href="#features" className="hover:text-[#FF6000] transition-colors">
+            <Link href="#features" className="hover:text-primary transition-colors">
               Platform
             </Link>
-            <div className="relative group cursor-pointer flex items-center gap-1 hover:text-[#FF6000] transition-colors">
+            <div className="relative group cursor-pointer flex items-center gap-1 hover:text-primary transition-colors">
               <span>Solutions</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#FF6000]" />
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-primary" />
               <div className="absolute top-full -left-4 pt-3 hidden group-hover:block w-48">
                 <div className="bg-white rounded-2xl shadow-xl border border-slate-100 p-2 text-xs space-y-1">
-                  <Link href="#roles" onClick={() => setActiveRoleTab("student")} className="block px-3 py-2 rounded-xl hover:bg-orange-50 text-slate-700 hover:text-[#FF6000] font-medium">
-                    For Students
+                  <Link href="#roles" onClick={() => setActiveRoleTab("student")} className="block px-3 py-2 rounded-xl hover:bg-primary-tint text-slate-700 hover:text-primary font-medium">
+                    For Learners
                   </Link>
-                  <Link href="#roles" onClick={() => setActiveRoleTab("parent")} className="block px-3 py-2 rounded-xl hover:bg-rose-50 text-slate-700 hover:text-rose-600 font-medium">
+                  <Link href="#roles" onClick={() => setActiveRoleTab("parent")} className="block px-3 py-2 rounded-xl hover:bg-indigo-tint text-slate-700 hover:text-indigo-accent font-medium">
                     For Parents
                   </Link>
-                  <Link href="#roles" onClick={() => setActiveRoleTab("educator")} className="block px-3 py-2 rounded-xl hover:bg-blue-50 text-slate-700 hover:text-blue-600 font-medium">
+                  <Link href="#roles" onClick={() => setActiveRoleTab("educator")} className="block px-3 py-2 rounded-xl hover:bg-indigo-tint text-slate-700 hover:text-indigo-accent font-medium">
                     For Educators
                   </Link>
                 </div>
               </div>
             </div>
-            <Link href="#curriculum" className="hover:text-[#FF6000] transition-colors flex items-center gap-1.5">
+            <Link href="#curriculum" className="hover:text-primary transition-colors flex items-center gap-1.5">
               <span>Curriculum</span>
-              <span className="text-[10px] font-bold text-[#FF6000] bg-orange-50 px-2 py-0.5 rounded-full border border-orange-200/60 uppercase">
+              <span className="text-[10px] font-bold text-primary bg-primary-tint px-2 py-0.5 rounded-full border border-primary-tint uppercase">
                 NEW
               </span>
             </Link>
-            <Link href="#how-it-works" className="hover:text-[#FF6000] transition-colors">
-              How It Works
+            <Link href="#choose-path" className="hover:text-primary transition-colors">
+              Learning Paths
             </Link>
-            <Link href="#testimonials" className="hover:text-[#FF6000] transition-colors">
-              Stories
+            <Link href="#how-it-works" className="hover:text-primary transition-colors">
+              How It Works
             </Link>
           </nav>
 
@@ -91,7 +90,7 @@ export const LandingHomePage: React.FC = () => {
             </Link>
             <Link
               href="/login?tab=signup"
-              className="px-5 py-2 sm:py-2.5 rounded-full bg-[#FF6000] hover:bg-[#E85500] text-white text-xs sm:text-sm font-bold shadow-md shadow-orange-500/25 transition-all active:scale-[0.98]"
+              className="px-5 py-2 sm:py-2.5 rounded-lg bg-primary hover:bg-primary-hover hover:text-on-primary-hover text-on-primary text-xs sm:text-sm font-bold shadow-md shadow-primary/25 transition-all active:scale-[0.98]"
             >
               Sign Up
             </Link>
@@ -101,7 +100,7 @@ export const LandingHomePage: React.FC = () => {
           <div className="sm:hidden flex items-center gap-2">
             <Link
               href="/login?tab=signup"
-              className="px-3.5 py-1.5 rounded-full bg-[#FF6000] text-white text-xs font-bold"
+              className="px-3.5 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-bold"
             >
               Sign Up
             </Link>
@@ -120,20 +119,20 @@ export const LandingHomePage: React.FC = () => {
         {mobileMenuOpen && (
           <div className="sm:hidden mt-2 pointer-events-auto bg-white rounded-3xl border border-slate-200/90 shadow-xl p-5 space-y-3 animate-in fade-in slide-in-from-top-2">
             <nav className="flex flex-col space-y-2.5 text-sm font-semibold text-slate-700">
-              <Link href="#features" onClick={() => setMobileMenuOpen(false)} className="py-1 hover:text-[#FF6000]">
+              <Link href="#features" onClick={() => setMobileMenuOpen(false)} className="py-1 hover:text-primary">
                 Platform Features
               </Link>
-              <Link href="#roles" onClick={() => setMobileMenuOpen(false)} className="py-1 hover:text-[#FF6000]">
-                Solutions (Students, Parents, Teachers)
+              <Link href="#roles" onClick={() => setMobileMenuOpen(false)} className="py-1 hover:text-primary">
+                Solutions (Learners, Parents, Educators)
               </Link>
-              <Link href="#curriculum" onClick={() => setMobileMenuOpen(false)} className="py-1 hover:text-[#FF6000]">
+              <Link href="#curriculum" onClick={() => setMobileMenuOpen(false)} className="py-1 hover:text-primary">
                 Curriculum (Grade 1 - 12)
               </Link>
-              <Link href="#how-it-works" onClick={() => setMobileMenuOpen(false)} className="py-1 hover:text-[#FF6000]">
-                How It Works
+              <Link href="#choose-path" onClick={() => setMobileMenuOpen(false)} className="py-1 hover:text-primary">
+                Learning Paths
               </Link>
-              <Link href="#testimonials" onClick={() => setMobileMenuOpen(false)} className="py-1 hover:text-[#FF6000]">
-                Testimonials
+              <Link href="#how-it-works" onClick={() => setMobileMenuOpen(false)} className="py-1 hover:text-primary">
+                How It Works
               </Link>
             </nav>
             <div className="pt-3 border-t border-slate-100 flex flex-col gap-2">
@@ -145,7 +144,7 @@ export const LandingHomePage: React.FC = () => {
               </Link>
               <Link
                 href="/login?tab=signup"
-                className="w-full text-center py-2.5 rounded-xl bg-[#FF6000] text-white text-xs font-bold shadow-md shadow-orange-500/20"
+                className="w-full text-center py-2.5 rounded-lg bg-primary text-on-primary text-xs font-bold shadow-md shadow-primary/20"
               >
                 Sign Up
               </Link>
@@ -174,7 +173,7 @@ export const LandingHomePage: React.FC = () => {
             <circle cx="500" cy="500" r="180" stroke="#E2E8F0" strokeWidth="1.2" strokeDasharray="3 3" />
             <path
               d="M 500 320 A 180 180 0 0 1 680 500"
-              stroke="#FF6000"
+              stroke="#FF7A00"
               strokeWidth="2.5"
               strokeLinecap="round"
               opacity="0.85"
@@ -194,7 +193,7 @@ export const LandingHomePage: React.FC = () => {
             <circle cx="500" cy="500" r="380" stroke="#E2E8F0" strokeWidth="1.2" strokeDasharray="4 4" />
             <path
               d="M 768 232 A 380 380 0 0 1 880 500"
-              stroke="#FF6000"
+              stroke="#FF7A00"
               strokeWidth="2.5"
               strokeLinecap="round"
               opacity="0.65"
@@ -217,7 +216,7 @@ export const LandingHomePage: React.FC = () => {
 
           {/* Badge 1: Top-Right (Science / Sunburst Badge matching image) */}
           <div className="absolute top-[20%] right-[15%] sm:right-[20%] transform translate-x-1/2 -translate-y-1/2 hidden sm:flex items-center justify-center w-11 h-11 sm:w-13 sm:h-13 rounded-2xl bg-white shadow-xl shadow-slate-200/80 border border-slate-100 hover:scale-110 transition-transform">
-            <Atom className="w-6 h-6 text-[#FF6000]" />
+            <Atom className="w-6 h-6 text-primary" />
           </div>
 
           {/* Badge 2: Mid-Right (Cloud & Verified Content) */}
@@ -237,7 +236,7 @@ export const LandingHomePage: React.FC = () => {
 
           {/* Badge 5: Top-Left (AI Tutor Sparkle Badge matching image) */}
           <div className="absolute top-[22%] left-[16%] sm:left-[22%] transform -translate-x-1/2 -translate-y-1/2 hidden sm:flex items-center justify-center w-11 h-11 sm:w-13 sm:h-13 rounded-2xl bg-white shadow-xl shadow-slate-200/80 border border-slate-100 hover:scale-110 transition-transform">
-            <Sparkles className="w-6 h-6 text-[#FF6000]" />
+            <Sparkles className="w-6 h-6 text-primary" />
           </div>
 
           {/* Badge 6: Mid-Left (Mathematics & Geometry Calculator) */}
@@ -252,20 +251,16 @@ export const LandingHomePage: React.FC = () => {
 
           {/* Badge 8: Bottom-Left (Parent & Guardian Heart Badge) */}
           <div className="absolute bottom-[18%] left-[26%] sm:left-[30%] transform -translate-x-1/2 translate-y-1/2 hidden lg:flex items-center justify-center w-10 h-10 rounded-2xl bg-white shadow-lg shadow-slate-200/80 border border-slate-100 hover:scale-110 transition-transform">
-            <Heart className="w-5 h-5 fill-rose-500 text-rose-500" />
+            <Heart className="w-5 h-5 fill-indigo-accent text-indigo-accent" />
           </div>
         </div>
 
         {/* Hero Foreground Content */}
         <div className="relative z-10 max-w-4xl mx-auto px-4 flex flex-col items-center">
-          {/* Social Proof Pill Badge (matching landingpage.webp top ratings) */}
-          <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-white border border-slate-200/80 shadow-sm text-xs font-semibold text-slate-700 mb-6">
-            <div className="flex items-center gap-1 text-amber-500">
-              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              <span className="font-bold text-slate-900">4.9</span>
-            </div>
-            <span className="text-slate-400">&bull;</span>
-            <span className="text-slate-600">Loved by 200,000+ Students, Parents &amp; Teachers</span>
+          {/* Intro Pill — qualitative only; no invented ratings or counts */}
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white border border-slate-200/80 shadow-sm text-xs font-semibold text-slate-700 mb-6">
+            <Sparkles className="w-3.5 h-3.5 text-primary" />
+            <span className="text-slate-600">One login. A world of learning.</span>
           </div>
 
           {/* Main Headline (bold typography matching landingpage.webp) */}
@@ -275,14 +270,14 @@ export const LandingHomePage: React.FC = () => {
 
           {/* Subtitle */}
           <p className="text-sm sm:text-base md:text-lg text-slate-500 max-w-xl mx-auto mt-4 sm:mt-5 font-normal leading-relaxed">
-            From foundational lessons to advanced practice, personalize education for students, support parents with real-time insight, and empower educators in one unified hub.
+            From foundational lessons to advanced practice, personalize education for learners, support parents with real-time insight, and empower educators in one unified hub.
           </p>
 
           {/* CTA Action Buttons */}
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 mt-7 sm:mt-8 w-full max-w-md">
             <Link
               href="/login?tab=signup"
-              className="w-full sm:w-auto px-8 py-3.5 sm:py-4 rounded-full bg-[#FF6000] hover:bg-[#E85500] text-white font-bold text-sm sm:text-base shadow-lg shadow-orange-500/25 transition-all flex items-center justify-center gap-2 active:scale-[0.98] cursor-pointer"
+              className="w-full sm:w-auto px-8 py-3.5 sm:py-4 rounded-lg bg-primary hover:bg-primary-hover hover:text-on-primary-hover text-on-primary font-bold text-sm sm:text-base shadow-lg shadow-primary/25 transition-all flex items-center justify-center gap-2 active:scale-[0.98] cursor-pointer"
             >
               <span>Get started free</span>
               <ArrowRight className="w-4 h-4" />
@@ -296,109 +291,9 @@ export const LandingHomePage: React.FC = () => {
             </Link>
           </div>
 
-          {/* ========================================================================= */}
-          {/* FLOATING ACTIVITY / COLLABORATION CARD STACK (matching landingpage.webp)  */}
-          {/* ========================================================================= */}
-          <div className="relative mt-12 sm:mt-16 w-full max-w-md mx-auto">
-            {/* Ambient Backlight Glow */}
-            <div className="absolute inset-0 bg-gradient-to-r from-orange-400/25 via-amber-300/20 to-sky-400/25 rounded-3xl blur-2xl transform scale-110 pointer-events-none" />
+                  </div>
 
-            {/* Layered Floating Cards */}
-            <div className="relative z-10 space-y-2.5">
-              {/* Card 1: Top Notification */}
-              <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 shadow-xl shadow-slate-300/40 border border-slate-100 flex items-center justify-between gap-3 text-left animate-in fade-in slide-in-from-bottom-2 duration-500">
-                <div className="flex items-center gap-3">
-                  <div className="relative">
-                    <div className="w-10 h-10 rounded-full bg-orange-100 text-[#FF6000] font-black text-xs flex items-center justify-center">
-                      SP
-                    </div>
-                    <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-emerald-500 ring-2 ring-white flex items-center justify-center">
-                      <CheckCircle2 className="w-2.5 h-2.5 text-white" />
-                    </span>
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                      <span>Sarah Parker</span>
-                      <span className="text-[10px] font-semibold text-slate-400 font-normal">passed Linear Equations Quiz</span>
-                    </p>
-                    <p className="text-[11px] text-emerald-600 font-semibold mt-0.5">
-                      Score: 98% &bull; Grade 6 Mathematics
-                    </p>
-                  </div>
-                </div>
-                <span className="text-[10px] text-slate-400 shrink-0 font-medium">2m ago</span>
-              </div>
-
-              {/* Card 2: Middle Notification */}
-              <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 shadow-xl shadow-slate-300/40 border border-slate-100 flex items-center justify-between gap-3 text-left transform translate-y-[-4px] sm:scale-[0.98]">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-600 font-black text-xs flex items-center justify-center">
-                    TD
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-900">
-                      Teacher Daniel <span className="font-normal text-slate-500">posted new coursework</span>
-                    </p>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      Natural Science: Photosynthesis Lab &bull; @adadiko-stem
-                    </p>
-                  </div>
-                </div>
-                <span className="text-[10px] text-slate-400 shrink-0 font-medium">15m ago</span>
-              </div>
-
-              {/* Card 3: Bottom Notification (Parent Milestone) */}
-              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-3 sm:p-3.5 shadow-lg shadow-slate-200/50 border border-slate-100/90 flex items-center justify-between gap-3 text-left transform translate-y-[-8px] sm:scale-[0.95] opacity-90">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center">
-                    <Heart className="w-4 h-4 fill-rose-500" />
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-bold text-slate-800">
-                      Parent Portal: Weekly Screen Time Goal Met
-                    </p>
-                    <p className="text-[10px] text-slate-400">
-                      Sarah maintained 5-day daily streak 🔥
-                    </p>
-                  </div>
-                </div>
-                <span className="text-[10px] text-emerald-600 font-bold shrink-0">Approved</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* ========================================================================= */}
-        {/* TRUSTED BY ROW (matching bottom partner row in landingpage.webp)          */}
-        {/* ========================================================================= */}
-        <div className="relative z-10 mt-16 sm:mt-24 w-full max-w-6xl mx-auto px-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-6">
-            Trusted by 200,000+ learners, parents, and schools across Africa &amp; worldwide
-          </p>
-
-          <div className="flex flex-wrap items-center justify-center gap-8 sm:gap-14 opacity-60 grayscale hover:grayscale-0 transition-all">
-            <span className="text-base sm:text-lg font-extrabold tracking-tight text-slate-700">
-              Oxford Curriculum
-            </span>
-            <span className="text-base sm:text-lg font-bold tracking-tight text-slate-700 flex items-center gap-1">
-              <span className="w-3.5 h-3.5 rounded-full bg-slate-700 inline-block" />
-              Cambridge Assessment
-            </span>
-            <span className="text-base sm:text-lg font-black tracking-tight text-slate-700">
-              STEM Africa
-            </span>
-            <span className="text-base sm:text-lg font-extrabold tracking-tight text-slate-700">
-              Addis Ababa Academy
-            </span>
-            <span className="text-base sm:text-lg font-bold tracking-tight text-slate-700">
-              Pearson Edexcel
-            </span>
-            <span className="text-base sm:text-lg font-extrabold tracking-tight text-slate-700">
-              Google for Education
-            </span>
-          </div>
-        </div>
-      </section>
+              </section>
 
       {/* ========================================================================= */}
       {/* 3. THREE CORE ROLES / PERSONAS SECTION                                    */}
@@ -406,7 +301,7 @@ export const LandingHomePage: React.FC = () => {
       <section id="roles" className="py-20 sm:py-28 bg-slate-50 border-y border-slate-200/80">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="text-center max-w-2xl mx-auto mb-12 sm:mb-16">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#FF6000] bg-orange-100/70 px-3 py-1 rounded-full">
+            <span className="text-xs font-bold uppercase tracking-wider text-primary bg-primary-tint px-3 py-1 rounded-full">
               Tailored For Everyone
             </span>
             <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight font-heading mt-3">
@@ -423,12 +318,12 @@ export const LandingHomePage: React.FC = () => {
                 onClick={() => setActiveRoleTab("student")}
                 className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                   activeRoleTab === "student"
-                    ? "bg-[#FF6000] text-white shadow-md shadow-orange-500/20"
+                    ? "bg-primary text-on-primary shadow-md shadow-primary/20"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
                 <GraduationCap className="w-4 h-4" />
-                <span>For Students</span>
+                <span>For Learners</span>
               </button>
 
               <button
@@ -436,7 +331,7 @@ export const LandingHomePage: React.FC = () => {
                 onClick={() => setActiveRoleTab("parent")}
                 className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                   activeRoleTab === "parent"
-                    ? "bg-rose-500 text-white shadow-md shadow-rose-500/20"
+                    ? "bg-indigo-accent text-white shadow-md shadow-indigo-accent/20"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
@@ -449,7 +344,7 @@ export const LandingHomePage: React.FC = () => {
                 onClick={() => setActiveRoleTab("educator")}
                 className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                   activeRoleTab === "educator"
-                    ? "bg-blue-600 text-white shadow-md shadow-blue-500/20"
+                    ? "bg-indigo-accent text-white shadow-md shadow-indigo-accent/20"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
@@ -464,9 +359,9 @@ export const LandingHomePage: React.FC = () => {
             {activeRoleTab === "student" && (
               <>
                 <div className="lg:col-span-7 space-y-6 text-left">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-50 text-[#FF6000] text-xs font-bold border border-orange-200/70">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary-tint text-primary text-xs font-bold border border-primary-tint">
                     <GraduationCap className="w-3.5 h-3.5" />
-                    <span>Personalized Student Space</span>
+                    <span>Personalized Learner Space</span>
                   </div>
                   <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                     Learn at your own pace with smart practice and instant feedback
@@ -477,7 +372,7 @@ export const LandingHomePage: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
                     <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-start gap-3">
-                      <Zap className="w-5 h-5 text-[#FF6000] shrink-0 mt-0.5" />
+                      <Zap className="w-5 h-5 text-primary shrink-0 mt-0.5" />
                       <div>
                         <h4 className="text-xs font-bold text-slate-900">Adaptive Practice</h4>
                         <p className="text-[11px] text-slate-500 mt-0.5">Exercises dynamically match your skill level.</p>
@@ -495,28 +390,27 @@ export const LandingHomePage: React.FC = () => {
                   <div className="pt-2">
                     <Link
                       href="/login?tab=signup"
-                      className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-[#FF6000] hover:bg-[#E85500] text-white font-bold text-xs shadow-md shadow-orange-500/20"
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-primary hover:bg-primary-hover hover:text-on-primary-hover text-on-primary font-bold text-xs shadow-md shadow-primary/20"
                     >
-                      <span>Join as a Student</span>
+                      <span>Join as a Learner</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                   </div>
                 </div>
 
                 {/* Right Illustration Preview */}
-                <div className="lg:col-span-5 bg-gradient-to-br from-orange-50 via-white to-amber-50 rounded-2xl p-6 border border-orange-100 text-left space-y-3">
-                  <div className="flex justify-between items-center pb-2 border-b border-orange-100">
+                <div className="lg:col-span-5 bg-gradient-to-br from-primary-tint via-white to-primary-tint rounded-2xl p-6 border border-primary-tint text-left space-y-3">
+                  <div className="flex justify-between items-center pb-2 border-b border-primary-tint">
                     <span className="text-xs font-bold text-slate-800">Grade 6 Mathematics</span>
-                    <span className="text-xs font-bold text-[#FF6000] bg-orange-100 px-2 py-0.5 rounded-full">Level 4</span>
                   </div>
                   <div className="space-y-2">
                     <div className="p-3 rounded-xl bg-white border border-slate-100 shadow-sm flex items-center justify-between text-xs">
                       <span className="font-medium text-slate-700">Linear Equations Quiz</span>
-                      <span className="font-bold text-emerald-600">95% &bull; Mastered</span>
+                      <span className="font-bold text-emerald-600">Mastered</span>
                     </div>
                     <div className="p-3 rounded-xl bg-white border border-slate-100 shadow-sm flex items-center justify-between text-xs">
                       <span className="font-medium text-slate-700">Fractions &amp; Decimals</span>
-                      <span className="font-bold text-[#FF6000]">In Progress (80%)</span>
+                      <span className="font-bold text-primary">In Progress</span>
                     </div>
                     <div className="p-3 rounded-xl bg-white border border-slate-100 shadow-sm flex items-center justify-between text-xs">
                       <span className="font-medium text-slate-700">Geometry: Angles &amp; Polygons</span>
@@ -530,8 +424,8 @@ export const LandingHomePage: React.FC = () => {
             {activeRoleTab === "parent" && (
               <>
                 <div className="lg:col-span-7 space-y-6 text-left">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-50 text-rose-600 text-xs font-bold border border-rose-200/70">
-                    <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-tint text-indigo-accent text-xs font-bold border border-indigo-tint">
+                    <Heart className="w-3.5 h-3.5 fill-indigo-accent text-indigo-accent" />
                     <span>Parent &amp; Guardian Command Center</span>
                   </div>
                   <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
@@ -543,7 +437,7 @@ export const LandingHomePage: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
                     <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-start gap-3">
-                      <Clock className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
+                      <Clock className="w-5 h-5 text-indigo-accent shrink-0 mt-0.5" />
                       <div>
                         <h4 className="text-xs font-bold text-slate-900">Screen Time Controls</h4>
                         <p className="text-[11px] text-slate-500 mt-0.5">Set daily time caps and safe learning hours.</p>
@@ -552,7 +446,7 @@ export const LandingHomePage: React.FC = () => {
                     <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-start gap-3">
                       <ShieldCheck className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
                       <div>
-                        <h4 className="text-xs font-bold text-slate-900">100% Safe &amp; Verified</h4>
+                        <h4 className="text-xs font-bold text-slate-900">Safe &amp; Verified</h4>
                         <p className="text-[11px] text-slate-500 mt-0.5">Zero ads, curated educational content only.</p>
                       </div>
                     </div>
@@ -561,7 +455,7 @@ export const LandingHomePage: React.FC = () => {
                   <div className="pt-2">
                     <Link
                       href="/login?tab=signup"
-                      className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs shadow-md shadow-rose-500/20"
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-lg border border-light-border-strong bg-white text-light-on-surface font-bold text-xs hover:bg-light-surface-subtle"
                     >
                       <span>Join as a Parent</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -570,21 +464,11 @@ export const LandingHomePage: React.FC = () => {
                 </div>
 
                 {/* Right Illustration Preview */}
-                <div className="lg:col-span-5 bg-gradient-to-br from-rose-50 via-white to-pink-50 rounded-2xl p-6 border border-rose-100 text-left space-y-3">
-                  <div className="flex justify-between items-center pb-2 border-b border-rose-100">
+                <div className="lg:col-span-5 bg-gradient-to-br from-indigo-tint via-white to-indigo-tint rounded-2xl p-6 border border-indigo-tint text-left space-y-3">
+                  <div className="flex justify-between items-center pb-2 border-b border-indigo-tint">
                     <span className="text-xs font-bold text-slate-800">Weekly Learning Summary</span>
-                    <span className="text-xs font-bold text-rose-600 bg-rose-100 px-2 py-0.5 rounded-full">4h 25m</span>
                   </div>
                   <div className="space-y-2">
-                    <div className="p-3 rounded-xl bg-white border border-slate-100 shadow-sm text-xs">
-                      <div className="flex justify-between font-semibold text-slate-700 mb-1">
-                        <span>Tasks Completed</span>
-                        <span className="text-rose-600">14 / 16 (88%)</span>
-                      </div>
-                      <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                        <div className="h-full bg-rose-500 rounded-full w-[88%]" />
-                      </div>
-                    </div>
                     <div className="p-3 rounded-xl bg-white border border-slate-100 shadow-sm flex items-center justify-between text-xs">
                       <span className="font-medium text-slate-700">Daily Screen Limit</span>
                       <span className="font-bold text-slate-800">60 mins / day</span>
@@ -597,7 +481,7 @@ export const LandingHomePage: React.FC = () => {
             {activeRoleTab === "educator" && (
               <>
                 <div className="lg:col-span-7 space-y-6 text-left">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-600 text-xs font-bold border border-blue-200/70">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-tint text-indigo-accent text-xs font-bold border border-indigo-tint">
                     <BookOpen className="w-3.5 h-3.5" />
                     <span>Educator &amp; School Hub</span>
                   </div>
@@ -610,7 +494,7 @@ export const LandingHomePage: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
                     <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-start gap-3">
-                      <BarChart3 className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
+                      <BarChart3 className="w-5 h-5 text-indigo-accent shrink-0 mt-0.5" />
                       <div>
                         <h4 className="text-xs font-bold text-slate-900">Class Performance Radar</h4>
                         <p className="text-[11px] text-slate-500 mt-0.5">Spot learning gaps instantly across subjects.</p>
@@ -628,7 +512,7 @@ export const LandingHomePage: React.FC = () => {
                   <div className="pt-2">
                     <Link
                       href="/login?tab=signup"
-                      className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-500/20"
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-lg border border-light-border-strong bg-white text-light-on-surface font-bold text-xs hover:bg-light-surface-subtle"
                     >
                       <span>Join as an Educator</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -637,19 +521,13 @@ export const LandingHomePage: React.FC = () => {
                 </div>
 
                 {/* Right Illustration Preview */}
-                <div className="lg:col-span-5 bg-gradient-to-br from-blue-50 via-white to-indigo-50 rounded-2xl p-6 border border-blue-100 text-left space-y-3">
-                  <div className="flex justify-between items-center pb-2 border-b border-blue-100">
+                <div className="lg:col-span-5 bg-gradient-to-br from-indigo-tint via-white to-indigo-tint rounded-2xl p-6 border border-indigo-tint text-left space-y-3">
+                  <div className="flex justify-between items-center pb-2 border-b border-indigo-tint">
                     <span className="text-xs font-bold text-slate-800">Grade 6 Mathematics</span>
-                    <span className="text-xs font-bold text-blue-600 bg-blue-100 px-2 py-0.5 rounded-full">48 Students</span>
                   </div>
                   <div className="space-y-2">
-                    <div className="p-3 rounded-xl bg-white border border-slate-100 shadow-sm flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-700">Average Class Attendance</span>
-                      <span className="font-bold text-emerald-600">96%</span>
-                    </div>
-                    <div className="p-3 rounded-xl bg-white border border-slate-100 shadow-sm flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-700">Submissions Ready to Grade</span>
-                      <span className="font-bold text-amber-600">14 Pending</span>
+                    <div className="p-3 rounded-xl bg-white border border-slate-100 shadow-sm text-xs">
+                      <span className="font-medium text-slate-700">Track attendance and submissions from one place, and see where each learner needs support.</span>
                     </div>
                   </div>
                 </div>
@@ -660,12 +538,17 @@ export const LandingHomePage: React.FC = () => {
       </section>
 
       {/* ========================================================================= */}
-      {/* 4. PLATFORM FEATURES & TOOLS                                              */}
+      {/* 4. CHOOSE YOUR LEARNING PATH (Academic Learning / Skills & Interests)    */}
+      {/* ========================================================================= */}
+      <ChoosePathSection />
+
+      {/* ========================================================================= */}
+      {/* 5. PLATFORM FEATURES & TOOLS                                              */}
       {/* ========================================================================= */}
       <section id="features" className="py-20 sm:py-28 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="text-center max-w-2xl mx-auto mb-14">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#FF6000] bg-orange-50 px-3 py-1 rounded-full border border-orange-200/60">
+            <span className="text-xs font-bold uppercase tracking-wider text-primary bg-primary-tint px-3 py-1 rounded-full border border-primary-tint">
               Powerful Tools
             </span>
             <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight font-heading mt-3">
@@ -711,8 +594,8 @@ export const LandingHomePage: React.FC = () => {
             </div>
 
             {/* Feature 6 */}
-            <div className="bg-white rounded-3xl p-7 border border-slate-200/90 shadow-sm hover:shadow-xl hover:border-rose-300 transition-all group">
-              <div className="w-12 h-12 rounded-2xl bg-rose-100 flex items-center justify-center text-rose-600 mb-5 group-hover:scale-110 transition-transform">
+            <div className="bg-white rounded-3xl p-7 border border-slate-200/90 shadow-sm hover:shadow-xl hover:border-indigo-accent/40 transition-all group">
+              <div className="w-12 h-12 rounded-2xl bg-indigo-tint flex items-center justify-center text-indigo-accent mb-5 group-hover:scale-110 transition-transform">
                 <Award className="w-6 h-6" />
               </div>
               <h3 className="text-lg font-bold text-slate-900 mb-2">Gamified Mastery Streaks</h3>
@@ -725,12 +608,12 @@ export const LandingHomePage: React.FC = () => {
       </section>
 
       {/* ========================================================================= */}
-      {/* 5. HOW IT WORKS (3 SIMPLE STEPS)                                          */}
+      {/* 6. HOW IT WORKS (3 SIMPLE STEPS)                                          */}
       {/* ========================================================================= */}
       <section id="how-it-works" className="py-20 sm:py-28 bg-slate-50 border-t border-slate-200/80">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 text-center">
           <div className="max-w-2xl mx-auto mb-16">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#FF6000] bg-orange-100/70 px-3 py-1 rounded-full">
+            <span className="text-xs font-bold uppercase tracking-wider text-primary bg-primary-tint px-3 py-1 rounded-full">
               Simple &amp; Fast
             </span>
             <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight font-heading mt-3">
@@ -744,7 +627,7 @@ export const LandingHomePage: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 text-left relative">
             {/* Step 1 */}
             <div className="bg-white rounded-3xl p-8 border border-slate-200/90 shadow-sm relative">
-              <span className="text-4xl font-black text-orange-200 block mb-4">01</span>
+              <span className="text-4xl font-black text-primary-light block mb-4">01</span>
               <h3 className="text-lg font-bold text-slate-900 mb-2">Sign Up &amp; Verify</h3>
               <p className="text-xs text-slate-500 leading-relaxed">
                 Enter your email address and verify with your 6-digit OTP code to protect your account.
@@ -753,7 +636,7 @@ export const LandingHomePage: React.FC = () => {
 
             {/* Step 2 */}
             <div className="bg-white rounded-3xl p-8 border border-slate-200/90 shadow-sm relative">
-              <span className="text-4xl font-black text-orange-200 block mb-4">02</span>
+              <span className="text-4xl font-black text-primary-light block mb-4">02</span>
               <h3 className="text-lg font-bold text-slate-900 mb-2">Select Your Role</h3>
               <p className="text-xs text-slate-500 leading-relaxed">
                 Choose to register as a Student, Parent, or Educator, so that you can feel different experiences.
@@ -762,7 +645,7 @@ export const LandingHomePage: React.FC = () => {
 
             {/* Step 3 */}
             <div className="bg-white rounded-3xl p-8 border border-slate-200/90 shadow-sm relative">
-              <span className="text-4xl font-black text-orange-200 block mb-4">03</span>
+              <span className="text-4xl font-black text-primary-light block mb-4">03</span>
               <h3 className="text-lg font-bold text-slate-900 mb-2">Start Learning &amp; Growing</h3>
               <p className="text-xs text-slate-500 leading-relaxed">
                 Access your personalized dashboard with adaptive curriculum, quizzes, and live progress tracking.
@@ -773,12 +656,12 @@ export const LandingHomePage: React.FC = () => {
       </section>
 
       {/* ========================================================================= */}
-      {/* 6. CURRICULUM OVERVIEW                                                    */}
+      {/* 7. CURRICULUM OVERVIEW                                                    */}
       {/* ========================================================================= */}
       <section id="curriculum" className="py-20 sm:py-28 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="text-center max-w-2xl mx-auto mb-14">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#FF6000] bg-orange-50 px-3 py-1 rounded-full border border-orange-200/60">
+            <span className="text-xs font-bold uppercase tracking-wider text-primary bg-primary-tint px-3 py-1 rounded-full border border-primary-tint">
               Complete Coverage
             </span>
             <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight font-heading mt-3">
@@ -791,8 +674,8 @@ export const LandingHomePage: React.FC = () => {
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5 text-center">
             {["Mathematics", "Natural Science", "Coding & ICT", "English Literature", "Social Studies", "Arts & Design"].map((subject, idx) => (
-              <div key={idx} className="p-5 rounded-2xl bg-slate-50 hover:bg-orange-50/50 border border-slate-200/80 hover:border-orange-300 transition-all cursor-pointer group">
-                <div className="w-10 h-10 rounded-xl bg-white shadow-sm flex items-center justify-center text-[#FF6000] mx-auto mb-3 group-hover:scale-110 transition-transform">
+              <div key={idx} className="p-5 rounded-2xl bg-slate-50 hover:bg-primary-tint/50 border border-slate-200/80 hover:border-orange-300 transition-all cursor-pointer group">
+                <div className="w-10 h-10 rounded-xl bg-white shadow-sm flex items-center justify-center text-primary mx-auto mb-3 group-hover:scale-110 transition-transform">
                   <BookOpen className="w-5 h-5" />
                 </div>
                 <h3 className="text-xs font-bold text-slate-800">{subject}</h3>
@@ -803,96 +686,7 @@ export const LandingHomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* ========================================================================= */}
-      {/* 7. TESTIMONIALS / STORIES                                                 */}
-      {/* ========================================================================= */}
-      <section id="testimonials" className="py-20 sm:py-28 bg-slate-50 border-t border-slate-200/80">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <div className="text-center max-w-2xl mx-auto mb-14">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#FF6000] bg-orange-100/70 px-3 py-1 rounded-full">
-              Real Impact
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight font-heading mt-3">
-              Hear What Our Community Has to Say
-            </h2>
-            <p className="text-sm sm:text-base text-slate-500 mt-3">
-              Stories from learners, parents, and educators experiencing the AdadiNEXT difference.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-left">
-            {/* Student Story */}
-            <div className="bg-white rounded-3xl p-7 border border-slate-200/90 shadow-sm flex flex-col justify-between">
-              <div>
-                <div className="flex gap-1 text-amber-400 mb-4">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-4 h-4 fill-amber-400" />
-                  ))}
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed italic">
-                  &quot;I used to struggle with Grade 6 Algebra. The step-by-step practice quizzes on AdadiNEXT made it fun. I raised my math score to 95% in just 3 weeks!&quot;
-                </p>
-              </div>
-              <div className="mt-6 pt-4 border-t border-slate-100 flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-orange-100 text-[#FF6000] font-bold text-xs flex items-center justify-center">
-                  SP
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-slate-900">Sarah Parker</h4>
-                  <p className="text-[10px] text-slate-400">Grade 6 Student &bull; Addis Ababa</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Parent Story */}
-            <div className="bg-white rounded-3xl p-7 border border-slate-200/90 shadow-sm flex flex-col justify-between">
-              <div>
-                <div className="flex gap-1 text-amber-400 mb-4">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-4 h-4 fill-amber-400" />
-                  ))}
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed italic">
-                  &quot;As a working parent, the Parent Portal gives me tremendous peace of mind. I can see my daughter&apos;s daily progress and set screen time limits without arguments.&quot;
-                </p>
-              </div>
-              <div className="mt-6 pt-4 border-t border-slate-100 flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-rose-100 text-rose-600 font-bold text-xs flex items-center justify-center">
-                  MK
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-slate-900">Marcus Kebede</h4>
-                  <p className="text-[10px] text-slate-400">Parent of two learners</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Educator Story */}
-            <div className="bg-white rounded-3xl p-7 border border-slate-200/90 shadow-sm flex flex-col justify-between">
-              <div>
-                <div className="flex gap-1 text-amber-400 mb-4">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-4 h-4 fill-amber-400" />
-                  ))}
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed italic">
-                  &quot;AdadiNEXT automated our homework grading and gave me real-time class heatmaps. I now know exactly which students need extra help before exam day.&quot;
-                </p>
-              </div>
-              <div className="mt-6 pt-4 border-t border-slate-100 flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-blue-100 text-blue-600 font-bold text-xs flex items-center justify-center">
-                  TD
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-slate-900">Teacher Daniel</h4>
-                  <p className="text-[10px] text-slate-400">Lead Science Educator</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
+      
       {/* ========================================================================= */}
       {/* 8. FINAL CALL TO ACTION (CTA)                                             */}
       {/* ========================================================================= */}
@@ -900,24 +694,24 @@ export const LandingHomePage: React.FC = () => {
         <div className="max-w-5xl mx-auto px-4 sm:px-6">
           <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 rounded-[32px] sm:rounded-[40px] p-8 sm:p-16 text-center text-white relative overflow-hidden shadow-2xl">
             {/* Ambient Background Lighting */}
-            <div className="absolute -top-24 -right-24 w-80 h-80 bg-[#FF6000]/30 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute -top-24 -right-24 w-80 h-80 bg-primary/30 rounded-full blur-3xl pointer-events-none" />
             <div className="absolute -bottom-24 -left-24 w-80 h-80 bg-amber-400/20 rounded-full blur-3xl pointer-events-none" />
 
             <div className="relative z-10 max-w-2xl mx-auto space-y-6">
-              <span className="text-xs font-bold uppercase tracking-wider text-orange-300 bg-white/10 px-3.5 py-1.5 rounded-full backdrop-blur-sm">
+              <span className="text-xs font-bold uppercase tracking-wider text-primary-light bg-white/10 px-3.5 py-1.5 rounded-full backdrop-blur-sm">
                 Start Today for Free
               </span>
               <h2 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight font-heading leading-tight">
                 Ready to inspire lifelong learning?
               </h2>
               <p className="text-xs sm:text-sm md:text-base text-slate-300 max-w-lg mx-auto">
-                Join thousands of students, parents, and educators unlocking their true potential with AdadiNEXT.
+                Join learners, parents, and educators unlocking their true potential with AdadiNEXT.
               </p>
 
               <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
                 <Link
                   href="/login?tab=signup"
-                  className="w-full sm:w-auto px-8 py-3.5 sm:py-4 rounded-full bg-[#FF6000] hover:bg-[#E85500] text-white font-bold text-sm sm:text-base shadow-lg shadow-orange-500/30 transition-all cursor-pointer"
+                  className="w-full sm:w-auto px-8 py-3.5 sm:py-4 rounded-lg bg-primary hover:bg-primary-hover hover:text-on-primary-hover text-on-primary font-bold text-sm sm:text-base shadow-lg shadow-primary/30 transition-all cursor-pointer"
                 >
                   Create Your Free Account
                 </Link>
@@ -954,7 +748,7 @@ export const LandingHomePage: React.FC = () => {
             <div className="space-y-2.5">
               <h4 className="text-xs font-bold text-white uppercase tracking-wider">Solutions</h4>
               <ul className="space-y-2 text-xs">
-                <li><Link href="#roles" className="hover:text-white transition-colors">For Students</Link></li>
+                <li><Link href="#roles" className="hover:text-white transition-colors">For Learners</Link></li>
                 <li><Link href="#roles" className="hover:text-white transition-colors">For Parents</Link></li>
                 <li><Link href="#roles" className="hover:text-white transition-colors">For Educators</Link></li>
                 <li><Link href="#roles" className="hover:text-white transition-colors">Schools &amp; Districts</Link></li>

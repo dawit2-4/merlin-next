@@ -272,7 +272,7 @@ export const CurriculumBuilder: React.FC<{
           <div className="py-12">
             <div className="mx-auto max-w-md text-center">
               <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-[12px] bg-[#FFF7ED]">
-                <Layers size={28} className="text-[#FF7A00]" />
+                <Layers size={28} className="text-primary-hover" />
               </div>
               <h3 className="mb-2 text-lg font-bold text-[#1E293B]">
                 No modules yet
@@ -433,7 +433,7 @@ export const CurriculumBuilder: React.FC<{
                     {lessons.length === 0 ? (
                       <div className="rounded-[12px] border-2 border-dashed border-[#E2E8F0] bg-white px-4 py-8 text-center">
                         <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-[8px] bg-[#FFF7ED]">
-                          <BookOpen size={22} className="text-[#FF7A00]" />
+                          <BookOpen size={22} className="text-primary-hover" />
                         </div>
 
                         <p className="mb-1 text-sm font-semibold text-[#1E293B]">

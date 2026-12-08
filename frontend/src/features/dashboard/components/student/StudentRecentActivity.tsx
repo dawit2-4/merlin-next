@@ -3,6 +3,7 @@
 import React from "react";
 import { Check, Send, Award, History } from "lucide-react";
 import { RecentActivityItem } from "../../types/student";
+import { EmptyState } from "@/features/course/components";
 
 interface StudentRecentActivityProps {
   activities?: RecentActivityItem[];
@@ -11,24 +12,31 @@ interface StudentRecentActivityProps {
 export const StudentRecentActivity: React.FC<StudentRecentActivityProps> = ({
   activities,
 }) => {
-  const defaultActivities: RecentActivityItem[] = [
-    {
-      id: "act-1",
-      action: "Completed",
-      detail: "React Hooks Deep Dive",
-      timestamp: "2h ago",
-      type: "completed",
-    },
-    {
-      id: "act-2",
-      action: "Submitted Assignment",
-      detail: "UX Case Study - Mobile App Design",
-      timestamp: "Yesterday",
-      type: "submission",
-    },
-  ];
+  // No activity-feed endpoint exists. Only activities passed in via
+  // props are rendered; StudentDashboardScreen derives them from real
+  // enrollment fields (enrolled_at / completed_at and course title).
+  const items = activities ?? [];
 
-  const items = activities || defaultActivities;
+  if (items.length === 0) {
+    return (
+      <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-2xs hover:shadow-soft transition-all duration-200 flex flex-col justify-between">
+        <div>
+          {/* Category Header */}
+          <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1">
+            History
+          </span>
+          <h3 className="text-base font-extrabold text-slate-900 tracking-tight mb-4">
+            Recent Activity
+          </h3>
+
+          <EmptyState
+            title="No recent activity yet"
+            description="Your latest learning actions will appear here once you enroll in a course."
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-2xs hover:shadow-soft transition-all duration-200 flex flex-col justify-between">

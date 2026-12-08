@@ -451,7 +451,7 @@ export const CourseForm: React.FC<CourseFormProps> = ({
                     className={cn(
                       "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold",
                       isDone
-                        ? "bg-[#059669] text-white"
+                        ? "bg-success-solid text-white"
                         : isCurrent
                           ? "bg-[#FF7A00] text-[#1E293B]"
                           : "bg-[#F8FAFC] text-[#64748B] ring-1 ring-[#E2E8F0]",

@@ -129,7 +129,7 @@ export const InstitutionRecentlyAddedLearners: React.FC<
                     }}
                     className={`w-full text-left px-3.5 py-1.5 transition-colors ${
                       selectedPeriod === p
-                        ? "bg-slate-50 font-bold text-brand-orange"
+                        ? "bg-slate-50 font-bold text-primary-hover"
                         : "text-slate-700 hover:bg-slate-50 font-medium"
                     }`}
                   >
@@ -143,7 +143,7 @@ export const InstitutionRecentlyAddedLearners: React.FC<
           <button
             type="button"
             onClick={onAddLearnerClick}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand-orange hover:bg-brand-orange-hover text-white text-xs font-semibold shadow-xs transition-all active:scale-[0.98]"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand-orange hover:bg-brand-orange-hover hover:text-on-primary-hover text-on-primary text-xs font-semibold shadow-xs transition-all active:scale-[0.98]"
           >
             <UserPlus className="w-3.5 h-3.5" />
             <span>Add Learner</span>
@@ -154,7 +154,7 @@ export const InstitutionRecentlyAddedLearners: React.FC<
       {/* Bulk actions banner if rows selected */}
       {selectedIds.length > 0 && (
         <div className="mb-4 p-3 rounded-2xl bg-orange-50 border border-orange-200/70 flex items-center justify-between text-xs text-slate-800">
-          <span className="font-semibold text-brand-orange">
+          <span className="font-semibold text-primary-hover">
             {selectedIds.length} {selectedIds.length === 1 ? "learner" : "learners"} selected
           </span>
           <div className="flex items-center gap-2">
@@ -165,15 +165,7 @@ export const InstitutionRecentlyAddedLearners: React.FC<
             >
               Deselect
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                alert(`Exporting ${selectedIds.length} learner records`);
-              }}
-              className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold text-xs"
-            >
-              Export
-            </button>
+            {/* No export endpoint exists, so there is no export action here. */}
           </div>
         </div>
       )}
@@ -191,7 +183,7 @@ export const InstitutionRecentlyAddedLearners: React.FC<
                     selectedIds.length === filteredLearners.length
                   }
                   onChange={handleSelectAll}
-                  className="rounded border-slate-300 text-brand-orange focus:ring-brand-orange/20 cursor-pointer"
+                  className="rounded border-slate-300 text-primary-hover focus:ring-brand-orange/20 cursor-pointer"
                   aria-label="Select all learners"
                 />
               </th>
@@ -207,7 +199,7 @@ export const InstitutionRecentlyAddedLearners: React.FC<
               <tr>
                 <td colSpan={6} className="py-12 text-center text-slate-500">
                   <div className="flex flex-col items-center justify-center gap-2">
-                    <Loader2 className="w-6 h-6 animate-spin text-brand-orange" />
+                    <Loader2 className="w-6 h-6 animate-spin text-primary-hover" />
                     <span className="text-xs font-medium text-slate-500">
                       Loading institution learners...
                     </span>
@@ -218,7 +210,7 @@ export const InstitutionRecentlyAddedLearners: React.FC<
               <tr>
                 <td colSpan={6} className="py-12 text-center">
                   <div className="flex flex-col items-center justify-center max-w-sm mx-auto text-center px-4">
-                    <div className="w-12 h-12 rounded-2xl bg-orange-50 border border-orange-100 flex items-center justify-center text-brand-orange mb-3">
+                    <div className="w-12 h-12 rounded-2xl bg-orange-50 border border-orange-100 flex items-center justify-center text-primary-hover mb-3">
                       <GraduationCap className="w-6 h-6" />
                     </div>
                     <h4 className="font-heading font-bold text-sm text-slate-900 mb-1">
@@ -233,7 +225,7 @@ export const InstitutionRecentlyAddedLearners: React.FC<
                       <button
                         type="button"
                         onClick={onAddLearnerClick}
-                        className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-brand-orange hover:bg-brand-orange-hover text-white text-xs font-semibold shadow-xs transition-all"
+                        className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-brand-orange hover:bg-brand-orange-hover hover:text-on-primary-hover text-on-primary text-xs font-semibold shadow-xs transition-all"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
                         <span>Enroll First Learner</span>
@@ -257,7 +249,7 @@ export const InstitutionRecentlyAddedLearners: React.FC<
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => handleToggleSelect(learner.id)}
-                        className="rounded border-slate-300 text-brand-orange focus:ring-brand-orange/20 cursor-pointer"
+                        className="rounded border-slate-300 text-primary-hover focus:ring-brand-orange/20 cursor-pointer"
                         aria-label={`Select ${learner.name}`}
                       />
                     </td>
@@ -268,7 +260,9 @@ export const InstitutionRecentlyAddedLearners: React.FC<
                         <img
                           src={
                             learner.avatarUrl ||
-                            "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=64&h=64&fit=crop&crop=faces"
+                            `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                              learner.name,
+                            )}&background=ffeedb&color=ff7700`
                           }
                           alt={learner.name}
                           className="w-8 h-8 rounded-full object-cover border border-slate-200 flex-shrink-0"

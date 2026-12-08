@@ -72,7 +72,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         </div>
 
         {isPreview && (
-          <span className="px-2.5 py-1 rounded-full bg-orange-50 text-[#FF6000] text-[10px] font-bold">
+          <span className="px-2.5 py-1 rounded-full bg-orange-50 text-primary-hover text-[10px] font-bold">
             Preview
           </span>
         )}
@@ -120,7 +120,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             <button
               type="button"
               onClick={() => setShowMaterials(!showMaterials)}
-              className="flex items-center gap-2 text-sm font-medium text-slate-700 hover:text-[#FF6000] transition-colors"
+              className="flex items-center gap-2 text-sm font-medium text-slate-700 hover:text-primary-hover transition-colors"
               aria-expanded={showMaterials}
             >
               <BookOpen className="w-4 h-4" />
@@ -158,7 +158,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                               {material.file_type} • {formatFileSize(material.file_size)}
                             </p>
                           </div>
-                          <Download className="w-4 h-4 text-slate-400 hover:text-[#FF6000] transition-colors" />
+                          <Download className="w-4 h-4 text-slate-400 hover:text-primary-hover transition-colors" />
                         </a>
                       ))}
                     </div>
@@ -191,7 +191,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                               {material.file_type} • {formatFileSize(material.file_size)}
                             </p>
                           </div>
-                          <ExternalLink className="w-4 h-4 text-slate-400 hover:text-[#FF6000] transition-colors" />
+                          <ExternalLink className="w-4 h-4 text-slate-400 hover:text-primary-hover transition-colors" />
                         </a>
                       ))}
                     </div>
@@ -209,8 +209,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               onClick={handleToggleComplete}
               className={
                 isCompleted
-                  ? "w-10 h-10 rounded-xl border-2 border-[#FF6000] bg-[#FF6000] text-white transition-all flex items-center justify-center"
-                  : "w-10 h-10 rounded-xl border-2 border-slate-200 text-slate-400 hover:border-[#FF6000] hover:text-[#FF6000] hover:bg-orange-50 transition-all flex items-center justify-center"
+                  ? "w-10 h-10 rounded-xl border-2 border-[#FF6000] bg-primary text-on-primary transition-all flex items-center justify-center"
+                  : "w-10 h-10 rounded-xl border-2 border-slate-200 text-slate-400 hover:border-[#FF6000] hover:text-primary-hover hover:bg-orange-50 transition-all flex items-center justify-center"
               }
               aria-label={isCompleted ? "Mark as incomplete" : "Mark as complete"}
             >
@@ -243,7 +243,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 <button
                   onClick={onNextClick}
                   disabled={!nextLessonId}
-                  className="px-3 py-1.5 text-xs font-medium text-[#FF6000] bg-white border border-[#FF6000] rounded-lg hover:bg-[#FFF5F0] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1"
+                  className="px-3 py-1.5 text-xs font-medium text-primary-hover bg-white border border-[#FF6000] rounded-lg hover:bg-[#FFF5F0] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1"
                   aria-label="Next lesson"
                 >
                   Next

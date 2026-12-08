@@ -53,7 +53,9 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
       department,
       status,
       avatarUrl:
-        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=64&h=64&fit=crop&crop=faces",
+        `https://ui-avatars.com/api/?name=${encodeURIComponent(
+          fullName,
+        )}&background=ffeedb&color=ff7700`,
       joinedDate: new Date().toLocaleDateString("en-US", {
         month: "short",
         day: "numeric",
@@ -73,7 +75,7 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
       <div className="w-full max-w-md bg-white rounded-3xl shadow-card border border-slate-200/80 p-6 overflow-hidden">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-orange-100 text-brand-orange flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-orange-100 text-primary-hover flex items-center justify-center">
               <UserPlus className="w-4 h-4" />
             </div>
             <h3 className="font-heading font-extrabold text-base text-slate-900">
@@ -183,7 +185,7 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-orange hover:bg-brand-orange-hover text-white shadow-button transition-all"
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-orange hover:bg-brand-orange-hover hover:text-on-primary-hover text-on-primary shadow-button transition-all"
             >
               Confirm &amp; Add Learner
             </button>
@@ -404,7 +406,7 @@ export const SendInviteModal: React.FC<SendInviteModalProps> = ({
                   onClick={() => setTargetRole(r)}
                   className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-all ${
                     targetRole === r
-                      ? "bg-brand-orange text-white border-brand-orange shadow-xs"
+                      ? "bg-brand-orange text-on-primary border-brand-orange shadow-xs"
                       : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                   }`}
                 >
@@ -451,7 +453,7 @@ export const SendInviteModal: React.FC<SendInviteModalProps> = ({
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-orange hover:bg-brand-orange-hover text-white shadow-button transition-all"
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-orange hover:bg-brand-orange-hover hover:text-on-primary-hover text-on-primary shadow-button transition-all"
             >
               Send Invitations
             </button>
@@ -542,7 +544,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2.5 rounded-xl text-xs font-semibold bg-brand-orange hover:bg-brand-orange-hover text-white shadow-button transition-all"
+            className="px-5 py-2.5 rounded-xl text-xs font-semibold bg-brand-orange hover:bg-brand-orange-hover hover:text-on-primary-hover text-on-primary shadow-button transition-all"
           >
             Got it, thanks!
           </button>

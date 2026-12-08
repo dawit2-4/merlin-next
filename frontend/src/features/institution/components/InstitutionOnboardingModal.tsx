@@ -59,7 +59,7 @@ export const InstitutionOnboardingModal: React.FC<
   initialStep = 1,
   existingLegalName = "",
   existingRegNumber = "",
-  existingRegDate = "2020-09-01",
+  existingRegDate = "",
 }) => {
   const router = useRouter();
 
@@ -74,13 +74,16 @@ export const InstitutionOnboardingModal: React.FC<
   );
 
   // Step 1: Registration Form
+  // All fields start empty: no invented institution data may be submitted
+  // if the user does not fill the form in. Real values are restored only
+  // from the API (getMyInstitution) or the user's own saved draft.
   const [instName, setInstName] = useState(existingLegalName);
   const [instType, setInstType] = useState("high_school");
   const [contactEmail, setContactEmail] = useState("");
-  const [contactPhone, setContactPhone] = useState("+251911000000");
-  const [region, setRegion] = useState("Addis Ababa");
-  const [city, setCity] = useState("Addis Ababa");
-  const [address, setAddress] = useState("Bole Sub-City, Woreda 03");
+  const [contactPhone, setContactPhone] = useState("");
+  const [region, setRegion] = useState("");
+  const [city, setCity] = useState("");
+  const [address, setAddress] = useState("");
 
   // Step 2: Legal Verification Info
   const [legalName, setLegalName] = useState(existingLegalName);
@@ -89,17 +92,17 @@ export const InstitutionOnboardingModal: React.FC<
 
   // Certificate Document
   const [certFile, setCertFile] = useState<File | null>(null);
-  const [certAuthority, setCertAuthority] = useState("Ministry of Education");
-  const [certDocNum, setCertDocNum] = useState("CERT-2020-001");
-  const [certIssueDate, setCertIssueDate] = useState("2020-09-01");
+  const [certAuthority, setCertAuthority] = useState("");
+  const [certDocNum, setCertDocNum] = useState("");
+  const [certIssueDate, setCertIssueDate] = useState("");
   const [certExpiryDate, setCertExpiryDate] = useState("");
 
   // License Document
   const [licFile, setLicFile] = useState<File | null>(null);
-  const [licAuthority, setLicAuthority] = useState("Regional Education Bureau");
-  const [licDocNum, setLicDocNum] = useState("LIC-2022-998");
-  const [licIssueDate, setLicIssueDate] = useState("2022-01-15");
-  const [licExpiryDate, setLicExpiryDate] = useState("2027-01-15");
+  const [licAuthority, setLicAuthority] = useState("");
+  const [licDocNum, setLicDocNum] = useState("");
+  const [licIssueDate, setLicIssueDate] = useState("");
+  const [licExpiryDate, setLicExpiryDate] = useState("");
 
   // Step 3 Confirmation Ref
   const [verificationRefId, setVerificationRefId] = useState<string>("");
@@ -167,7 +170,7 @@ export const InstitutionOnboardingModal: React.FC<
                 (prev) =>
                   prev ||
                   myInst.profile?.registration_date?.split("T")[0] ||
-                  "2020-09-01"
+                  ""
               );
             }
           }
@@ -465,7 +468,7 @@ export const InstitutionOnboardingModal: React.FC<
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-orange-100 dark:bg-orange-950/50 flex items-center justify-center text-[#FF6000]">
+            <div className="w-10 h-10 rounded-2xl bg-orange-100 dark:bg-orange-950/50 flex items-center justify-center text-primary-hover">
               <Building2 className="w-5 h-5" />
             </div>
             <div>
@@ -522,7 +525,7 @@ export const InstitutionOnboardingModal: React.FC<
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Institution Name <span className="text-[#FF6000]">*</span>
+                    Institution Name <span className="text-primary-hover">*</span>
                   </label>
                   <input
                     type="text"
@@ -536,7 +539,7 @@ export const InstitutionOnboardingModal: React.FC<
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Institution Type <span className="text-[#FF6000]">*</span>
+                    Institution Type <span className="text-primary-hover">*</span>
                   </label>
                   <select
                     value={instType}
@@ -553,7 +556,7 @@ export const InstitutionOnboardingModal: React.FC<
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Official Contact Email <span className="text-[#FF6000]">*</span>
+                    Official Contact Email <span className="text-primary-hover">*</span>
                   </label>
                   <input
                     type="email"
@@ -567,7 +570,7 @@ export const InstitutionOnboardingModal: React.FC<
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Phone Number <span className="text-[#FF6000]">*</span>
+                    Phone Number <span className="text-primary-hover">*</span>
                   </label>
                   <input
                     type="tel"
@@ -581,7 +584,7 @@ export const InstitutionOnboardingModal: React.FC<
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Region / State <span className="text-[#FF6000]">*</span>
+                    Region / State <span className="text-primary-hover">*</span>
                   </label>
                   <input
                     type="text"
@@ -595,7 +598,7 @@ export const InstitutionOnboardingModal: React.FC<
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    City <span className="text-[#FF6000]">*</span>
+                    City <span className="text-primary-hover">*</span>
                   </label>
                   <input
                     type="text"
@@ -609,7 +612,7 @@ export const InstitutionOnboardingModal: React.FC<
 
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Street Address <span className="text-[#FF6000]">*</span>
+                    Street Address <span className="text-primary-hover">*</span>
                   </label>
                   <input
                     type="text"
@@ -626,7 +629,7 @@ export const InstitutionOnboardingModal: React.FC<
                 <button
                   type="submit"
                   disabled={loading}
-                  className="px-6 py-2.5 rounded-xl text-xs font-bold bg-[#FF6000] hover:bg-[#e05500] text-white shadow-sm flex items-center gap-2 transition-colors disabled:opacity-50"
+                  className="px-6 py-2.5 rounded-xl text-xs font-bold bg-primary hover:bg-primary-hover text-on-primary shadow-sm flex items-center gap-2 transition-colors disabled:opacity-50"
                 >
                   {loading && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>Continue to Verification Documents</span>
@@ -647,7 +650,7 @@ export const InstitutionOnboardingModal: React.FC<
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Legal Registered Name <span className="text-[#FF6000]">*</span>
+                      Legal Registered Name <span className="text-primary-hover">*</span>
                     </label>
                     <input
                       type="text"
@@ -660,7 +663,7 @@ export const InstitutionOnboardingModal: React.FC<
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Registration Number <span className="text-[#FF6000]">*</span>
+                      Registration Number <span className="text-primary-hover">*</span>
                     </label>
                     <input
                       type="text"
@@ -673,7 +676,7 @@ export const InstitutionOnboardingModal: React.FC<
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Registration Date <span className="text-[#FF6000]">*</span>
+                      Registration Date <span className="text-primary-hover">*</span>
                     </label>
                     <input
                       type="date"
@@ -689,12 +692,12 @@ export const InstitutionOnboardingModal: React.FC<
               {/* Document 1: Registration Certificate */}
               <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-orange-100 dark:bg-orange-950/40 text-[#FF6000] flex items-center justify-center font-bold text-xs">
+                  <div className="w-8 h-8 rounded-xl bg-orange-100 dark:bg-orange-950/40 text-primary-hover flex items-center justify-center font-bold text-xs">
                     1
                   </div>
                   <div>
                     <h4 className="text-xs font-bold text-slate-900 dark:text-white">
-                      Registration Certificate <span className="text-[#FF6000]">*</span>
+                      Registration Certificate <span className="text-primary-hover">*</span>
                     </h4>
                     <p className="text-[11px] text-slate-500">
                       Official commercial or institutional incorporation certificate (PDF, JPG, PNG, max 10MB)
@@ -712,7 +715,7 @@ export const InstitutionOnboardingModal: React.FC<
                         className="hidden"
                       />
                       <div className="flex items-center justify-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        <Upload className="w-4 h-4 text-[#FF6000]" />
+                        <Upload className="w-4 h-4 text-primary-hover" />
                         <span>{certFile ? certFile.name : "Choose Registration Certificate"}</span>
                       </div>
                       {certFile && (
@@ -725,7 +728,7 @@ export const InstitutionOnboardingModal: React.FC<
 
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Issuing Authority <span className="text-[#FF6000]">*</span>
+                      Issuing Authority <span className="text-primary-hover">*</span>
                     </label>
                     <input
                       type="text"
@@ -779,12 +782,12 @@ export const InstitutionOnboardingModal: React.FC<
               {/* Document 2: Operating License */}
               <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-orange-100 dark:bg-orange-950/40 text-[#FF6000] flex items-center justify-center font-bold text-xs">
+                  <div className="w-8 h-8 rounded-xl bg-orange-100 dark:bg-orange-950/40 text-primary-hover flex items-center justify-center font-bold text-xs">
                     2
                   </div>
                   <div>
                     <h4 className="text-xs font-bold text-slate-900 dark:text-white">
-                      Operating License <span className="text-[#FF6000]">*</span>
+                      Operating License <span className="text-primary-hover">*</span>
                     </h4>
                     <p className="text-[11px] text-slate-500">
                       Accredited operating license from educational or municipal authorities (PDF, JPG, PNG, max 10MB)
@@ -802,7 +805,7 @@ export const InstitutionOnboardingModal: React.FC<
                         className="hidden"
                       />
                       <div className="flex items-center justify-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        <Upload className="w-4 h-4 text-[#FF6000]" />
+                        <Upload className="w-4 h-4 text-primary-hover" />
                         <span>{licFile ? licFile.name : "Choose Operating License File"}</span>
                       </div>
                       {licFile && (
@@ -815,7 +818,7 @@ export const InstitutionOnboardingModal: React.FC<
 
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Issuing Authority <span className="text-[#FF6000]">*</span>
+                      Issuing Authority <span className="text-primary-hover">*</span>
                     </label>
                     <input
                       type="text"
@@ -879,7 +882,7 @@ export const InstitutionOnboardingModal: React.FC<
                 <button
                   type="submit"
                   disabled={loading}
-                  className="px-6 py-2.5 rounded-xl text-xs font-bold bg-[#FF6000] hover:bg-[#e05500] text-white shadow-sm flex items-center gap-2 transition-colors disabled:opacity-50"
+                  className="px-6 py-2.5 rounded-xl text-xs font-bold bg-primary hover:bg-primary-hover text-on-primary shadow-sm flex items-center gap-2 transition-colors disabled:opacity-50"
                 >
                   {loading && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>Submit Verification Request</span>
@@ -941,7 +944,7 @@ export const InstitutionOnboardingModal: React.FC<
                 <button
                   type="button"
                   onClick={handleFinishAndNavigate}
-                  className="w-full max-w-md mx-auto py-3 px-6 rounded-xl text-xs font-bold bg-[#FF6000] hover:bg-[#e05500] text-white shadow-md flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="w-full max-w-md mx-auto py-3 px-6 rounded-xl text-xs font-bold bg-primary hover:bg-primary-hover text-on-primary shadow-md flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <span>Go to Institution Dashboard</span>
                   <ArrowRight className="w-4 h-4" />

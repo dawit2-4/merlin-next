@@ -47,7 +47,7 @@ function getNotificationIcon(type: string) {
       // Course events (course_submitted_for_review, course_approved,
       // course_rejected, course_revision_requested, course_published, …)
       // and anything else fall back to the brand bell.
-      return <Bell className="h-4 w-4 shrink-0 text-[#FF7A00]" />;
+      return <Bell className="h-4 w-4 shrink-0 text-primary-hover" />;
   }
 }
 
@@ -146,7 +146,7 @@ export const NotificationBell: React.FC<{
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-bold text-slate-900">Notifications</h3>
               {unreadCount > 0 && (
-                <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-semibold text-[#FF6000]">
+                <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-semibold text-primary-hover">
                   {unreadCount} new
                 </span>
               )}
@@ -155,7 +155,7 @@ export const NotificationBell: React.FC<{
               <button
                 type="button"
                 onClick={handleMarkAllAsRead}
-                className="text-xs font-medium text-[#FF6000] transition-colors hover:text-[#E85500]"
+                className="text-xs font-medium text-primary-hover transition-colors hover:text-[#E85500]"
               >
                 Mark all as read
               </button>

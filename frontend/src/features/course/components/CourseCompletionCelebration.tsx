@@ -59,14 +59,14 @@ export function CourseCompletionCelebration({
           <div className="relative z-10 space-y-4">
             <div className="flex justify-center">
               <div className="w-20 h-20 rounded-full bg-white/20 flex items-center justify-center">
-                <Award className="w-10 h-10 text-white" />
+                <Award className="w-10 h-10 text-on-primary" />
               </div>
             </div>
             <div>
-              <h2 className="text-3xl font-bold text-white mb-1">Congratulations! &nbsp;&#127881;</h2>
-              <p className="text-white/90 text-lg">You&apos;ve completed the course</p>
+              <h2 className="text-3xl font-bold text-on-primary mb-1">Congratulations! &nbsp;&#127881;</h2>
+              <p className="text-on-primary/90 text-lg">You&apos;ve completed the course</p>
             </div>
-            <h3 className="text-xl font-semibold text-white/95 max-w-md mx-auto">
+            <h3 className="text-xl font-semibold text-on-primary/95 max-w-md mx-auto">
               {courseTitle}
             </h3>
           </div>
@@ -76,7 +76,7 @@ export function CourseCompletionCelebration({
         <div className="p-8 space-y-6">
           <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100">
             <div className="flex items-start gap-4">
-              <div className="w-14 h-14 rounded-xl bg-white flex items-center justify-center text-[#FF6000] flex-shrink-0">
+              <div className="w-14 h-14 rounded-xl bg-white flex items-center justify-center text-primary-hover flex-shrink-0">
                 <CheckCircle className="w-7 h-7" />
               </div>
               <div className="flex-1">
@@ -103,7 +103,7 @@ export function CourseCompletionCelebration({
               onClick={() => {
                 window.open(certificate.certificate_url, "_blank");
               }}
-              className="flex-1 flex items-center justify-center gap-2 px-6 py-3 bg-[#FF6000] text-white rounded-xl font-semibold hover:bg-[#E85500] transition-colors"
+              className="flex-1 flex items-center justify-center gap-2 px-6 py-3 bg-primary text-on-primary rounded-xl font-semibold hover:bg-primary-hover transition-colors"
             >
               <Download className="w-5 h-5" />
               Download Certificate

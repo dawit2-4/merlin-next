@@ -213,7 +213,7 @@ export default function AdminInstitutionDetailPage({ params }: PageProps) {
 
         {loading ? (
           <div className="py-24 text-center text-slate-400 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800">
-            <RefreshCw className="w-8 h-8 animate-spin mx-auto text-[#FF6000] mb-3" />
+            <RefreshCw className="w-8 h-8 animate-spin mx-auto text-primary-hover mb-3" />
             <p className="font-semibold text-sm">Loading institution details...</p>
           </div>
         ) : error ? (
@@ -223,7 +223,7 @@ export default function AdminInstitutionDetailPage({ params }: PageProps) {
             <p className="text-xs text-slate-500 max-w-md mx-auto">{error}</p>
             <button
               onClick={() => router.push("/admin")}
-              className="px-4 py-2 rounded-xl bg-[#FF6000] text-white text-xs font-bold"
+              className="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold"
             >
               Return to Directory
             </button>
@@ -233,7 +233,7 @@ export default function AdminInstitutionDetailPage({ params }: PageProps) {
             {/* Header Card */}
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 md:p-8 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-orange-100 dark:bg-orange-950/50 text-[#FF6000] flex items-center justify-center font-bold flex-shrink-0">
+                <div className="w-14 h-14 rounded-2xl bg-orange-100 dark:bg-orange-950/50 text-primary-hover flex items-center justify-center font-bold flex-shrink-0">
                   <Building2 className="w-8 h-8" />
                 </div>
                 <div>
@@ -266,7 +266,7 @@ export default function AdminInstitutionDetailPage({ params }: PageProps) {
                 </div>
                 <button
                   onClick={() => setReviewRequestId(activeVerificationRequest.id)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-[#FF6000] hover:bg-[#e05500] text-white shadow-xs transition-colors"
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-primary hover:bg-primary-hover text-on-primary shadow-xs transition-colors"
                 >
                   Review Verification
                 </button>
@@ -278,7 +278,7 @@ export default function AdminInstitutionDetailPage({ params }: PageProps) {
               {/* Legal Info */}
               <div className="p-6 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4 shadow-xs">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-[#FF6000]" />
+                  <FileText className="w-4 h-4 text-primary-hover" />
                   Legal Registration Information
                 </h3>
                 <div className="space-y-3 text-xs">
@@ -314,7 +314,7 @@ export default function AdminInstitutionDetailPage({ params }: PageProps) {
               {/* Contact & Location Info */}
               <div className="p-6 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4 shadow-xs">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-[#FF6000]" />
+                  <MapPin className="w-4 h-4 text-primary-hover" />
                   Contact & Campus Location
                 </h3>
                 <div className="space-y-3 text-xs">
@@ -351,7 +351,7 @@ export default function AdminInstitutionDetailPage({ params }: PageProps) {
             {/* Representative Card */}
             <div className="p-6 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4 shadow-xs">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                <User className="w-4 h-4 text-[#FF6000]" />
+                <User className="w-4 h-4 text-primary-hover" />
                 Authorized Representative
               </h3>
               {detail.representative ? (
@@ -393,7 +393,7 @@ export default function AdminInstitutionDetailPage({ params }: PageProps) {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                    <Shield className="w-4 h-4 text-[#FF6000]" />
+                    <Shield className="w-4 h-4 text-primary-hover" />
                     Provisioned Roles ({roles.length})
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -407,7 +407,7 @@ export default function AdminInstitutionDetailPage({ params }: PageProps) {
                     setSelectedPlatformRoleId("");
                     setAssignRoleError(null);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-[#FF6000] hover:bg-[#e05500] text-white shadow-xs transition-colors cursor-pointer self-start sm:self-auto"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-primary hover:bg-primary-hover text-on-primary shadow-xs transition-colors cursor-pointer self-start sm:self-auto"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Assign Platform Role</span>
@@ -423,7 +423,7 @@ export default function AdminInstitutionDetailPage({ params }: PageProps) {
 
               {rolesLoading ? (
                 <div className="py-8 text-center text-slate-400">
-                  <RefreshCw className="w-6 h-6 animate-spin mx-auto text-[#FF6000] mb-2" />
+                  <RefreshCw className="w-6 h-6 animate-spin mx-auto text-primary-hover mb-2" />
                   <p className="text-xs font-medium">Loading roles...</p>
                 </div>
               ) : roles.length > 0 ? (
@@ -492,7 +492,7 @@ export default function AdminInstitutionDetailPage({ params }: PageProps) {
             {/* Verification Requests History */}
             <div className="p-6 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4 shadow-xs">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#FF6000]" />
+                <ShieldCheck className="w-4 h-4 text-primary-hover" />
                 Verification Requests & Document Audit Trail
               </h3>
 
@@ -527,7 +527,7 @@ export default function AdminInstitutionDetailPage({ params }: PageProps) {
 
                       <button
                         onClick={() => setReviewRequestId(req.id)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#FF6000] hover:bg-[#e05500] text-white transition-colors self-start sm:self-auto"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-primary hover:bg-primary-hover text-on-primary transition-colors self-start sm:self-auto"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>Inspect / Review</span>
@@ -562,7 +562,7 @@ export default function AdminInstitutionDetailPage({ params }: PageProps) {
           <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <h4 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#FF6000]" />
+                <ShieldCheck className="w-4 h-4 text-primary-hover" />
                 Assign Platform Role
               </h4>
               <button
@@ -614,7 +614,7 @@ export default function AdminInstitutionDetailPage({ params }: PageProps) {
                 type="button"
                 onClick={handleAssignRole}
                 disabled={isAssigningRole || !selectedPlatformRoleId}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#FF6000] hover:bg-[#e05500] text-white text-xs font-bold transition-all disabled:opacity-50 cursor-pointer shadow-xs"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-primary hover:bg-primary-hover text-on-primary text-xs font-bold transition-all disabled:opacity-50 cursor-pointer shadow-xs"
               >
                 {isAssigningRole && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>Assign Role</span>

@@ -81,11 +81,7 @@ export default function OnboardingPage() {
         )}
 
         {/* Step 8: Student Dashboard (Dashboard) */}
-        {currentStep === 8 && (
-          <StudentDashboardScreen
-            onLogout={() => setCurrentStep(6)}
-          />
-        )}
+        {currentStep === 8 && <StudentDashboardScreen />}
       </div>
     </div>
   );

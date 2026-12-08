@@ -213,7 +213,7 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({
           <button
             type="submit"
             disabled={loading}
-            className="w-full mt-2 py-3 rounded-full bg-brand-orange text-white text-sm font-semibold hover:bg-brand-orange-hover shadow-button hover:shadow-orange-200 transition-all active:scale-[0.98] disabled:opacity-60 flex items-center justify-center gap-2"
+            className="w-full mt-2 py-3 rounded-full bg-brand-orange text-on-primary text-sm font-semibold hover:bg-brand-orange-hover hover:text-on-primary-hover shadow-button hover:shadow-orange-200 transition-all active:scale-[0.98] disabled:opacity-60 flex items-center justify-center gap-2"
           >
             {loading ? (
               <>
@@ -236,7 +236,7 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({
                 onClose();
                 onSwitchToLogin();
               }}
-              className="font-semibold text-brand-orange hover:underline focus:outline-none"
+              className="font-semibold text-primary-hover hover:underline focus:outline-none"
             >
               Sign In
             </button>

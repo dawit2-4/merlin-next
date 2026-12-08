@@ -12,11 +12,15 @@ export const StudentCalendarWidget: React.FC<CalendarWidgetProps> = ({
   initialDate,
   onSelectDate,
 }) => {
-  // May 2026 as shown in the screenshot
+  // Plain calendar showing today's real date. There is no calendar or
+  // deadline endpoint, so no event markers are shown.
+  const today = new Date();
   const [currentDate, setCurrentDate] = useState<Date>(
-    initialDate || new Date(2026, 4, 17)
+    initialDate || today,
   );
-  const [selectedDay, setSelectedDay] = useState<number>(17);
+  const [selectedDay, setSelectedDay] = useState<number>(
+    (initialDate || today).getDate(),
+  );
 
   const monthNames = [
     "January", "February", "March", "April", "May", "June",
@@ -37,7 +41,7 @@ export const StudentCalendarWidget: React.FC<CalendarWidgetProps> = ({
   // Days of week
   const weekDays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-  // Generate days for the grid (May 2026 starts on Friday May 1)
+  // Generate days for the grid
   // First day of month (0 = Sun, 1 = Mon, ..., 5 = Fri)
   const firstDayIndex = new Date(year, month, 1).getDay();
   const daysInCurrentMonth = new Date(year, month + 1, 0).getDate();
@@ -56,13 +60,6 @@ export const StudentCalendarWidget: React.FC<CalendarWidgetProps> = ({
   const totalSlots = Math.ceil((prevMonthDays.length + currentMonthDays.length) / 7) * 7;
   const nextMonthDaysCount = totalSlots - (prevMonthDays.length + currentMonthDays.length);
   const nextMonthDays = Array.from({ length: nextMonthDaysCount }, (_, i) => i + 1);
-
-  // Event dots (e.g. May 17, May 20 deadlines)
-  const eventDays: { [key: number]: "red" | "amber" | "emerald" } = {
-    17: "red",
-    20: "amber",
-    24: "emerald",
-  };
 
   return (
     <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-2xs hover:shadow-soft transition-all duration-200 flex flex-col justify-between">
@@ -122,7 +119,6 @@ export const StudentCalendarWidget: React.FC<CalendarWidgetProps> = ({
           {/* Current month days */}
           {currentMonthDays.map((day) => {
             const isSelected = selectedDay === day;
-            const eventType = eventDays[day];
 
             return (
               <button
@@ -139,21 +135,6 @@ export const StudentCalendarWidget: React.FC<CalendarWidgetProps> = ({
                 }`}
               >
                 <span>{day}</span>
-
-                {/* Event Dot Marker */}
-                {eventType && (
-                  <span
-                    className={`w-1 h-1 rounded-full mt-0.5 ${
-                      isSelected
-                        ? "bg-white"
-                        : eventType === "red"
-                        ? "bg-red-500"
-                        : eventType === "amber"
-                        ? "bg-amber-500"
-                        : "bg-emerald-500"
-                    }`}
-                  />
-                )}
               </button>
             );
           })}
@@ -168,18 +149,6 @@ export const StudentCalendarWidget: React.FC<CalendarWidgetProps> = ({
             </div>
           ))}
         </div>
-      </div>
-
-      {/* Footer Info */}
-      <div className="pt-3 mt-4 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-        <span className="flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
-          <span>Project Due</span>
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-          <span>Assignment</span>
-        </span>
       </div>
     </div>
   );

@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import React from "react";
@@ -24,6 +23,15 @@ import {
 } from "lucide-react";
 import { InstitutionNavKey } from "./types";
 
+// Same initials helper as AppShell: first letters of the first and last
+// words, or the first two letters of a single word.
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
 interface InstitutionSidebarProps {
   activeNav: InstitutionNavKey;
   onNavSelect: (key: InstitutionNavKey) => void;
@@ -43,7 +51,7 @@ export const InstitutionSidebar: React.FC<InstitutionSidebarProps> = ({
   isMobileOpen,
   onCloseMobile,
   onOpenWhatsNew,
-  institutionName = "Adadi Academy",
+  institutionName = "Institution",
 }) => {
   const navItems = [
     { key: "dashboard" as InstitutionNavKey, label: "Dashboard", icon: LayoutDashboard },
@@ -152,23 +160,19 @@ export const InstitutionSidebar: React.FC<InstitutionSidebarProps> = ({
           {/* "What's New" Promotional Card - Only shown when expanded */}
           {!isCollapsed && (
             <div className="relative rounded-2xl bg-gradient-to-br from-amber-100/90 via-[#FEF3C7] to-amber-50 p-4 border border-amber-200/70 shadow-sm overflow-hidden group">
-              {/* Avatars row */}
-              <div className="flex items-center -space-x-2 mb-3">
-                <img
-                  src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=64&h=64&fit=crop&crop=faces"
-                  alt="Team member"
-                  className="w-7 h-7 rounded-full border-2 border-white object-cover shadow-xs"
-                />
-                <img
-                  src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=64&h=64&fit=crop&crop=faces"
-                  alt="Team member"
-                  className="w-7 h-7 rounded-full border-2 border-white object-cover shadow-xs"
-                />
-                <img
-                  src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=64&h=64&fit=crop&crop=faces"
-                  alt="Team member"
-                  className="w-7 h-7 rounded-full border-2 border-white object-cover shadow-xs"
-                />
+              {/* Avatars row (decorative): initials of the institution,
+                  same pattern as the AppShell profile avatar — no photos
+                  of people who do not exist. */}
+              <div className="flex items-center -space-x-2 mb-3" aria-hidden="true">
+                <span className="w-7 h-7 rounded-full border-2 border-white bg-indigo-tint text-on-indigo-tint text-[10px] font-semibold flex items-center justify-center shadow-xs">
+                  {getInitials(institutionName)}
+                </span>
+                <span className="w-7 h-7 rounded-full border-2 border-white bg-success-tint text-on-success-tint text-[10px] font-semibold flex items-center justify-center shadow-xs">
+                  {getInitials(institutionName)}
+                </span>
+                <span className="w-7 h-7 rounded-full border-2 border-white bg-warning-tint text-on-warning-tint text-[10px] font-semibold flex items-center justify-center shadow-xs">
+                  {getInitials(institutionName)}
+                </span>
               </div>
 
               {/* Card Title with sparkle */}

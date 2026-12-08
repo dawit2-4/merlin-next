@@ -146,7 +146,7 @@ export default function EnrollPage({ params }: EnrollPageProps) {
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-8 shadow-sm">
             <div className="flex items-center gap-4 mb-6">
               <div className="w-12 h-12 rounded-2xl bg-orange-100 dark:bg-orange-950/40 flex items-center justify-center">
-                <GraduationCap className="w-6 h-6 text-[#FF6000]" />
+                <GraduationCap className="w-6 h-6 text-primary-hover" />
               </div>
 
               <div className="flex-1 space-y-2">
@@ -198,7 +198,7 @@ export default function EnrollPage({ params }: EnrollPageProps) {
             <button
               type="button"
               onClick={fetchCourse}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white font-semibold transition-colors"
+              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-primary hover:bg-primary-hover text-on-primary font-semibold transition-colors"
             >
               Try again
             </button>
@@ -254,14 +254,14 @@ export default function EnrollPage({ params }: EnrollPageProps) {
           <div>
             {/* Heading */}
             <div className="mb-8">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-50 dark:bg-orange-950/30 border border-orange-100 dark:border-orange-900/50 text-[#FF6000] text-xs font-semibold mb-4">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-50 dark:bg-orange-950/30 border border-orange-100 dark:border-orange-900/50 text-primary-hover text-xs font-semibold mb-4">
                 <Sparkles className="w-3.5 h-3.5" />
                 Start your learning journey
               </div>
 
               <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white tracking-tight font-heading leading-tight">
                 Enroll in your
-                <span className="text-[#FF6000]"> next course</span>
+                <span className="text-primary-hover"> next course</span>
               </h1>
 
               <p className="mt-3 text-base text-slate-500 dark:text-slate-400 max-w-xl leading-relaxed">
@@ -276,7 +276,7 @@ export default function EnrollPage({ params }: EnrollPageProps) {
               <div className="p-6 sm:p-8">
                 <div className="flex items-start gap-4">
                   <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-orange-50 dark:bg-orange-950/40 border border-orange-100 dark:border-orange-900/40 flex items-center justify-center flex-shrink-0">
-                    <BookOpen className="w-7 h-7 sm:w-8 sm:h-8 text-[#FF6000]" />
+                    <BookOpen className="w-7 h-7 sm:w-8 sm:h-8 text-primary-hover" />
                   </div>
 
                   <div className="flex-1 min-w-0">
@@ -285,7 +285,7 @@ export default function EnrollPage({ params }: EnrollPageProps) {
                         className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
                           isFree
                             ? "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/40"
-                            : "bg-orange-50 dark:bg-orange-950/30 text-[#FF6000] border border-orange-100 dark:border-orange-900/40"
+                            : "bg-orange-50 dark:bg-orange-950/30 text-primary-hover border border-orange-100 dark:border-orange-900/40"
                         }`}
                       >
                         {isFree ? "Free course" : "Premium course"}
@@ -315,7 +315,7 @@ export default function EnrollPage({ params }: EnrollPageProps) {
               {/* Course summary */}
               <div className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-6 sm:p-8">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-                  <BookOpen className="w-4 h-4 text-[#FF6000]" />
+                  <BookOpen className="w-4 h-4 text-primary-hover" />
                   Course overview
                 </h3>
 
@@ -340,7 +340,7 @@ export default function EnrollPage({ params }: EnrollPageProps) {
                       className={`font-bold ${
                         isFree
                           ? "text-emerald-600 dark:text-emerald-400"
-                          : "text-[#FF6000]"
+                          : "text-primary-hover"
                       }`}
                     >
                       {formattedPrice}
@@ -438,7 +438,7 @@ export default function EnrollPage({ params }: EnrollPageProps) {
                     <button
                       type="submit"
                       disabled={enrolling}
-                      className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white font-bold text-base shadow-lg shadow-orange-500/20 hover:shadow-orange-500/30 transition-all duration-200 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:shadow-none disabled:active:scale-100"
+                      className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl bg-primary hover:bg-primary-hover text-on-primary font-bold text-base shadow-lg shadow-orange-500/20 hover:shadow-orange-500/30 transition-all duration-200 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:shadow-none disabled:active:scale-100"
                     >
                       {enrolling ? (
                         <>
@@ -483,7 +483,7 @@ export default function EnrollPage({ params }: EnrollPageProps) {
               <button
                 type="button"
                 onClick={handleBack}
-                className="mt-3 text-sm font-semibold text-[#FF6000] hover:text-[#E85500] transition-colors inline-flex items-center gap-1"
+                className="mt-3 text-sm font-semibold text-primary-hover hover:text-[#E85500] transition-colors inline-flex items-center gap-1"
               >
                 Return to course
                 <ArrowLeft className="w-3.5 h-3.5 rotate-180" />

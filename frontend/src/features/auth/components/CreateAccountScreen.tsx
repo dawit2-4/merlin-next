@@ -282,7 +282,7 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3.5 px-6 rounded-2xl bg-[#FF6000] hover:bg-[#E85500] disabled:bg-orange-300 text-white font-semibold text-sm shadow-button hover:shadow-orange-400/40 transition-all flex items-center justify-center gap-2 active:scale-[0.99] cursor-pointer"
+              className="w-full py-3.5 px-6 rounded-2xl bg-primary hover:bg-primary-hover disabled:bg-orange-300 text-on-primary font-semibold text-sm shadow-button hover:shadow-orange-400/40 transition-all flex items-center justify-center gap-2 active:scale-[0.99] cursor-pointer"
             >
               <span>{loading ? "Creating Account..." : "Sign Up"}</span>
               <ArrowRight className="w-4 h-4" />
@@ -294,12 +294,12 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
                 <button
                   type="button"
                   onClick={onNavigateLogin}
-                  className="text-[#FF6000] font-semibold hover:underline"
+                  className="text-primary-hover font-semibold hover:underline"
                 >
                   Sign in
                 </button>
               ) : (
-                <Link href="/login" className="text-[#FF6000] font-semibold hover:underline">
+                <Link href="/login" className="text-primary-hover font-semibold hover:underline">
                   Sign in
                 </Link>
               )}

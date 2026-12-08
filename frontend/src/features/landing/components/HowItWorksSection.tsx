@@ -17,7 +17,7 @@ const steps = [
   {
     step: "3",
     title: "Choose Your Profile",
-    description: "Select Student, Parent, Educator or Institution.",
+    description: "Select Learner, Parent, Educator or Institution.",
     icon: UserCheck,
   },
   {
@@ -53,12 +53,12 @@ export const HowItWorksSection = () => {
                 {/* Step Circle with Floating Number Badge */}
                 <div className="relative mb-6">
                   {/* Floating Number Badge on top left of circle */}
-                  <span className="absolute -top-1 -left-2 z-10 w-6 h-6 rounded-full bg-brand-orange text-white text-xs font-bold flex items-center justify-center shadow-sm">
+                  <span className="absolute -top-1 -left-2 z-10 w-6 h-6 rounded-full bg-primary text-on-primary text-xs font-bold flex items-center justify-center shadow-sm">
                     {item.step}
                   </span>
 
                   {/* Main Icon Circle */}
-                  <div className="w-16 h-16 rounded-full bg-slate-50 border border-slate-200 text-slate-700 flex items-center justify-center shadow-sm transition-transform group-hover:scale-105 group-hover:border-brand-orange/40 group-hover:text-brand-orange">
+                  <div className="w-16 h-16 rounded-full bg-slate-50 border border-slate-200 text-slate-700 flex items-center justify-center shadow-sm transition-transform group-hover:scale-105 group-hover:border-primary/40 group-hover:text-primary">
                     <Icon className="w-7 h-7 stroke-[2]" />
                   </div>
                 </div>

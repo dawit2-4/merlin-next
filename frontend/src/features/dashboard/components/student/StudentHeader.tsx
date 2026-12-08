@@ -51,7 +51,7 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({
     .map((w) => w[0])
     .slice(0, 2)
     .join("")
-    .toUpperCase() || "RT";
+    .toUpperCase() || "L";
 
   return (
     <header className="sticky top-0 z-40 w-full bg-white border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 py-3 transition-colors">

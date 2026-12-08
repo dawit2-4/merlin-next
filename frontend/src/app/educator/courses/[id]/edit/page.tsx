@@ -209,7 +209,7 @@ export default function EducatorCourseEditPage() {
           </div>
 
           <div className="flex justify-center items-center gap-2 mt-8 text-sm text-[#475569]">
-            <Loader2 className="w-4 h-4 animate-spin text-[#FF7A00]" />
+            <Loader2 className="w-4 h-4 animate-spin text-primary-hover" />
             Loading course details...
           </div>
         </div>
@@ -377,7 +377,7 @@ export default function EducatorCourseEditPage() {
         <div className="mb-8">
           <div className="flex items-center gap-3 mb-3">
             <div className="w-11 h-11 rounded-[12px] bg-orange-50 dark:bg-orange-950/30 border border-orange-100 dark:border-orange-900/40 flex items-center justify-center">
-              <Layers className="w-5 h-5 text-[#FF7A00]" />
+              <Layers className="w-5 h-5 text-primary-hover" />
             </div>
 
             <div>
@@ -394,7 +394,7 @@ export default function EducatorCourseEditPage() {
           <div className="mt-4 bg-white rounded-[12px] border border-[#E2E8F0] p-4 sm:p-5">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-[8px] bg-orange-50 dark:bg-orange-950/30 flex items-center justify-center flex-shrink-0">
-                <BookOpen className="w-5 h-5 text-[#FF7A00]" />
+                <BookOpen className="w-5 h-5 text-primary-hover" />
               </div>
 
               <div className="min-w-0 flex-1">
@@ -432,7 +432,7 @@ export default function EducatorCourseEditPage() {
         {/* Category loading */}
         {categoriesLoading && (
           <div className="mb-5 flex items-center gap-3 p-4 rounded-[12px] bg-orange-50 dark:bg-orange-950/20 border border-orange-100 dark:border-orange-900/30">
-            <Loader2 className="w-4 h-4 animate-spin text-[#FF7A00]" />
+            <Loader2 className="w-4 h-4 animate-spin text-primary-hover" />
 
             <p className="text-sm text-[#475569]">
               Loading course categories...

@@ -2,10 +2,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { InstitutionSidebar } from "./InstitutionSidebar";
-import { InstitutionHeader } from "./InstitutionHeader";
 import { InstitutionStatsRow } from "./InstitutionStatsRow";
 import { InstitutionCalendarWidget } from "./InstitutionCalendarWidget";
 import { InstitutionRecentlyAddedLearners } from "./InstitutionRecentlyAddedLearners";
@@ -37,21 +34,44 @@ import { InstitutionOnboardingModal } from "@/features/institution/components/In
 import { courseService } from "@/features/course/services/courseService";
 import type { Course } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
-import { Plus, CheckCircle2, Clock, Info, XCircle, FileCheck, CheckCircle, XCircle as XCircleIcon, AlertCircle } from "lucide-react";
+import { Plus, CheckCircle2, Clock, Info, XCircle, FileCheck, CheckCircle, XCircle as XCircleIcon, AlertCircle, Search } from "lucide-react";
+import { DASHBOARD_VIEW_NAV } from "@/config/navigation";
+import { useDashboardNav } from "@/components/layout/DashboardNavContext";
 
-interface InstitutionDashboardScreenProps {
-  onLogout?: () => void;
+function formatInvitationTimeAgo(dateString: string): string {
+  try {
+    const now = new Date();
+    const date = new Date(dateString);
+    const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+
+    if (isNaN(diffInSeconds) || diffInSeconds < 60) return "Just now";
+    const diffInMinutes = Math.floor(diffInSeconds / 60);
+    if (diffInMinutes < 60) return `${diffInMinutes}m ago`;
+    const diffInHours = Math.floor(diffInMinutes / 60);
+    if (diffInHours < 24) return `${diffInHours}h ago`;
+    const diffInDays = Math.floor(diffInHours / 24);
+    if (diffInDays < 7) return `${diffInDays}d ago`;
+    return date.toLocaleDateString();
+  } catch {
+    return "Recent";
+  }
 }
 
-export const InstitutionDashboardScreen: React.FC<
-  InstitutionDashboardScreenProps
-> = ({ onLogout }) => {
-  const router = useRouter();
-
+export const InstitutionDashboardScreen: React.FC = () => {
   // Navigation & layout state
   const [activeNav, setActiveNav] = useState<InstitutionNavKey>("dashboard");
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  // Publish this screen's navigation to the shared AppShell. The shell
+  // renders the sidebar; this screen keeps owning its view state.
+  const activeNavLabel =
+    DASHBOARD_VIEW_NAV.institution.find((item) => item.key === activeNav)
+      ?.label ?? "Dashboard";
+  useDashboardNav({
+    items: DASHBOARD_VIEW_NAV.institution,
+    activeKey: activeNav,
+    onSelect: (key) => setActiveNav(key as InstitutionNavKey),
+    title: activeNavLabel,
+  });
 
   // Global search & filters
   const [globalSearch, setGlobalSearch] = useState("");
@@ -86,13 +106,11 @@ export const InstitutionDashboardScreen: React.FC<
   };
 
   // Profile data from auth session / backend
-  const [adminName, setAdminName] = useState("Dr. Abebe Bekele");
-  const [adminEmail, setAdminEmail] = useState("admin@adadiacademy.edu");
-  const [adminAvatar] = useState<string | undefined>(undefined);
   const [instData, setInstData] = useState<Institution | null>(null);
   const [showResubmitModal, setShowResubmitModal] = useState(false);
 
-  const institutionName = instData?.name || "Adadi Academy";
+  // Real institution name only — no named fallback when nothing is loaded.
+  const institutionName = instData?.name;
   const verificationStatus =
     instData?.profile?.verification_status ||
     (instData?.status === "active" ? "verified" : "pending");
@@ -237,105 +255,49 @@ export const InstitutionDashboardScreen: React.FC<
     };
   }, [instData?.id]);
 
-  // Initial recent activities
-  const [activities, setActivities] = useState<ActivityItem[]>([
-    {
-      id: "act-1",
-      targetName: "Md. Shakil",
-      text: "Invitation sent to Md. Shakil",
-      timeAgo: "12m ago",
-      avatar:
-        "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=64&h=64&fit=crop&crop=faces",
-      role: "Prospective Faculty",
-    },
-    {
-      id: "act-2",
-      targetName: "Dr. Sarah Khan",
-      text: "Appointment Booked with Dr. Sarah Khan",
-      timeAgo: "45m ago",
-      avatar:
-        "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=64&h=64&fit=crop&crop=faces",
-      role: "Academic Dean",
-    },
-    {
-      id: "act-3",
-      targetName: "Ms. Emily Tran",
-      text: "Ms. Emily Tran's Application approved",
-      timeAgo: "2h ago",
-      avatar:
-        "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=64&h=64&fit=crop&crop=faces",
-      role: "Enrolled Learner",
-    },
-    {
-      id: "act-4",
-      targetName: "Mr. James O'Connor",
-      text: "Invitation sent to Mr. James O'Connor",
-      timeAgo: "3h ago",
-      avatar:
-        "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=64&h=64&fit=crop&crop=faces",
-      role: "STEM Instructor",
-    },
-    {
-      id: "act-5",
-      targetName: "Prof. Linda Martinez",
-      text: "Removed Prof. Linda Martinez from department",
-      timeAgo: "5h ago",
-      avatar:
-        "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=64&h=64&fit=crop&crop=faces",
-      role: "Former Staff",
-    },
-    {
-      id: "act-6",
-      targetName: "Mrs. Anita Gupta",
-      text: "Invitation sent to Mrs. Anita Gupta",
-      timeAgo: "Yesterday",
-      avatar:
-        "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=64&h=64&fit=crop&crop=faces",
-      role: "Parent Guardian",
-    },
-  ]);
+  // Recent activity comes only from real invitations
+  // (institutionService.listInvitations()). There is no activity-feed
+  // endpoint, so appointment/approval/removal entries have no source.
+  const [activities, setActivities] = useState<ActivityItem[]>([]);
+
+  // Load recent invitation activity once the institution is known.
+  useEffect(() => {
+    if (!instData?.id) return;
+
+    let isSubscribed = true;
+
+    institutionService
+      .listInvitations(instData.id, { limit: 6 })
+      .then((res) => {
+        if (!isSubscribed) return;
+        const fetched: ActivityItem[] = (res.items || []).map((inv) => ({
+          id: inv.id,
+          targetName: inv.email,
+          text: `Invitation sent to ${inv.email}`,
+          timeAgo: formatInvitationTimeAgo(inv.created_at),
+          role: inv.role_name,
+          type: "invitation",
+        }));
+        // Keep any in-session activity already recorded (e.g. an invite
+        // sent from this screen) ahead of the fetched list.
+        setActivities((prev) => [
+          ...prev.filter((a) => !fetched.some((f) => f.id === a.id)),
+          ...fetched,
+        ]);
+      })
+      .catch((err) => {
+        console.warn("Could not fetch institution invitations:", err);
+      });
+
+    return () => {
+      isSubscribed = false;
+    };
+  }, [instData?.id]);
 
   // Load user session and institution on mount
   // Load user session and institution on mount
   useEffect(() => {
     const session = authService.getStoredSession();
-
-    // Populate user information from the stored session
-    if (session.user) {
-      if (session.user.email) {
-        setAdminEmail(session.user.email);
-      }
-
-      if (session.user.educator_profile?.display_name) {
-        setAdminName(session.user.educator_profile.display_name);
-      } else if (session.user.learner_profile?.first_name) {
-        setAdminName(
-          `${session.user.learner_profile.first_name} ${
-            session.user.learner_profile.last_name || ""
-          }`.trim(),
-        );
-      }
-
-      // Fetch latest user information
-      authService
-        .getUser(session.user.id)
-        .then((u) => {
-          if (u.email) {
-            setAdminEmail(u.email);
-          }
-
-          if (u.educator_profile?.display_name) {
-            setAdminName(u.educator_profile.display_name);
-          } else if (u.learner_profile?.first_name) {
-            setAdminName(
-              `${u.learner_profile.first_name} ${
-                u.learner_profile.last_name || ""
-              }`.trim(),
-            );
-          }
-        })
-        .catch(() => {});
-    }
 
     // Only institution representatives should fetch institution data.
     // Ordinary users do not have an institution representative profile.
@@ -387,16 +349,6 @@ export const InstitutionDashboardScreen: React.FC<
     setIsInviteEducatorOpen(true);
   };
 
-  const handleLogout = () => {
-    authService.logout();
-
-    if (onLogout) {
-      onLogout();
-    } else {
-      router.push("/login");
-    }
-  };
-
   const handleAddLearner = (newLearnerData: Omit<LearnerItem, "id">) => {
     const newLearner: LearnerItem = {
       ...newLearnerData,
@@ -405,14 +357,13 @@ export const InstitutionDashboardScreen: React.FC<
 
     setLearners((prev) => [newLearner, ...prev]);
 
-    // Record activity
+    // Record activity (initials avatar is rendered by the activity list)
     setActivities((prev) => [
       {
         id: `act-${Date.now()}`,
         targetName: newLearner.name,
         text: `New Learner ${newLearner.name} enrolled`,
         timeAgo: "Just now",
-        avatar: newLearner.avatarUrl,
         role: newLearner.department,
       },
       ...prev,
@@ -447,8 +398,6 @@ export const InstitutionDashboardScreen: React.FC<
           targetName: email,
           text: `Invitation sent to ${email}`,
           timeAgo: "Just now",
-          avatar:
-            "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=64&h=64&fit=crop&crop=faces",
           role: role,
         },
         ...prev,
@@ -527,36 +476,34 @@ export const InstitutionDashboardScreen: React.FC<
   };
 
   return (
-    <div className="w-screen h-screen max-w-full overflow-hidden flex flex-row bg-[#F8F9FA] text-slate-900 font-sans antialiased selection:bg-brand-orange selection:text-white">
-      {/* 1. Left Sidebar Navigation */}
-      <InstitutionSidebar
-        activeNav={activeNav}
-        onNavSelect={setActiveNav}
-        isCollapsed={isSidebarCollapsed}
-        onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-        isMobileOpen={isMobileSidebarOpen}
-        onCloseMobile={() => setIsMobileSidebarOpen(false)}
-        onOpenWhatsNew={() => setIsWhatsNewOpen(true)}
-        institutionName={institutionName}
-      />
-
-      {/* 2. Main Viewport Area (Header + Scrollable Dashboard Content) */}
-      <div className="flex-1 h-full flex flex-col min-w-0 overflow-hidden">
-        {/* Top Header */}
-        <InstitutionHeader
-          activeNav={activeNav}
-          onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
-          searchQuery={globalSearch}
-          onSearchChange={setGlobalSearch}
-          institutionName={institutionName}
-          adminName={adminName}
-          adminEmail={adminEmail}
-          avatarUrl={adminAvatar}
-          onLogout={handleLogout}
-        />
-
-        {/* Scrollable Content Container */}
-        <main className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6">
+    <>
+      <div className="space-y-6">
+        {/* List search + What's New — preserved from the previous header and
+            sidebar. The list search filters the learners/educators/courses
+            lists below via `globalSearch`. */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full sm:max-w-sm">
+            <Search
+              className="absolute start-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-light-on-surface-muted"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={globalSearch}
+              onChange={(event) => setGlobalSearch(event.target.value)}
+              placeholder="Search learners, educators, courses..."
+              aria-label="Search institution lists"
+              className="h-10 w-full rounded-lg border border-light-border-strong bg-white ps-10 pe-3 text-sm text-light-on-surface placeholder:text-light-on-surface-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsWhatsNewOpen(true)}
+            className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-light-border-strong bg-white px-4 text-sm font-semibold text-light-on-surface transition-colors hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            What&apos;s New
+          </button>
+        </div>
           {/* Toast Notification Banner */}
           {toastMessage && (
             <div className="fixed bottom-6 right-6 z-50 animate-in fade-in slide-in-from-bottom-3 duration-200">
@@ -723,7 +670,7 @@ export const InstitutionDashboardScreen: React.FC<
                     onViewAll={() => setActiveNav("reports")}
                   />
 
-                  <InstitutionApplicationBreakdown totalCount={4000} />
+                  <InstitutionApplicationBreakdown />
                 </div>
               </div>
             </div>
@@ -745,7 +692,7 @@ export const InstitutionDashboardScreen: React.FC<
                 <button
                   type="button"
                   onClick={() => setIsAddLearnerOpen(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-orange hover:bg-brand-orange-hover text-white text-xs font-semibold shadow-button transition-all"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-orange hover:bg-brand-orange-hover hover:text-on-primary-hover text-on-primary text-xs font-semibold shadow-button transition-all"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Enroll New Learner</span>
@@ -811,7 +758,7 @@ export const InstitutionDashboardScreen: React.FC<
                   />
                 </div>
                 <div className="space-y-6">
-                  <InstitutionApplicationBreakdown totalCount={4000} />
+                  <InstitutionApplicationBreakdown />
                   <InstitutionRecentActivity activities={activities} />
                 </div>
               </div>
@@ -835,7 +782,7 @@ export const InstitutionDashboardScreen: React.FC<
                   onClick={() =>
                     showToast("Curriculum designer opened", "info")
                   }
-                  className="px-4 py-2.5 rounded-xl bg-brand-orange text-white text-xs font-semibold shadow-button"
+                  className="px-4 py-2.5 rounded-xl bg-brand-orange text-on-primary text-xs font-semibold shadow-button"
                 >
                   + Create Academic Program
                 </button>
@@ -905,7 +852,7 @@ export const InstitutionDashboardScreen: React.FC<
               <div className="p-6 rounded-3xl bg-white border border-slate-200/80 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
                   <h2 className="font-heading font-extrabold text-2xl text-slate-900 tracking-tight flex items-center gap-2">
-                    <FileCheck className="w-6 h-6 text-brand-orange" />
+                    <FileCheck className="w-6 h-6 text-primary-hover" />
                     Course Review
                   </h2>
                   <p className="text-xs text-slate-500 mt-1">
@@ -955,7 +902,7 @@ export const InstitutionDashboardScreen: React.FC<
                       onClick={() => setReviewStatusFilter(tab.id)}
                       className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
                         reviewStatusFilter === tab.id
-                          ? "bg-brand-orange text-white"
+                          ? "bg-brand-orange text-on-primary"
                           : "bg-slate-50 text-slate-500 ring-1 ring-slate-200 hover:text-slate-900"
                       }`}
                     >
@@ -1112,8 +1059,8 @@ export const InstitutionDashboardScreen: React.FC<
                 {activeNav} Management
               </h3>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Detailed reporting and configuration options for{" "}
-                {institutionName}.
+                Detailed reporting and configuration options
+                {institutionName ? ` for ${institutionName}` : ""}.
               </p>
               <button
                 type="button"
@@ -1124,7 +1071,6 @@ export const InstitutionDashboardScreen: React.FC<
               </button>
             </div>
           )}
-        </main>
       </div>
 
       {/* 3. Interactive Modals */}
@@ -1153,8 +1099,6 @@ export const InstitutionDashboardScreen: React.FC<
               targetName: inv.email,
               text: `Educator invitation sent to ${inv.email}`,
               timeAgo: "Just now",
-              avatar:
-                "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=64&h=64&fit=crop&crop=faces",
               role: inv.role_name || "Educator",
             },
             ...prev,
@@ -1228,11 +1172,11 @@ export const InstitutionDashboardScreen: React.FC<
                   type="button"
                   onClick={handleRequestRevisionsConfirm}
                   disabled={!requestRevisionsFeedback.trim() || reviewActionLoading === requestRevisionsCourseId}
-                  className="px-4 py-2.5 rounded-xl bg-amber-600 text-white text-sm font-semibold hover:bg-amber-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-4 py-2.5 rounded-xl bg-warning-tint text-on-warning-tint border border-warning/40 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {reviewActionLoading === requestRevisionsCourseId ? (
                     <>
-                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin inline-block mr-2" />
+                      <div className="w-4 h-4 border-2 border-on-warning-tint border-t-transparent rounded-full animate-spin inline-block mr-2" />
                       Requesting...
                     </>
                   ) : (
@@ -1298,6 +1242,6 @@ export const InstitutionDashboardScreen: React.FC<
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 };

@@ -151,7 +151,7 @@ export default function StudentLessonPlayerPage({
             action={
               <Link
                 href={ROUTES.STUDENT_ENROLLMENTS}
-                className="px-4 py-2 rounded-xl bg-[#FF6000] text-white text-xs font-bold hover:bg-[#E85500] transition-colors"
+                className="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold hover:bg-primary-hover transition-colors"
               >
                 Back to Enrollments
               </Link>
@@ -172,7 +172,7 @@ export default function StudentLessonPlayerPage({
             <div>
               <Link
                 href={ROUTES.STUDENT_ENROLLMENTS}
-                className="text-sm text-slate-500 hover:text-[#FF6000] hover:underline"
+                className="text-sm text-slate-500 hover:text-primary-hover hover:underline"
               >
                 ← My Enrollments
               </Link>

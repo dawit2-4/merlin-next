@@ -128,7 +128,7 @@ export default function StudentEnrollmentsPage() {
         <div className="border-b border-slate-200 mb-6">
           <div className="flex gap-8 pb-2">
             <button
-              className="text-sm font-medium text-[#FF6000] border-b-2 border-[#FF6000] pb-2"
+              className="text-sm font-medium text-primary-hover border-b-2 border-[#FF6000] pb-2"
               onClick={() => setError(null)}
             >
               Active ({activeEnrollments.length})
@@ -150,7 +150,7 @@ export default function StudentEnrollmentsPage() {
             action={
               <Link
                 href={ROUTES.COURSES}
-                className="px-4 py-2 rounded-xl bg-[#FF6000] text-white text-xs font-bold hover:bg-[#E85500] transition-colors"
+                className="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold hover:bg-primary-hover transition-colors"
               >
                 Browse Courses
               </Link>
@@ -219,7 +219,7 @@ export default function StudentEnrollmentsPage() {
                           router.push(url);
                         }
                       }}
-                      className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-[#FF6000] text-white rounded-xl font-medium text-sm hover:bg-[#E85500] transition-colors mt-3"
+                      className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-primary text-on-primary rounded-xl font-medium text-sm hover:bg-primary-hover transition-colors mt-3"
                     >
                       <Play className="w-4 h-4" />
                       Continue Learning

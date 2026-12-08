@@ -261,7 +261,7 @@ export const InstitutionEmployeesSection: React.FC<
               type="button"
               onClick={onInviteClick}
               disabled={isRestricted}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-orange hover:bg-brand-orange-hover text-white text-xs font-bold shadow-button transition-all disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-orange hover:bg-brand-orange-hover hover:text-on-primary-hover text-on-primary text-xs font-bold shadow-button transition-all disabled:opacity-50 cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
               <span>Invite Educator</span>
@@ -385,7 +385,7 @@ export const InstitutionEmployeesSection: React.FC<
       {/* 4. Loading State */}
       {isLoading && (
         <div className="p-12 rounded-3xl bg-white border border-slate-200/80 shadow-xs flex flex-col items-center justify-center text-center space-y-3">
-          <Loader2 className="w-7 h-7 text-brand-orange animate-spin" />
+          <Loader2 className="w-7 h-7 text-primary-hover animate-spin" />
           <p className="text-xs font-semibold text-slate-600">
             Loading institution educators...
           </p>
@@ -419,7 +419,7 @@ export const InstitutionEmployeesSection: React.FC<
                 type="button"
                 onClick={onInviteClick}
                 disabled={isRestricted}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-orange hover:bg-brand-orange-hover text-white text-xs font-bold shadow-button transition-all"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-orange hover:bg-brand-orange-hover hover:text-on-primary-hover text-on-primary text-xs font-bold shadow-button transition-all"
               >
                 <Plus className="w-4 h-4" />
                 <span>Invite First Educator</span>
@@ -458,7 +458,7 @@ export const InstitutionEmployeesSection: React.FC<
                       type="checkbox"
                       checked={isAllSelected}
                       onChange={toggleSelectAll}
-                      className="w-4 h-4 rounded border-slate-300 text-brand-orange focus:ring-brand-orange/30 cursor-pointer"
+                      className="w-4 h-4 rounded border-slate-300 text-primary-hover focus:ring-brand-orange/30 cursor-pointer"
                       aria-label="Select all educators"
                     />
                   </th>
@@ -501,7 +501,7 @@ export const InstitutionEmployeesSection: React.FC<
                             e.stopPropagation();
                             toggleSelectOne(emp.id);
                           }}
-                          className="w-4 h-4 rounded border-slate-300 text-brand-orange focus:ring-brand-orange/30 cursor-pointer"
+                          className="w-4 h-4 rounded border-slate-300 text-primary-hover focus:ring-brand-orange/30 cursor-pointer"
                           aria-label={`Select ${emp.name || emp.email}`}
                         />
                       </td>
@@ -623,7 +623,7 @@ export const InstitutionEmployeesSection: React.FC<
                                   setModalConfig({ changeRole: false, confirmAction: null });
                                   setSelectedEducator(emp);
                                 }}
-                                className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-brand-orange flex items-center gap-2.5 transition-colors cursor-pointer"
+                                className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-primary-hover flex items-center gap-2.5 transition-colors cursor-pointer"
                               >
                                 <User className="w-3.5 h-3.5 text-slate-400" />
                                 <span>View Profile</span>
@@ -636,7 +636,7 @@ export const InstitutionEmployeesSection: React.FC<
                                   setModalConfig({ changeRole: true, confirmAction: null });
                                   setSelectedEducator(emp);
                                 }}
-                                className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-brand-orange flex items-center gap-2.5 transition-colors cursor-pointer"
+                                className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-primary-hover flex items-center gap-2.5 transition-colors cursor-pointer"
                               >
                                 <Sliders className="w-3.5 h-3.5 text-slate-400" />
                                 <span>Edit Details</span>

@@ -3,51 +3,39 @@
 import React, { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { BreakdownItem } from "./types";
+import { EmptyState } from "@/features/course/components/EmptyState";
 
 interface InstitutionApplicationBreakdownProps {
   totalCount?: number;
+  breakdown?: BreakdownItem[];
 }
 
 export const InstitutionApplicationBreakdown: React.FC<
   InstitutionApplicationBreakdownProps
-> = ({ totalCount = 4000 }) => {
+> = ({ totalCount, breakdown }) => {
   const [selectedPeriod, setSelectedPeriod] = useState("Last 7 Months");
   const [isPeriodOpen, setIsPeriodOpen] = useState(false);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   const periods = ["Last 30 Days", "Last 7 Months", "This Academic Year", "All Time"];
 
-  // Exact matching categories from the reference image
-  const breakdown: BreakdownItem[] = [
-    {
-      label: "Pending",
-      count: 1600,
-      percentage: 40,
-      color: "#FBBF24", // Yellow
-      bgClass: "bg-[#FBBF24]",
-    },
-    {
-      label: "Closed",
-      count: 400,
-      percentage: 10,
-      color: "#F472B6", // Rose/Pink
-      bgClass: "bg-[#F472B6]",
-    },
-    {
-      label: "Approved",
-      count: 1400,
-      percentage: 35,
-      color: "#60A5FA", // Blue
-      bgClass: "bg-[#60A5FA]",
-    },
-    {
-      label: "Invitation Sent",
-      count: 600,
-      percentage: 15,
-      color: "#C084FC", // Purple/Lavender
-      bgClass: "bg-[#C084FC]",
-    },
-  ];
+  // No admissions/applications endpoint exists, so no real breakdown data
+  // is supplied today. Render an honest empty state instead of invented
+  // counts and percentages.
+  if (totalCount === undefined || !breakdown || breakdown.length === 0) {
+    return (
+      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-xs">
+        <h3 className="font-heading font-extrabold text-base text-slate-900 tracking-tight">
+          Application Breakdown
+        </h3>
+        <EmptyState
+          title="Application data not available yet"
+          description="Admissions and application figures are not available for this institution yet. They will appear here once application tracking is connected."
+          className="py-10"
+        />
+      </div>
+    );
+  }
 
   // SVG Donut calculation constants
   const size = 180;
@@ -100,7 +88,7 @@ export const InstitutionApplicationBreakdown: React.FC<
                   }}
                   className={`w-full text-left px-3 py-1.5 transition-colors ${
                     selectedPeriod === p
-                      ? "bg-slate-50 font-bold text-brand-orange"
+                      ? "bg-slate-50 font-bold text-primary-hover"
                       : "text-slate-700 hover:bg-slate-50 font-medium"
                   }`}
                 >

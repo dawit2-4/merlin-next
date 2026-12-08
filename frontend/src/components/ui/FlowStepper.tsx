@@ -60,7 +60,7 @@ export const FlowStepper: React.FC<FlowStepperProps> = ({
               <span
                 className={clsx(
                   "text-[11px] font-medium mt-2 transition-colors duration-200",
-                  isCurrent && "text-[#FF6000] font-semibold",
+                  isCurrent && "text-primary-hover font-semibold",
                   isCompleted && !isCurrent && "text-slate-700",
                   !isCurrent && !isCompleted && "text-slate-400"
                 )}
