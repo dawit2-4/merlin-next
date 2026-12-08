@@ -1,5 +1,4 @@
 export { CourseCard } from "./CourseCard";
-export { CourseFilters } from "./CourseFilters";
 export { CoursePaginator } from "./CoursePaginator";
 export { EmptyState, CourseEmptyState } from "./EmptyState";
 export { ProgressBar, CircularProgress, StepProgress } from "./ProgressBar";

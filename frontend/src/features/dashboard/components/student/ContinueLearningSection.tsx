@@ -11,6 +11,26 @@ interface ContinueLearningSectionProps {
   onCourseClick?: (course: EnrolledCourse) => void;
 }
 
+/**
+ * The dashboard currently passes the course level in the `category`
+ * field (StudentDashboardScreen maps `category: course.level`), and the
+ * Course record carries only a category_id — no category name is
+ * available to this component. So a level value is shown honestly as
+ * a level, a real category name is shown as a category, and the pill
+ * is omitted when there is nothing real to show. The real fix — passing
+ * the category name from a categories lookup — belongs to the dashboard
+ * screen that builds these props.
+ */
+const COURSE_LEVELS = ["beginner", "intermediate", "advanced"] as const;
+
+function pillLabel(value?: string): string | null {
+  if (!value) return null;
+  if ((COURSE_LEVELS as readonly string[]).includes(value.toLowerCase())) {
+    return `Level: ${value.charAt(0).toUpperCase() + value.slice(1)}`;
+  }
+  return value;
+}
+
 export const ContinueLearningSection: React.FC<ContinueLearningSectionProps> = ({
   courses,
   onCourseClick,
@@ -27,24 +47,24 @@ export const ContinueLearningSection: React.FC<ContinueLearningSectionProps> = (
         {/* Section Header */}
         <div className="flex items-end justify-between">
           <div>
-            <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 leading-tight">
+            <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#1E293B] leading-tight">
               Continue Learning
             </h2>
-            <p className="text-xs sm:text-[13px] text-slate-500 font-normal mt-0.5">
+            <p className="text-xs sm:text-[13px] text-[#64748B] font-normal mt-0.5">
               Pick up where you left off
             </p>
           </div>
 
           <Link
-            href="/dashboard/student?view=courses"
-            className="text-xs sm:text-sm font-bold text-[#0D7A53] hover:text-[#0A6645] flex items-center gap-0.5 transition-colors group"
+            href="/student/enrollments"
+            className="text-xs sm:text-sm font-bold text-[#C2410C] hover:text-[#C2410C] flex items-center gap-0.5 transition-colors group"
           >
             <span>View all</span>
             <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
           </Link>
         </div>
 
-        <div className="rounded-2xl bg-white border border-slate-200/80">
+        <div className="rounded-[12px] bg-white border border-[#E2E8F0]">
           <EmptyState
             title="No courses in progress yet"
             description="Enroll in a course to start learning — your courses will appear here."
@@ -215,17 +235,17 @@ export const ContinueLearningSection: React.FC<ContinueLearningSectionProps> = (
       {/* Section Header */}
       <div className="flex items-end justify-between">
         <div>
-          <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 leading-tight">
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#1E293B] leading-tight">
             Continue Learning
           </h2>
-          <p className="text-xs sm:text-[13px] text-slate-500 font-normal mt-0.5">
+          <p className="text-xs sm:text-[13px] text-[#64748B] font-normal mt-0.5">
             Pick up where you left off
           </p>
         </div>
 
         <Link
-          href="/dashboard/student?view=courses"
-          className="text-xs sm:text-sm font-bold text-[#0D7A53] hover:text-[#0A6645] flex items-center gap-0.5 transition-colors group"
+          href="/student/enrollments"
+          className="text-xs sm:text-sm font-bold text-[#C2410C] hover:text-[#C2410C] flex items-center gap-0.5 transition-colors group"
         >
           <span>View all</span>
           <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
@@ -238,18 +258,24 @@ export const ContinueLearningSection: React.FC<ContinueLearningSectionProps> = (
           <div
             key={course.id}
             onClick={() => onCourseClick && onCourseClick(course)}
-            className="group rounded-2xl bg-white border border-slate-200/80 shadow-2xs hover:shadow-card hover:border-slate-300 transition-all duration-200 overflow-hidden flex flex-col justify-between cursor-pointer"
+            className="group rounded-[12px] bg-white border border-[#E2E8F0] shadow-sm hover:border-[#CBD5E1] hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col justify-between cursor-pointer"
           >
             {/* Top Thumbnail Container */}
             <div className="relative h-44 sm:h-48 w-full overflow-hidden bg-slate-900">
               {renderThumbnailVisual(course.thumbnailType)}
 
-              {/* Category Pill Tag */}
-              <div className="absolute top-3 left-3 z-10">
-                <span className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-black/60 backdrop-blur-md text-white border border-white/10 shadow-sm">
-                  {course.category}
-                </span>
-              </div>
+              {/* Level / category pill — see pillLabel above: the level
+                  is never presented as a category. */}
+              {(() => {
+                const label = pillLabel(course.category);
+                return label ? (
+                  <div className="absolute top-3 left-3 z-10">
+                    <span className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-black/60 backdrop-blur-md text-white border border-white/10 shadow-sm">
+                      {label}
+                    </span>
+                  </div>
+                ) : null;
+              })()}
 
               {/* Bottom Progress Overlay matching Screenshot */}
               <div className="absolute inset-x-0 bottom-0 z-10 p-3 pt-6 bg-gradient-to-t from-black/80 via-black/40 to-transparent">
@@ -259,7 +285,7 @@ export const ContinueLearningSection: React.FC<ContinueLearningSectionProps> = (
                 {/* Progress Bar Container */}
                 <div className="w-full h-1.5 bg-white/20 rounded-full overflow-hidden backdrop-blur-xs">
                   <div
-                    className="h-full bg-[#10B981] rounded-full transition-all duration-500 shadow-sm"
+                    className="h-full bg-[#059669] rounded-full transition-all duration-500 shadow-sm"
                     style={{ width: `${course.progressPercent}%` }}
                   />
                 </div>
@@ -269,12 +295,12 @@ export const ContinueLearningSection: React.FC<ContinueLearningSectionProps> = (
             {/* Body Content */}
             <div className="p-4 sm:p-5 flex flex-col justify-between flex-1">
               <div>
-                <h3 className="text-sm sm:text-base font-bold text-slate-900 group-hover:text-[#0D7A53] transition-colors leading-snug line-clamp-1">
+                <h3 className="text-sm sm:text-base font-bold text-[#1E293B] group-hover:text-[#C2410C] transition-colors leading-snug line-clamp-1">
                   {course.title}
                 </h3>
 
-                <div className="flex items-center gap-2 mt-2 text-xs text-slate-500 font-medium">
-                  <div className="w-5 h-5 rounded-full bg-slate-100 flex items-center justify-center text-slate-500">
+                <div className="flex items-center gap-2 mt-2 text-xs text-[#64748B] font-medium">
+                  <div className="w-5 h-5 rounded-full bg-[#F8FAFC] flex items-center justify-center text-[#64748B] ring-1 ring-[#E2E8F0]">
                     <User className="w-3 h-3" />
                   </div>
                   <span>{course.instructor}</span>
@@ -284,7 +310,7 @@ export const ContinueLearningSection: React.FC<ContinueLearningSectionProps> = (
               {/* Bottom Full-width Continue Action */}
               <button
                 type="button"
-                className="mt-4 w-full py-2.5 rounded-xl border border-slate-200/90 hover:border-[#0D7A53] hover:bg-[#EAF5EE]/40 text-slate-700 hover:text-[#0D7A53] text-xs font-bold transition-all duration-150 flex items-center justify-center gap-2 active:scale-98"
+                className="mt-4 w-full py-2.5 rounded-[12px] border border-[#E2E8F0] hover:border-[#FF7A00] hover:bg-[#FFF7ED] text-[#475569] hover:text-[#C2410C] text-xs font-bold transition-all duration-150 flex items-center justify-center gap-2 active:scale-[0.98]"
               >
                 <div className="w-4 h-4 rounded-full border border-current flex items-center justify-center">
                   <Play className="w-2 h-2 fill-current ml-0.5" />

@@ -58,7 +58,7 @@ export function LessonCurriculumSidebar({
   const isPreview = (lesson: Lesson) => isPreviewLesson(lesson);
 
   return (
-    <aside className="hidden lg:block w-80 flex-shrink-0 border-l border-slate-200 bg-slate-50 p-4 h-[calc(100vh-4rem)] sticky top-16 overflow-y-auto">
+    <aside className="hidden lg:block w-80 flex-shrink-0 border-l border-[#E2E8F0] bg-slate-50 p-4 h-[calc(100vh-4rem)] sticky top-16 overflow-y-auto">
       <div className="mb-4">
         <h2 className="text-sm font-semibold text-slate-900 mb-2">Course Content</h2>
         {modules.length > 0 && (
@@ -74,7 +74,7 @@ export function LessonCurriculumSidebar({
             <button
               onClick={onNextClick}
               disabled={!nextLessonId}
-              className="flex-1 px-3 py-2 text-xs font-medium text-primary-hover bg-white border border-[#FF6000] rounded-lg hover:bg-[#FFF5F0] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-1"
+              className="flex-1 px-3 py-2 text-xs font-medium text-primary-hover bg-white border border-[#FF7A00] rounded-lg hover:bg-[#FFF5F0] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-1"
             >
               Next
               <ChevronRight className="w-3 h-3" />
@@ -95,8 +95,8 @@ export function LessonCurriculumSidebar({
             <div
               key={module.id}
               className={cn(
-                "rounded-xl border border-slate-200 bg-white overflow-hidden transition-all",
-                hasCurrentLesson && "ring-2 ring-[#FF6000]/30",
+                "rounded-xl border border-[#E2E8F0] bg-white overflow-hidden transition-all",
+                hasCurrentLesson && "ring-2 ring-[#FF7A00]/30",
               )}
             >
               <button
@@ -124,7 +124,7 @@ export function LessonCurriculumSidebar({
               </button>
 
               {isExpanded && moduleLessons.length > 0 && (
-                <div className="border-t border-slate-200 divide-y divide-slate-100">
+                <div className="border-t border-[#E2E8F0] divide-y divide-slate-100">
                   {moduleLessons.map((lesson) => {
                     const completed = isLessonCompleted(lesson.id);
                     const current = isCurrentLesson(lesson.id);
@@ -140,7 +140,7 @@ export function LessonCurriculumSidebar({
                         className={cn(
                           "w-full px-4 py-3 flex items-center gap-3 text-left min-w-0 transition-colors",
                           current &&
-                            "bg-[#FFF5F0] border-l-2 border-[#FF6000] pl-3",
+                            "bg-[#FFF5F0] border-l-2 border-[#FF7A00] pl-3",
                           completed && !current && "bg-slate-50",
                           !accessible && "opacity-50 cursor-not-allowed",
                         )}
@@ -148,9 +148,9 @@ export function LessonCurriculumSidebar({
                       >
                         <div className="flex items-center gap-2 flex-shrink-0">
                           {completed ? (
-                            <CheckCircle className="w-5 h-5 text-green-500 flex-shrink-0" />
+                            <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0" />
                           ) : current ? (
-                            <div className="w-5 h-5 bg-[#FF6000] rounded-full flex-shrink-0" />
+                            <div className="w-5 h-5 bg-[#FF7A00] rounded-full flex-shrink-0" />
                           ) : accessible ? (
                             <Play className="w-5 h-5 text-slate-400 flex-shrink-0" />
                           ) : (
@@ -217,7 +217,7 @@ export function LessonCurriculumSidebar({
           <button
             onClick={onNextClick}
             disabled={!nextLessonId}
-            className="flex-1 px-4 py-2 text-sm font-medium text-primary-hover bg-white border border-[#FF6000] rounded-lg hover:bg-[#FFF5F0] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-1"
+            className="flex-1 px-4 py-2 text-sm font-medium text-primary-hover bg-white border border-[#FF7A00] rounded-lg hover:bg-[#FFF5F0] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-1"
           >
             Next
             <ChevronRight className="w-4 h-4" />

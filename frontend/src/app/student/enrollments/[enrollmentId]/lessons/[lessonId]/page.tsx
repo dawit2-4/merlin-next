@@ -22,6 +22,7 @@ export default function StudentLessonPlayerPage({
   const router = useRouter();
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
+  const [courseTitle, setCourseTitle] = useState<string | null>(null);
   const [isCompleted, setIsCompleted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +79,15 @@ export default function StudentLessonPlayerPage({
       setIsCompleted(
         (res as { is_completed?: boolean }).is_completed || false
       );
+
+      // Real course title for the header (the enrollment itself carries
+      // no title); "Course unavailable" when it cannot be loaded.
+      try {
+        const course = await courseService.getCourse(enrollment.course_id);
+        setCourseTitle(course.title);
+      } catch {
+        setCourseTitle(null);
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to load lesson";
       setError(message);
@@ -127,7 +137,7 @@ export default function StudentLessonPlayerPage({
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
         <div className="animate-pulse h-8 w-32 rounded-full bg-slate-200" />
       </div>
     );
@@ -135,8 +145,8 @@ export default function StudentLessonPlayerPage({
 
   if (error) {
     return (
-      <div className="min-h-screen bg-slate-50">
-        <header className="bg-white border-b border-slate-200/60 sticky top-0 z-20">
+      <div className="min-h-screen bg-[#F8FAFC]">
+        <header className="bg-white border-b border-[#E2E8F0] sticky top-0 z-20">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
             <h1 className="text-2xl font-bold text-slate-900 font-heading">
               Lesson
@@ -165,8 +175,8 @@ export default function StudentLessonPlayerPage({
   if (!lesson) return <EmptyState title="Lesson not found" />;
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="bg-white border-b border-slate-200/60 sticky top-0 z-20">
+    <div className="min-h-screen bg-[#F8FAFC]">
+      <header className="bg-white border-b border-[#E2E8F0] sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex items-center justify-between">
             <div>
@@ -180,9 +190,7 @@ export default function StudentLessonPlayerPage({
                 {lesson.title}
               </h1>
               <p className="text-sm text-slate-500 mt-1">
-                {enrollment
-                  ? `Course ${enrollment.course_id.slice(0, 8)}`
-                  : ""}
+                {courseTitle ?? "Course unavailable"}
               </p>
             </div>
           </div>

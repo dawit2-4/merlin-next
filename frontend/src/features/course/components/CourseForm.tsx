@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Plus, X, XCircle } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { STITCH } from "./stitch";
 import type {
@@ -45,29 +45,61 @@ const FormField: React.FC<FormFieldProps> = ({
   </div>
 );
 
+/**
+ * A module (with lesson titles) planned in the create wizard's
+ * Curriculum Tree step. Planned modules are created by the create page
+ * after the course exists, in plan order; lessons are created with
+ * titles only — content, video links and durations are added later on
+ * the module page.
+ */
+export interface PlannedLesson {
+  id: string;
+  title: string;
+}
+
+export interface PlannedModule {
+  id: string;
+  title: string;
+  description: string;
+  lessons: PlannedLesson[];
+}
+
+export interface CourseFormSubmitOptions {
+  /** True when the educator chose "Create & Submit for Review". */
+  submitForReview?: boolean;
+  /** Modules planned in the wizard's Curriculum Tree step (create only). */
+  plannedModules?: PlannedModule[];
+}
+
 interface CourseFormProps {
   initialData?: Partial<CreateCourseRequest & UpdateCourseRequest>;
   institutions: { id: string; name: string }[];
   categories: { id: string; name: string }[];
-  onSubmit: (data: CreateCourseRequest | UpdateCourseRequest) => void | Promise<void>;
+  onSubmit: (
+    data: CreateCourseRequest | UpdateCourseRequest,
+    options?: CourseFormSubmitOptions,
+  ) => void | Promise<void>;
   loading?: boolean;
   mode?: "create" | "edit";
   className?: string;
   /**
-   * Stitch screen 2: the create flow is presented as a 3-step wizard.
-   * Step 1 Basic Information, Step 2 Access & Pricing, Step 3 Review.
-   * Every step uses only real fields that the backend accepts; there is
-   * no learning-objectives field in the API, so none is collected.
-   * Edit mode always uses the single form.
+   * Stitch View 2: the create flow is a 3-step wizard — Course Info,
+   * Curriculum Tree, Readiness Review. Edit mode always uses the
+   * single form. The Curriculum Tree step plans modules and lesson
+   * titles locally (no course exists yet to attach them to); the
+   * create page creates them after the course is created.
    */
   wizard?: boolean;
 }
 
 const WIZARD_STEPS = [
-  { id: 1, label: "Basic Information" },
-  { id: 2, label: "Access & Pricing" },
-  { id: 3, label: "Review & Create" },
+  { id: 1, label: "Course Info" },
+  { id: 2, label: "Curriculum Tree" },
+  { id: 3, label: "Readiness Review" },
 ] as const;
+
+const newLocalId = () =>
+  `planned-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 export const CourseForm: React.FC<CourseFormProps> = ({
   initialData,
@@ -101,6 +133,18 @@ export const CourseForm: React.FC<CourseFormProps> = ({
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  // Curriculum Tree step (wizard only): modules + lesson titles planned
+  // locally, created by the page after the course exists.
+  const [plannedModules, setPlannedModules] = useState<PlannedModule[]>([]);
+  const [moduleDraftTitle, setModuleDraftTitle] = useState("");
+  const [moduleDraftDescription, setModuleDraftDescription] = useState("");
+  const [lessonDrafts, setLessonDrafts] = useState<Record<string, string>>({});
+
+  const plannedLessonCount = plannedModules.reduce(
+    (total, module) => total + module.lessons.length,
+    0,
+  );
+
   // Sync accessType with price changes
   useEffect(() => {
     if (data.price !== undefined && data.price !== null && data.price > 0) {
@@ -125,6 +169,49 @@ export const CourseForm: React.FC<CourseFormProps> = ({
     }
   };
 
+  const addPlannedModule = () => {
+    const title = moduleDraftTitle.trim();
+    if (!title) return;
+    setPlannedModules((prev) => [
+      ...prev,
+      {
+        id: newLocalId(),
+        title,
+        description: moduleDraftDescription.trim(),
+        lessons: [],
+      },
+    ]);
+    setModuleDraftTitle("");
+    setModuleDraftDescription("");
+  };
+
+  const removePlannedModule = (moduleId: string) => {
+    setPlannedModules((prev) => prev.filter((m) => m.id !== moduleId));
+  };
+
+  const addPlannedLesson = (moduleId: string) => {
+    const title = (lessonDrafts[moduleId] || "").trim();
+    if (!title) return;
+    setPlannedModules((prev) =>
+      prev.map((m) =>
+        m.id === moduleId
+          ? { ...m, lessons: [...m.lessons, { id: newLocalId(), title }] }
+          : m,
+      ),
+    );
+    setLessonDrafts((prev) => ({ ...prev, [moduleId]: "" }));
+  };
+
+  const removePlannedLesson = (moduleId: string, lessonId: string) => {
+    setPlannedModules((prev) =>
+      prev.map((m) =>
+        m.id === moduleId
+          ? { ...m, lessons: m.lessons.filter((l) => l.id !== lessonId) }
+          : m,
+      ),
+    );
+  };
+
   const validateStep = (stepNumber: number): boolean => {
     const newErrors: Record<string, string> = {};
     if (stepNumber === 1) {
@@ -134,8 +221,6 @@ export const CourseForm: React.FC<CourseFormProps> = ({
         newErrors.description = "Description is required";
       if (!data.institution_id)
         newErrors.institution_id = "Institution is required";
-    }
-    if (stepNumber === 2) {
       if (accessType === "premium" && (!data.price || data.price <= 0)) {
         newErrors.price = "Price must be greater than 0 for paid courses";
       }
@@ -146,23 +231,22 @@ export const CourseForm: React.FC<CourseFormProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const newErrors: Record<string, string> = {};
-
-    if (!data.title.trim()) newErrors.title = "Title is required";
-    if (!data.slug.trim()) newErrors.slug = "Slug is required";
-    if (!data.description.trim()) newErrors.description = "Description is required";
-    if (!data.institution_id) newErrors.institution_id = "Institution is required";
-    if (accessType === "premium" && (!data.price || data.price <= 0)) {
-      newErrors.price = "Price must be greater than 0 for paid courses";
+    if (useWizard) {
+      // Enter key: advance through the wizard, or create as a draft on
+      // the final step. The two explicit final-step buttons choose the
+      // intent; Enter defaults to the draft.
+      if (step < 3) {
+        goNext();
+      } else if (validateStep(1)) {
+        submitPayload(false);
+      }
+      return;
     }
-
-    setErrors(newErrors);
-    if (Object.keys(newErrors).length > 0) return;
-
-    submitPayload();
+    if (!validateStep(1)) return;
+    submitPayload(false);
   };
 
-  const submitPayload = () => {
+  const submitPayload = (submitForReview: boolean) => {
     const payload: CreateCourseRequest & UpdateCourseRequest = {
       title: data.title.trim(),
       slug: data.slug.trim(),
@@ -177,7 +261,11 @@ export const CourseForm: React.FC<CourseFormProps> = ({
       level: data.level || "beginner",
     };
 
-    onSubmit(payload);
+    if (useWizard) {
+      void onSubmit(payload, { submitForReview, plannedModules });
+    } else {
+      void onSubmit(payload);
+    }
   };
 
   const goNext = () => {
@@ -188,6 +276,49 @@ export const CourseForm: React.FC<CourseFormProps> = ({
     institutions.find((i) => i.id === data.institution_id)?.name || "—";
   const categoryName =
     categories.find((c) => c.id === data.category_id)?.name || "No category";
+
+  // Same five readiness checks the manage page gates submission on,
+  // computed from the wizard state. A course can be created as a draft
+  // with checks unmet, but "Create & Submit for Review" stays disabled
+  // until all five pass.
+  const readinessChecks = [
+    {
+      label: "Course title",
+      met: data.title.trim().length > 0,
+      detail: data.title.trim() ? "Title is set" : "Title is required",
+    },
+    {
+      label: "Course description",
+      met: data.description.trim().length > 0,
+      detail: data.description.trim()
+        ? "Description is set"
+        : "Description is required",
+    },
+    {
+      label: "Course category",
+      met: Boolean(data.category_id),
+      detail: data.category_id
+        ? "Category is selected"
+        : "A category must be selected",
+    },
+    {
+      label: "At least one module",
+      met: plannedModules.length > 0,
+      detail:
+        plannedModules.length === 0
+          ? "Plan at least one module in the Curriculum step"
+          : `${plannedModules.length} module${plannedModules.length !== 1 ? "s" : ""} planned`,
+    },
+    {
+      label: "At least one lesson in a module",
+      met: plannedLessonCount > 0,
+      detail:
+        plannedLessonCount === 0
+          ? "Add lessons to a planned module in the Curriculum step"
+          : `${plannedLessonCount} lesson${plannedLessonCount !== 1 ? "s" : ""} planned`,
+    },
+  ];
+  const readinessMet = readinessChecks.every((check) => check.met);
 
   const basicFields = (
     <>
@@ -220,7 +351,7 @@ export const CourseForm: React.FC<CourseFormProps> = ({
           value={data.description}
           onChange={(e) => setField("description", e.target.value)}
           rows={4}
-          placeholder="Describe what students will learn in this course..."
+          placeholder="Describe what learners will learn in this course..."
           className={inputClass}
           disabled={loading}
         />
@@ -342,7 +473,7 @@ export const CourseForm: React.FC<CourseFormProps> = ({
             label="Price (ETB)"
             required
             error={errors.price}
-            helperText="Enter the course price in ETB. Minimum 0.01."
+            helperText="A price above 0 makes the course premium. Payment is not available yet, so premium courses cannot be enrolled in."
           >
             <div className="relative">
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-[#64748B]">
@@ -384,11 +515,183 @@ export const CourseForm: React.FC<CourseFormProps> = ({
     </div>
   );
 
+  const curriculumFields = (
+    <div className="space-y-5">
+      <p className="text-sm leading-6 text-[#475569]">
+        Plan the structure of your course. Modules and their lessons are
+        created together with the course — you can add lesson content,
+        video links and learning materials afterwards from the course
+        management page.
+      </p>
+
+      {plannedModules.length === 0 ? (
+        <div className="rounded-[12px] border-2 border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-8 text-center">
+          <p className="text-sm font-semibold text-[#1E293B]">
+            No modules planned yet
+          </p>
+          <p className="mx-auto mt-1 max-w-sm text-sm leading-6 text-[#475569]">
+            Modules are the top-level sections of your course. Add your
+            first module below — you can still create the course as a draft
+            without one.
+          </p>
+        </div>
+      ) : (
+        <ol className="space-y-4">
+          {plannedModules.map((module, moduleIndex) => (
+            <li
+              key={module.id}
+              className="overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white"
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC]/70 p-4">
+                <div className="flex min-w-0 items-start gap-3">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#FFF7ED] text-xs font-bold text-[#C2410C] ring-1 ring-[#FF7A00]/20">
+                    {String(moduleIndex + 1).padStart(2, "0")}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-bold text-[#1E293B]">{module.title}</p>
+                    {module.description && (
+                      <p className="mt-0.5 text-sm text-[#475569]">
+                        {module.description}
+                      </p>
+                    )}
+                    <p className="mt-1 text-xs text-[#64748B]">
+                      {module.lessons.length}{" "}
+                      {module.lessons.length === 1 ? "lesson" : "lessons"}{" "}
+                      planned
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removePlannedModule(module.id)}
+                  disabled={loading}
+                  className="rounded-[8px] p-2 text-[#64748B] transition hover:bg-white hover:text-[#DC2626] disabled:opacity-50"
+                  aria-label={`Remove module ${module.title}`}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2 p-4">
+                {module.lessons.map((lesson, lessonIndex) => (
+                  <div
+                    key={lesson.id}
+                    className="flex items-center justify-between gap-3 rounded-[8px] bg-[#F8FAFC] px-3 py-2 ring-1 ring-[#E2E8F0]"
+                  >
+                    <p className="min-w-0 truncate text-sm text-[#1E293B]">
+                      <span className="mr-2 font-bold text-[#64748B]">
+                        {lessonIndex + 1}.
+                      </span>
+                      {lesson.title}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => removePlannedLesson(module.id, lesson.id)}
+                      disabled={loading}
+                      className="shrink-0 rounded-[8px] p-1 text-[#64748B] transition hover:text-[#DC2626] disabled:opacity-50"
+                      aria-label={`Remove lesson ${lesson.title}`}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+
+                <div className="flex gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={lessonDrafts[module.id] || ""}
+                    onChange={(e) =>
+                      setLessonDrafts((prev) => ({
+                        ...prev,
+                        [module.id]: e.target.value,
+                      }))
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addPlannedLesson(module.id);
+                      }
+                    }}
+                    placeholder="Lesson title, e.g. Introduction to Variables"
+                    className={inputClass}
+                    disabled={loading}
+                    aria-label={`Add a lesson to ${module.title}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => addPlannedLesson(module.id)}
+                    disabled={loading || !(lessonDrafts[module.id] || "").trim()}
+                    className={cn(STITCH.secondary, "shrink-0")}
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add lesson
+                  </button>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-4">
+        <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-[#1E293B]">
+          Add a module
+        </p>
+        <div className="space-y-3">
+          <input
+            type="text"
+            value={moduleDraftTitle}
+            onChange={(e) => setModuleDraftTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                addPlannedModule();
+              }
+            }}
+            placeholder="Module title, e.g. Getting Started"
+            className={inputClass}
+            disabled={loading}
+            aria-label="New module title"
+          />
+          <input
+            type="text"
+            value={moduleDraftDescription}
+            onChange={(e) => setModuleDraftDescription(e.target.value)}
+            placeholder="Module description (optional)"
+            className={inputClass}
+            disabled={loading}
+            aria-label="New module description"
+          />
+          <div>
+            <button
+              type="button"
+              onClick={addPlannedModule}
+              disabled={loading || !moduleDraftTitle.trim()}
+              className={cn(STITCH.secondary, "w-full sm:w-auto")}
+            >
+              <Plus className="h-4 w-4" />
+              Add module
+            </button>
+          </div>
+        </div>
+        <p className="mt-3 text-xs leading-5 text-[#64748B]">
+          {plannedModules.length} module
+          {plannedModules.length !== 1 ? "s" : ""} · {plannedLessonCount}{" "}
+          lesson{plannedLessonCount !== 1 ? "s" : ""} planned. Lesson
+          content, video links and durations are added on the module page
+          after the course is created.
+        </p>
+      </div>
+    </div>
+  );
+
   const reviewFields = (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <p className="text-sm leading-6 text-[#475569]">
         Check the details below. After creating the course you can add
         modules, lessons, and learning materials from Course Management.
+        Educators cannot self-publish — submitting sends the course to
+        your institution for review.
       </p>
       <dl className="divide-y divide-[#E2E8F0] overflow-hidden rounded-[12px] border border-[#E2E8F0]">
         {[
@@ -404,6 +707,12 @@ export const CourseForm: React.FC<CourseFormProps> = ({
               ? `Paid — ${data.price ?? 0} ${data.currency || "ETB"}`
               : "Free",
           ],
+          [
+            "Curriculum",
+            plannedModules.length === 0
+              ? "No modules planned yet"
+              : `${plannedModules.length} module${plannedModules.length !== 1 ? "s" : ""} · ${plannedLessonCount} lesson${plannedLessonCount !== 1 ? "s" : ""} planned`,
+          ],
         ].map(([label, value]) => (
           <div
             key={label}
@@ -418,6 +727,59 @@ export const CourseForm: React.FC<CourseFormProps> = ({
           </div>
         ))}
       </dl>
+
+      <div>
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <h3 className="text-[18px] leading-[26px] font-bold text-[#1E293B]">
+            Publishing Readiness
+          </h3>
+          <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-[#FFF7ED] px-2.5 py-1 text-xs font-bold text-[#C2410C] ring-1 ring-[#FF7A00]/30">
+            {readinessChecks.filter((c) => c.met).length} /{" "}
+            {readinessChecks.length} ready
+          </span>
+        </div>
+        <ul className="space-y-3" aria-label="Publishing requirements">
+          {readinessChecks.map((check) => (
+            <li
+              key={check.label}
+              className={cn(
+                "flex items-start gap-3 rounded-[12px] border p-3",
+                check.met
+                  ? "border-[#059669]/30 bg-[#059669]/[0.04]"
+                  : "border-[#DC2626]/25 bg-[#DC2626]/[0.03]",
+              )}
+            >
+              <span
+                className={cn(
+                  "flex h-6 w-6 shrink-0 items-center justify-center rounded-full",
+                  check.met
+                    ? "bg-[#059669] text-white"
+                    : "bg-white text-[#DC2626] ring-2 ring-[#DC2626]/40",
+                )}
+              >
+                {check.met ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <XCircle className="h-3.5 w-3.5" />
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-[#1E293B]">
+                  {check.label}
+                </p>
+                <p className="mt-0.5 text-sm text-[#475569]">{check.detail}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+        {!readinessMet && (
+          <p className="mt-3 text-sm leading-6 text-[#DC2626]">
+            “Create &amp; Submit for Review” stays disabled until all five
+            checks pass. You can still create the course as a draft and
+            finish it from the course management page.
+          </p>
+        )}
+      </div>
     </div>
   );
 
@@ -493,11 +855,21 @@ export const CourseForm: React.FC<CourseFormProps> = ({
             {pricingFields}
           </>
         )}
-        {useWizard && step === 1 && basicFields}
-        {useWizard && step === 2 && pricingFields}
+        {useWizard && step === 1 && (
+          <>
+            {basicFields}
+            <div className="border-t border-[#E2E8F0] pt-5">
+              <h3 className="mb-4 text-[18px] leading-[26px] font-bold text-[#1E293B]">
+                Access &amp; Pricing
+              </h3>
+              {pricingFields}
+            </div>
+          </>
+        )}
+        {useWizard && step === 2 && curriculumFields}
         {useWizard && step === 3 && reviewFields}
 
-        <div className="flex items-center gap-3 pt-4">
+        <div className="flex flex-wrap items-center gap-3 pt-4">
           {useWizard && step > 1 && (
             <button
               type="button"
@@ -520,11 +892,40 @@ export const CourseForm: React.FC<CourseFormProps> = ({
               <ChevronRight className="h-4 w-4" />
             </button>
           )}
-          {(!useWizard || step === 3) && (
+          {useWizard && step === 3 && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  if (validateStep(1)) submitPayload(false);
+                }}
+                disabled={loading}
+                className={cn(STITCH.secondary, "ml-auto")}
+              >
+                {loading ? "Saving..." : "Create as Draft"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (validateStep(1)) submitPayload(true);
+                }}
+                disabled={loading || !readinessMet}
+                title={
+                  !readinessMet
+                    ? "Complete all five readiness checks before submitting for review"
+                    : undefined
+                }
+                className={STITCH.primary}
+              >
+                {loading ? "Saving..." : "Create & Submit for Review"}
+              </button>
+            </>
+          )}
+          {!useWizard && (
             <button
               type="submit"
               disabled={loading}
-              className={cn(STITCH.primary, useWizard && "ml-auto")}
+              className={cn(STITCH.primary, "ml-auto")}
             >
               {loading
                 ? "Saving..."

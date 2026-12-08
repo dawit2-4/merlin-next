@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { cn } from "@/utils/cn";
+import { STITCH } from "./stitch";
 
 interface CourseMaterialFormProps {
   lessonId: string;
@@ -104,18 +105,18 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
   return (
     <div
       className={cn(
-        "bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 sm:p-8",
+        "bg-white rounded-[12px] border border-[#E2E8F0] shadow-sm p-6 sm:p-8",
       )}
     >
-      <h2 className="text-lg font-bold text-slate-900 mb-6">
+      <h2 className="text-lg font-bold text-[#1E293B] mb-6">
         {initialData ? "Edit Material" : "Add Material"}
       </h2>
 
       <form onSubmit={handleSubmit} className="space-y-5">
         {/* Title */}
         <div>
-          <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-            Title <span className="text-red-500 ml-1">*</span>
+          <label className="block text-[11px] font-bold uppercase tracking-wider text-[#1E293B] mb-1.5">
+            Title <span className="text-[#DC2626] ml-1">*</span>
           </label>
 
           <input
@@ -125,19 +126,19 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
               setData((prev) => ({ ...prev, title: e.target.value }))
             }
             placeholder="e.g. Introduction Video Handout"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-[8px] focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
+            className={STITCH.input}
             disabled={submitting}
           />
 
           {errors.title && (
-            <p className="mt-1 text-xs text-red-600">{errors.title}</p>
+            <p className="mt-1 text-xs text-[#DC2626]">{errors.title}</p>
           )}
         </div>
 
-        {/* File URL */}
+        {/* File URL — URL only: no file upload exists in the backend. */}
         <div>
-          <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-            File URL <span className="text-red-500 ml-1">*</span>
+          <label className="block text-[11px] font-bold uppercase tracking-wider text-[#1E293B] mb-1.5">
+            File URL <span className="text-[#DC2626] ml-1">*</span>
           </label>
 
           <input
@@ -146,20 +147,25 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
             onChange={(e) =>
               setData((prev) => ({ ...prev, file_url: e.target.value }))
             }
-            placeholder="https://example.com/file.pdf or upload path"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-[8px] focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
+            placeholder="https://example.com/file.pdf"
+            className={STITCH.input}
             disabled={submitting}
           />
 
+          <p className="mt-1 text-xs text-[#64748B]">
+            Paste a link to a file or video — file upload is not available
+            yet.
+          </p>
+
           {errors.file_url && (
-            <p className="mt-1 text-xs text-red-600">{errors.file_url}</p>
+            <p className="mt-1 text-xs text-[#DC2626]">{errors.file_url}</p>
           )}
         </div>
 
         {/* File Type */}
         <div>
-          <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-            File Type <span className="text-red-500 ml-1">*</span>
+          <label className="block text-[11px] font-bold uppercase tracking-wider text-[#1E293B] mb-1.5">
+            File Type <span className="text-[#DC2626] ml-1">*</span>
           </label>
 
           <select
@@ -167,7 +173,7 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
             onChange={(e) =>
               setData((prev) => ({ ...prev, file_type: e.target.value }))
             }
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-[8px] focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
+            className={STITCH.input}
             disabled={submitting}
           >
             <option value="">Select file type</option>
@@ -180,13 +186,13 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
           </select>
 
           {errors.file_type && (
-            <p className="mt-1 text-xs text-red-600">{errors.file_type}</p>
+            <p className="mt-1 text-xs text-[#DC2626]">{errors.file_type}</p>
           )}
         </div>
 
         {/* API error */}
         {submitError && (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+          <div className="rounded-[12px] border border-[#DC2626]/25 bg-[#DC2626]/[0.03] p-3 text-sm text-[#DC2626]">
             {submitError}
           </div>
         )}
@@ -197,7 +203,7 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
             type="button"
             onClick={onClose}
             disabled={submitting}
-            className="px-3 py-2 text-xs text-slate-500 hover:text-slate-700 transition-colors disabled:opacity-50"
+            className="px-3 py-2 text-xs font-semibold text-[#475569] hover:text-[#1E293B] transition-colors disabled:opacity-50"
           >
             Cancel
           </button>
@@ -205,7 +211,7 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
           <button
             type="submit"
             disabled={submitting}
-            className="ml-auto px-5 py-2.5 rounded-[12px] bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
+            className={cn(STITCH.primary, "ml-auto px-5")}
           >
             {submitting
               ? "Saving..."

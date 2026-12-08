@@ -3,7 +3,6 @@ import {
   Award,
   BarChart3,
   BookOpen,
-  Calendar,
   CalendarDays,
   FileCheck,
   FileText,
@@ -56,10 +55,6 @@ export const DASHBOARD_VIEW_NAV: Record<ActiveRole, NavItem[]> = {
   student: [
     { key: "dashboard", label: "Dashboard", icon: LayoutGrid },
     { key: "my-courses", label: "My Courses", icon: BookOpen },
-    { key: "achievements", label: "Achievements", icon: Award },
-    { key: "schedule", label: "Schedule", icon: Calendar },
-    { key: "messages", label: "Messages", icon: MessageSquare },
-    { key: "assignments", label: "Assignments", icon: FileCheck },
   ],
   parent: [
     { key: "overview", label: "Overview", icon: Users },
@@ -69,14 +64,29 @@ export const DASHBOARD_VIEW_NAV: Record<ActiveRole, NavItem[]> = {
     { key: "safety", label: "Safety & Controls", icon: ShieldCheck },
     { key: "settings", label: "Settings", icon: Settings },
   ],
+  /**
+   * Educator dashboard views. Only views with real content are listed:
+   * "Assignments & Grading", "Class Analytics", "Timetable & Calendar",
+   * "Parent & Student Chat" and "Settings" have no backend and no
+   * content on the educator dashboard, so they are not nav items at all
+   * (no dead tabs, no "coming soon"). "Curriculum & Lessons" is a real
+   * route — My Courses, where the curriculum is managed — not a second
+   * in-screen view, so it carries an href and the dashboard screen
+   * routes to it instead of switching tabs.
+   *
+   * Learner keys are kept as-is: StudentDashboardScreen renders
+   * distinct honest content for each (dashboard, my-courses, and honest
+   * empty states / real widgets for achievements, schedule, messages
+   * and assignments), so none of them is a dead tab.
+   */
   educator: [
     { key: "classes", label: "My Classes", icon: Users },
-    { key: "curriculum", label: "Curriculum & Lessons", icon: BookOpen },
-    { key: "assignments", label: "Assignments & Grading", icon: FileCheck },
-    { key: "analytics", label: "Class Analytics", icon: TrendingUp },
-    { key: "schedule", label: "Timetable & Calendar", icon: Calendar },
-    { key: "messages", label: "Parent & Student Chat", icon: MessageSquare },
-    { key: "settings", label: "Settings", icon: Settings },
+    {
+      key: "curriculum",
+      label: "Curriculum & Lessons",
+      icon: BookOpen,
+      href: ROUTES.EDUCATOR_COURSES,
+    },
   ],
   institution: [
     { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },

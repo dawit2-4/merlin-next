@@ -7,6 +7,10 @@ import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services";
 import { institutionService } from "@/features/institution/services/institutionService";
 import { CourseForm } from "@/features/course/components";
+import type {
+  CourseFormSubmitOptions,
+  PlannedModule,
+} from "@/features/course/components/CourseForm";
 import { ROUTES } from "@/constants/routes";
 import type {
   CourseLevel,
@@ -38,6 +42,7 @@ export default function EducatorCourseCreatePage() {
   const [loading, setLoading] = useState(false);
   const [refsLoaded, setRefsLoaded] = useState(false);
   const [institutionError, setInstitutionError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isAuthenticated || activeRole !== "educator") {
@@ -127,10 +132,22 @@ export default function EducatorCourseCreatePage() {
       });
   }, []);
 
+  /**
+   * Stitch View 2 final step: "Create & Submit for Review" is one button
+   * but two sequential backend calls (create, then
+   * submit-institution-review), with the planned modules/lessons created
+   * in between. If any call after the course is created fails, the
+   * educator still lands on the manage page with the course saved as a
+   * draft — and an honest error explaining what did not happen, via a
+   * session notice the manage page reads on mount. Never a false
+   * success.
+   */
   const handleSubmit = async (
     data: CreateCourseRequest | UpdateCourseRequest,
+    options?: CourseFormSubmitOptions,
   ) => {
     setLoading(true);
+    setSubmitError(null);
 
     try {
       // Cast to CreateCourseRequest since this is a create page
@@ -150,9 +167,61 @@ export default function EducatorCourseCreatePage() {
         level: createData.level || ("beginner" as CourseLevel),
       });
 
+      // Create the modules (and their lessons) planned in the wizard's
+      // Curriculum Tree step, in plan order.
+      const plannedModules: PlannedModule[] = options?.plannedModules ?? [];
+      try {
+        for (let moduleIndex = 0; moduleIndex < plannedModules.length; moduleIndex++) {
+          const plannedModule = plannedModules[moduleIndex];
+          const createdModule = await courseService.createModule(course.id, {
+            title: plannedModule.title,
+            description: plannedModule.description || undefined,
+            order_index: moduleIndex + 1,
+          });
+          for (let lessonIndex = 0; lessonIndex < plannedModule.lessons.length; lessonIndex++) {
+            await courseService.createLesson(course.id, createdModule.id, {
+              title: plannedModule.lessons[lessonIndex].title,
+              order_index: lessonIndex + 1,
+            });
+          }
+        }
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : "Failed to add planned curriculum.";
+        sessionStorage.setItem(
+          "adadinext:course-notice",
+          JSON.stringify({
+            type: "error",
+            message: `Your course "${course.title}" was created as a draft, but some planned modules or lessons could not be added (${message}). Add them from the Curriculum tab.`,
+          }),
+        );
+        router.push(ROUTES.EDUCATOR_COURSE_MANAGE(course.id));
+        return;
+      }
+
+      if (options?.submitForReview) {
+        try {
+          await courseService.submitCourseForInstitutionReview(course.id);
+        } catch (err) {
+          const message =
+            err instanceof Error ? err.message : "Failed to submit for review.";
+          sessionStorage.setItem(
+            "adadinext:course-notice",
+            JSON.stringify({
+              type: "error",
+              message: `Your course "${course.title}" was created as a draft, but submitting it for review failed (${message}). You can submit it from the Review tab once ready.`,
+            }),
+          );
+        }
+      }
+
       router.push(ROUTES.EDUCATOR_COURSE_MANAGE(course.id));
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Failed to create course");
+      // Course creation itself failed — nothing was created, so stay on
+      // the wizard with an inline error instead of a false redirect.
+      setSubmitError(
+        err instanceof Error ? err.message : "Failed to create course",
+      );
     } finally {
       setLoading(false);
     }
@@ -380,6 +449,31 @@ export default function EducatorCourseCreatePage() {
           </div>
         )}
 
+        {submitError && (
+          <div
+            role="alert"
+            className="mb-5 flex items-start gap-3 p-4 rounded-[8px] border border-[#DC2626]/25 bg-white"
+          >
+            <AlertCircle className="w-5 h-5 text-[#DC2626] shrink-0 mt-0.5" />
+
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-[#1E293B]">
+                Could not create course
+              </p>
+
+              <p className="text-sm text-[#475569] mt-1">{submitError}</p>
+
+              <button
+                type="button"
+                onClick={() => setSubmitError(null)}
+                className="mt-2 text-sm font-bold text-[#C2410C] hover:underline"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Main form container */}
         <section className="rounded-[12px] border border-slate-200/80 dark:border-slate-800 bg-white shadow-sm overflow-hidden">
           {/* Accent */}
@@ -405,13 +499,14 @@ export default function EducatorCourseCreatePage() {
 
           <div>
             <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Your course, your way
+              Three steps to a course
             </p>
 
             <p className="text-xs leading-5 text-[#475569] mt-1">
-              You can add modules, lessons, and learning materials after
-              creating your course. You can also update the course details at
-              any time.
+              Add your course info, plan the curriculum tree, then review
+              readiness. You can create the course as a draft at any point,
+              or submit it for institution review once all five readiness
+              checks pass. Educators cannot self-publish.
             </p>
           </div>
         </div>

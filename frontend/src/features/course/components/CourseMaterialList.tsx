@@ -3,6 +3,8 @@
 import React from "react";
 import type { LessonMaterial } from "@/types/course";
 import { EmptyState } from "@/features/course/components";
+import { STITCH } from "./stitch";
+import { cn } from "@/utils/cn";
 
 interface CourseMaterialListProps {
   materials: LessonMaterial[] | null;
@@ -35,14 +37,14 @@ export const CourseMaterialList: React.FC<CourseMaterialListProps> = ({
             <button
               type="button"
               onClick={showAddMaterial}
-              className="rounded-xl bg-[#FF7A00] px-4 py-2 text-sm font-bold text-[#1E293B] transition-colors hover:bg-[#FF8C1A] focus:outline-none focus:ring-2 focus:ring-[#FF7A00] focus:ring-offset-2"
+              className={cn(STITCH.primary, "px-4 py-2 text-sm")}
             >
               Add Material
             </button>
           )}
 
           {!canEdit && (
-            <p className="text-sm text-slate-500 dark:text-slate-400 text-center">
+            <p className="text-sm text-[#64748B] text-center">
               Editing disabled for this course status
             </p>
           )}
@@ -52,15 +54,15 @@ export const CourseMaterialList: React.FC<CourseMaterialListProps> = ({
           {renderedMaterials.map((material) => (
             <div
               key={material.id}
-              className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/60 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800"
+              className="flex items-center justify-between gap-3 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-3"
             >
               <div className="flex min-w-0 items-center gap-2">
-                <span className="truncate text-sm text-slate-700 dark:text-slate-200">
+                <span className="truncate text-sm text-[#1E293B]">
                   {material.title || "Untitled material"}
                 </span>
 
                 {material.file_type && (
-                  <span className="flex-shrink-0 text-xs text-slate-500 dark:text-slate-400">
+                  <span className="flex-shrink-0 text-xs text-[#64748B]">
                     ({material.file_type})
                   </span>
                 )}
@@ -70,7 +72,7 @@ export const CourseMaterialList: React.FC<CourseMaterialListProps> = ({
                 <button
                   type="button"
                   onClick={() => onRemove(material.id)}
-                  className="flex-shrink-0 text-xs text-red-600 transition-colors hover:text-red-800 dark:text-red-400 dark:hover:text-red-300"
+                  className="flex-shrink-0 text-xs font-semibold text-[#DC2626] transition-colors hover:text-[#991B1B]"
                   aria-label={`Remove ${material.title || "material"}`}
                 >
                   Remove
@@ -78,7 +80,7 @@ export const CourseMaterialList: React.FC<CourseMaterialListProps> = ({
               )}
 
               {!canEdit && (
-                <span className="flex-shrink-0 text-xs text-slate-500 dark:text-slate-400">
+                <span className="flex-shrink-0 text-xs text-[#64748B]">
                   Locked
                 </span>
               )}

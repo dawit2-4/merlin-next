@@ -2,14 +2,11 @@
 
 import React, { useState } from "react";
 import {
-  Play,
-  Pause,
   CheckCircle2,
   Check,
   ClipboardList,
   FileText,
   Video,
-  Download,
   ExternalLink,
   BookOpen,
 } from "lucide-react";
@@ -43,7 +40,6 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   onPrevClick,
   onNextClick,
 }) => {
-  const [isPlaying, setIsPlaying] = useState(false);
   const [showMaterials, setShowMaterials] = useState(false);
 
   const handleToggleComplete = () => {
@@ -53,12 +49,12 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   return (
     <div
       className={cn(
-        "bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden",
+        "bg-white rounded-[12px] border border-[#E2E8F0] shadow-sm overflow-hidden",
         className
       )}
     >
       {/* Header */}
-      <div className="px-6 sm:px-8 py-5 border-b border-slate-100 flex items-center justify-between">
+      <div className="px-6 sm:px-8 py-5 border-b border-[#E2E8F0] flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-500">
             <Video className="w-5 h-5" />
@@ -80,30 +76,44 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
       {/* Content area */}
       <div className="p-6 sm:p-8">
-        {/* Video / Content */}
-        <div className="aspect-video bg-slate-100 rounded-2xl mb-6 relative overflow-hidden">
-          {lesson.video_url ? (
-            <>
-              <div className="absolute inset-0 flex items-center justify-center bg-black/20">
-                <button
-                  onClick={() => setIsPlaying(!isPlaying)}
-                  className="w-12 h-12 rounded-full bg-black/50 flex items-center justify-center text-white hover:bg-black/70 transition-colors backdrop-blur-sm"
-                >
-                  {isPlaying ? (
-                    <Pause className="w-5 h-5" />
-                  ) : (
-                    <Play className="w-5 h-5 ml-0.5" />
-                  )}
-                </button>
+        {/* Video — no in-app player exists, so a video URL is offered as
+            an honest external link instead of a fake play button. */}
+        {lesson.video_url ? (
+          <div className="rounded-[12px] border border-[#E2E8F0] bg-[#FFEDD5]/40 p-5 mb-6">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-[12px] bg-[#FF7A00] text-[#1E293B] flex items-center justify-center shrink-0">
+                  <Video className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-slate-900">
+                    Video lesson
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    This video plays on its original site — it opens in a new
+                    tab.
+                  </p>
+                </div>
               </div>
-            </>
-          ) : (
-            <div className="h-full flex flex-col items-center justify-center text-slate-400">
+              <a
+                href={lesson.video_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex shrink-0 items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] text-sm font-bold transition-colors"
+              >
+                <ExternalLink className="w-4 h-4" />
+                Watch video
+              </a>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-[12px] border border-[#E2E8F0] bg-slate-50 mb-6">
+            <div className="py-10 flex flex-col items-center justify-center text-slate-400">
               <FileText className="w-12 h-12 mb-2" />
               <p className="text-sm">No video content available</p>
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Lesson content text */}
         {lesson.content && (
@@ -145,7 +155,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                           href={material.file_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100 hover:border-[#FF6000]/50 hover:bg-white transition-all"
+                          className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100 hover:border-[#FF7A00]/50 hover:bg-white transition-all"
                         >
                           <div className="w-8 h-8 rounded-lg bg-white flex items-center justify-center text-slate-400">
                             <FileText className="w-4 h-4" />
@@ -158,7 +168,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                               {material.file_type} • {formatFileSize(material.file_size)}
                             </p>
                           </div>
-                          <Download className="w-4 h-4 text-slate-400 hover:text-primary-hover transition-colors" />
+                          <ExternalLink className="w-4 h-4 text-slate-400 hover:text-primary-hover transition-colors" />
                         </a>
                       ))}
                     </div>
@@ -178,7 +188,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                           href={material.file_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100 hover:border-[#FF6000]/50 hover:bg-white transition-all"
+                          className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100 hover:border-[#FF7A00]/50 hover:bg-white transition-all"
                         >
                           <div className="w-8 h-8 rounded-lg bg-white flex items-center justify-center text-slate-400">
                             <BookOpen className="w-4 h-4" />
@@ -203,14 +213,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         )}
 
         {/* Completion control & Navigation */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pt-4 border-t border-slate-100">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pt-4 border-t border-[#E2E8F0]">
           <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={handleToggleComplete}
               className={
                 isCompleted
-                  ? "w-10 h-10 rounded-xl border-2 border-[#FF6000] bg-primary text-on-primary transition-all flex items-center justify-center"
-                  : "w-10 h-10 rounded-xl border-2 border-slate-200 text-slate-400 hover:border-[#FF6000] hover:text-primary-hover hover:bg-orange-50 transition-all flex items-center justify-center"
+                  ? "w-10 h-10 rounded-xl border-2 border-[#FF7A00] bg-primary text-on-primary transition-all flex items-center justify-center"
+                  : "w-10 h-10 rounded-xl border-2 border-slate-200 text-slate-400 hover:border-[#FF7A00] hover:text-primary-hover hover:bg-orange-50 transition-all flex items-center justify-center"
               }
               aria-label={isCompleted ? "Mark as incomplete" : "Mark as complete"}
             >
@@ -243,7 +253,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 <button
                   onClick={onNextClick}
                   disabled={!nextLessonId}
-                  className="px-3 py-1.5 text-xs font-medium text-primary-hover bg-white border border-[#FF6000] rounded-lg hover:bg-[#FFF5F0] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1"
+                  className="px-3 py-1.5 text-xs font-medium text-primary-hover bg-white border border-[#FF7A00] rounded-lg hover:bg-[#FFF5F0] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1"
                   aria-label="Next lesson"
                 >
                   Next

@@ -12,7 +12,6 @@ import {
   Star,
   FileText,
   Archive,
-  Heart,
   Share2,
   Sparkles,
   Undo2,
@@ -90,7 +89,6 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   reviewsCount,
 }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const [isWishlisted, setIsWishlisted] = useState(false);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -355,33 +353,6 @@ export const CourseCard: React.FC<CourseCardProps> = ({
 
       {!compact && <Rating compact />}
     </div>
-  );
-
-  const WishlistButton = ({ size = "h-9 w-9" }: { size?: string }) => (
-    <button
-      type="button"
-      onClick={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        setIsWishlisted((previous) => !previous);
-      }}
-      className={cn(
-        "flex items-center justify-center rounded-full backdrop-blur-md transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2",
-        size,
-        isWishlisted
-          ? "bg-rose-500 text-white shadow-lg shadow-rose-500/20"
-          : "bg-white/90 text-slate-600 hover:bg-rose-50 hover:text-rose-500 dark:bg-slate-900/90 dark:text-slate-300 dark:hover:bg-rose-950/50",
-      )}
-      aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
-      aria-pressed={isWishlisted}
-    >
-      <Heart
-        className={cn(
-          "h-4 w-4 transition-transform",
-          isWishlisted && "scale-110 fill-current",
-        )}
-      />
-    </button>
   );
 
   const ShareButton = ({ size = "h-9 w-9" }: { size?: string }) => {
@@ -649,14 +620,13 @@ export const CourseCard: React.FC<CourseCardProps> = ({
       <article
         className={cn(
           baseClasses,
-          "rounded-3xl shadow-sm hover:-translate-y-1 hover:border-slate-300 hover:shadow-xl dark:hover:border-slate-700",
+          "shadow-sm hover:-translate-y-1 hover:border-slate-300 hover:shadow-xl dark:hover:border-slate-700",
         )}
       >
         <div className="relative">
           <Thumbnail heightClass="h-56 sm:h-64" iconSize="h-14 w-14" />
 
           <div className="absolute right-3 top-3 z-10 flex flex-col gap-2">
-            <WishlistButton />
             <ShareButton />
           </div>
 
@@ -734,7 +704,6 @@ export const CourseCard: React.FC<CourseCardProps> = ({
         <Thumbnail heightClass="h-44 sm:h-48" />
 
         <div className="absolute right-2.5 top-2.5 z-10 flex flex-col gap-1.5">
-          <WishlistButton size="h-8 w-8" />
           <ShareButton size="h-8 w-8" />
         </div>
       </div>

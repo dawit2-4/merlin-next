@@ -20,7 +20,6 @@ import { courseService } from "@/features/course/services/courseService";
 import type { Course, Enrollment } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
 import { EnrolledCourse, type RecentActivityItem } from "../types/student";
-import { EmptyState } from "@/features/course/components";
 
 export const StudentDashboardScreen: React.FC = () => {
   const router = useRouter();
@@ -164,9 +163,6 @@ export const StudentDashboardScreen: React.FC = () => {
     }
   };
 
-  const handleViewSchedule = () => {
-    setActiveTab("schedule");
-  };
 
   // Map real enrollments to EnrolledCourse[] for ContinueLearningSection
   // Filter out enrollments with missing/unpublished course records
@@ -262,7 +258,6 @@ export const StudentDashboardScreen: React.FC = () => {
               <StudentHeroBanner
                 studentName={studentName}
                 onContinueLearning={() => handleContinueCourse()}
-                onViewSchedule={handleViewSchedule}
               />
 
               <StudentStatsRow
@@ -314,122 +309,6 @@ export const StudentDashboardScreen: React.FC = () => {
             </div>
           )}
 
-          {activeTab === "achievements" && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                    Achievements & Badges
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    Your learning milestones and competency awards
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("dashboard")}
-                  className="px-4 py-2 text-xs font-bold text-[#0D7A53] hover:bg-emerald-50 rounded-xl transition-colors"
-                >
-                  &larr; Back to Dashboard
-                </button>
-              </div>
-
-              {/* No achievement/badge endpoint exists, so no earned
-                  achievements can be verified. Show an honest empty
-                  state instead of invented badges. */}
-              <EmptyState
-                title="No achievements yet"
-                description="Achievements and badges will appear here once you earn them."
-              />
-            </div>
-          )}
-
-          {activeTab === "schedule" && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                    Schedule & Deadlines
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    Plan study sessions and track upcoming assignment due dates
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("dashboard")}
-                  className="px-4 py-2 text-xs font-bold text-[#0D7A53] hover:bg-emerald-50 rounded-xl transition-colors"
-                >
-                  &larr; Back to Dashboard
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <StudentCalendarWidget />
-                <StudentDeadlinesCard />
-              </div>
-            </div>
-          )}
-
-          {activeTab === "messages" && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                    Messages & Notifications
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    Direct discussions with course instructors and peer study
-                    groups
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("dashboard")}
-                  className="px-4 py-2 text-xs font-bold text-[#0D7A53] hover:bg-emerald-50 rounded-xl transition-colors"
-                >
-                  &larr; Back to Dashboard
-                </button>
-              </div>
-
-              {/* No messaging endpoint exists, so no instructor messages
-                  can be shown. Show an honest empty state instead of
-                  invented messages. */}
-              <div className="bg-white rounded-2xl border border-slate-200/80 p-6">
-                <EmptyState
-                  title="No messages yet"
-                  description="Messages from your instructors will appear here."
-                />
-              </div>
-            </div>
-          )}
-
-          {activeTab === "assignments" && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                    Assignments & Projects
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    Track homework, project milestones, and submissions
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("dashboard")}
-                  className="px-4 py-2 text-xs font-bold text-[#0D7A53] hover:bg-emerald-50 rounded-xl transition-colors"
-                >
-                  &larr; Back to Dashboard
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <StudentDeadlinesCard />
-                <StudentRecentActivity activities={recentActivities} />
-              </div>
-            </div>
-          )}
     </div>
   );
 };

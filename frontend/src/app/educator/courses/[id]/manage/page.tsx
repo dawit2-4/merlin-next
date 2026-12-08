@@ -214,6 +214,27 @@ export default function EducatorCourseManagePage() {
     }
   }, [activeTab, isAuthenticated, activeRole, fetchReviewHistory]);
 
+  // Session notice from the create wizard: when course creation
+  // succeeded but a later step (planned curriculum, or submit for
+  // review) failed, the wizard lands here with the course saved as a
+  // draft and leaves an honest error in sessionStorage. Read it once
+  // on mount, then clear it. Declared after the fetch effect so the
+  // fetch's synchronous setError(null) does not wipe it.
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("adadinext:course-notice");
+      if (!raw) return;
+      sessionStorage.removeItem("adadinext:course-notice");
+      const notice = JSON.parse(raw) as { type?: string; message?: string };
+      if (notice?.message) {
+        if (notice.type === "error") setError(notice.message);
+        else setSuccess(notice.message);
+      }
+    } catch {
+      // A malformed notice is ignored — the course itself loaded fine.
+    }
+  }, []);
+
   // --------------------------------------------------
   // Withdraw / delete / archive (backend lifecycle rules)
   // --------------------------------------------------
@@ -1280,8 +1301,15 @@ export default function EducatorCourseManagePage() {
                     <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#64748B]">
                       <Users size={13} /> Students
                     </p>
+                    {/* The backend never populates students_count (no
+                        code sets it), so the real value is always 0.
+                        Show "—" with an honest note instead of a
+                        number that is always zero. */}
                     <p className="mt-1 text-[28px] leading-[36px] font-bold text-[#1E293B]">
-                      {course.students_count ?? 0}
+                      —
+                    </p>
+                    <p className="text-xs text-[#64748B]">
+                      Enrollment data not available yet
                     </p>
                   </div>
                   <div className="rounded-[12px] bg-[#F8FAFC] p-4 ring-1 ring-[#E2E8F0]">
@@ -1321,6 +1349,94 @@ export default function EducatorCourseManagePage() {
                     ? "View public course page"
                     : "Preview course page"}
                 </Link>
+              </section>
+            )}
+
+            {/* Enrolled Learners — honest unavailable state (Stitch View 3
+                shows a roster table, but no per-course enrollment list
+                endpoint exists: GET /courses/:id/enrollments is not
+                routed and ListEnrollments is learner-scoped only). No
+                fake rows, no invented counts. */}
+            <section className="rounded-[12px] border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6">
+              <div className="flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[#FFF7ED] text-[#C2410C]">
+                  <Users size={16} />
+                </span>
+                <h3 className="text-[18px] leading-[26px] font-bold text-[#1E293B]">
+                  Enrolled Learners
+                </h3>
+              </div>
+              <div className="mt-4 rounded-[12px] border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-8 text-center">
+                <p className="text-sm font-bold text-[#1E293B]">
+                  No enrollment data available yet
+                </p>
+                <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-[#475569]">
+                  Learner enrollment details are not available for this
+                  course.
+                </p>
+              </div>
+            </section>
+
+            {/* Metadata & access — real course record fields only. No
+                entitlements section: entitlements endpoints are
+                admin-only and no entitlements UI is shown to educators. */}
+            {course && (
+              <section className="rounded-[12px] border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6">
+                <h3 className="text-[18px] leading-[26px] font-bold text-[#1E293B]">
+                  Metadata &amp; Access
+                </h3>
+                <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+                  <div>
+                    <dt className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                      Course ID
+                    </dt>
+                    <dd className="mt-1 break-all font-mono text-xs text-[#1E293B]">
+                      {course.id}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                      Slug
+                    </dt>
+                    <dd className="mt-1 break-all font-mono text-xs text-[#1E293B]">
+                      {course.slug || "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                      Access
+                    </dt>
+                    <dd className="mt-1 text-sm font-semibold capitalize text-[#1E293B]">
+                      {course.access_type === "premium"
+                        ? `Premium — ${formatPrice(course.price, course.currency)}`
+                        : "Free"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                      Level
+                    </dt>
+                    <dd className="mt-1 text-sm font-semibold capitalize text-[#1E293B]">
+                      {course.level || "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                      Created
+                    </dt>
+                    <dd className="mt-1 text-sm text-[#475569]">
+                      {course.created_at ? formatDate(course.created_at) : "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                      Last updated
+                    </dt>
+                    <dd className="mt-1 text-sm text-[#475569]">
+                      {course.updated_at ? formatDate(course.updated_at) : "—"}
+                    </dd>
+                  </div>
+                </dl>
               </section>
             )}
 

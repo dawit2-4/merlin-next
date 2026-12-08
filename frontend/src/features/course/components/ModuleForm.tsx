@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { cn } from "@/utils/cn";
+import { STITCH } from "./stitch";
 import type { CreateModuleRequest, UpdateModuleRequest } from "@/types/course";
 
 interface FormFieldProps {
@@ -18,13 +19,13 @@ const FormField: React.FC<FormFieldProps> = ({
   required = false,
 }) => (
   <div className="mb-4">
-    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-      {label}{required && <span className="text-red-500 ml-1">*</span>}
+    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#1E293B] mb-1.5">
+      {label}{required && <span className="text-[#DC2626] ml-1">*</span>}
     </label>
     <div className="relative">{children}</div>
     {error && (
-      <p className="mt-1 text-xs text-red-600 flex items-center gap-1">
-        <span className="text-slate-400">{error}</span>
+      <p className="mt-1 text-xs text-[#DC2626] flex items-center gap-1">
+        {error}
       </p>
     )}
   </div>
@@ -80,8 +81,8 @@ export const ModuleForm: React.FC<ModuleFormProps> = ({
   };
 
   return (
-    <div className={cn("bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 sm:p-8", className)}>
-      <h2 className="text-lg font-bold text-slate-900 mb-6">
+    <div className={cn("bg-white rounded-[12px] border border-[#E2E8F0] shadow-sm p-6 sm:p-8", className)}>
+      <h2 className="text-lg font-bold text-[#1E293B] mb-6">
         {mode === "edit" ? "Edit Module" : "Add New Module"}
       </h2>
 
@@ -92,10 +93,10 @@ export const ModuleForm: React.FC<ModuleFormProps> = ({
             value={data.title}
             onChange={(e) => setField("title", e.target.value)}
             placeholder="e.g. Module 1: Getting Started"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-[8px] focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
+            className={STITCH.input}
             disabled={loading}
           />
-          {errors.title && <span className="text-xs text-red-600">{errors.title}</span>}
+          {errors.title && <span className="text-xs text-[#DC2626]">{errors.title}</span>}
         </FormField>
 
         <FormField label="Description">
@@ -104,7 +105,7 @@ export const ModuleForm: React.FC<ModuleFormProps> = ({
             onChange={(e) => setField("description", e.target.value)}
             rows={3}
             placeholder="What will this module cover?"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-[8px] focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
+            className={STITCH.input}
             disabled={loading}
           />
         </FormField>
@@ -116,7 +117,7 @@ export const ModuleForm: React.FC<ModuleFormProps> = ({
             value={String(data.order_index ?? 0)}
             onChange={(e) => setField("order_index", Number(e.target.value) || 0)}
             placeholder="0"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-[8px] focus:ring-2 focus:ring-[#FF7A00]/25 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
+            className={STITCH.input}
             disabled={loading}
           />
         </FormField>
@@ -127,7 +128,7 @@ export const ModuleForm: React.FC<ModuleFormProps> = ({
               type="button"
               onClick={onCancel}
               disabled={loading}
-              className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 transition-colors"
+              className={cn(STITCH.secondary, "px-5")}
             >
               Cancel
             </button>
@@ -135,7 +136,7 @@ export const ModuleForm: React.FC<ModuleFormProps> = ({
           <button
             type="submit"
             disabled={loading}
-            className="flex-1 px-5 py-2.5 rounded-[12px] bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
+            className={cn(STITCH.primary, "flex-1 px-5")}
           >
             {loading ? "Saving..." : mode === "edit" ? "Update Module" : "Add Module"}
           </button>

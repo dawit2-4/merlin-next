@@ -8,6 +8,7 @@ import {
   Archive,
   Clock,
   XCircle,
+  Pencil,
 } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { StitchStatCard } from "./stitch";
@@ -31,9 +32,11 @@ interface CourseStatsBarProps {
 
 /**
  * Stitch screen 1 metric cards. Every count is computed from the real
- * course list by the caller — no invented totals. All six real status
- * counts are kept (Stitch shows five cards; the sixth, Archived, is
- * kept so no real information is dropped).
+ * course list by the caller — no invented totals. The KPIs match the
+ * Stitch View 1 row (total / editable / awaiting review / published),
+ * with the remaining real status counts kept so no information is
+ * dropped. "Editable" is draft + revision_required — the two statuses
+ * the backend edit lock allows.
  */
 export const CourseStatsBar: React.FC<CourseStatsBarProps> = ({
   total,
@@ -69,6 +72,13 @@ export const CourseStatsBar: React.FC<CourseStatsBarProps> = ({
       accent="bg-[#059669]/10 text-[#059669]"
     />
     <StitchStatCard
+      label="Editable"
+      value={draft + revision_required}
+      icon={<Pencil className="h-4 w-4" />}
+      sub={`${draft} draft${draft !== 1 ? "s" : ""} · ${revision_required} revision${revision_required !== 1 ? "s" : ""}`}
+      accent="bg-[#D97706]/10 text-[#D97706]"
+    />
+    <StitchStatCard
       label="Drafts"
       value={draft}
       icon={<FileText className="h-4 w-4" />}
@@ -86,7 +96,7 @@ export const CourseStatsBar: React.FC<CourseStatsBarProps> = ({
       label="Awaiting Platform Approval"
       value={pending_review}
       icon={<Clock className="h-4 w-4" />}
-      sub={`${pending_review} pending · ${revision_required} revision`}
+      sub="With the platform admin"
       accent="bg-[#4F46E5]/10 text-[#4F46E5]"
     />
     <StitchStatCard

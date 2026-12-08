@@ -180,7 +180,7 @@ export const RatingBreakdown: React.FC<{
     <div className={cn("w-full", className)}>
       <div className="flex items-start gap-6">
         {/* Overall Rating */}
-        <div className="flex flex-col items-center py-4 px-6 rounded-2xl bg-slate-50 dark:bg-slate-800/50 min-w-[120px]">
+        <div className="flex flex-col items-center py-4 px-6 rounded-[12px] bg-slate-50 dark:bg-slate-800/50 min-w-[120px]">
           <span className="text-4xl font-bold text-slate-900 dark:text-white">{rating.toFixed(1)}</span>
           <Rating value={rating} size="md" color={color} className="my-2" />
           <span className="text-sm text-slate-500 dark:text-slate-400">

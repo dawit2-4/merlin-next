@@ -22,6 +22,13 @@ export default function StudentEnrollmentsPage() {
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"active" | "completed">("active");
+  // Per-enrollment "Continue Learning" fallback message, shown when no
+  // incomplete lesson could be found.
+  const [continueMessages, setContinueMessages] = useState<
+    Record<string, { kind: "completed" | "none" }>
+  >({});
+  const [continueLoadingId, setContinueLoadingId] = useState<string | null>(null);
 
   const fetchEnrollments = useCallback(async () => {
     try {
@@ -97,17 +104,47 @@ export default function StudentEnrollmentsPage() {
     }
   };
 
+  const handleContinueLearning = async (enrollment: Enrollment) => {
+    setContinueLoadingId(enrollment.id);
+    setContinueMessages((prev) => {
+      const next = { ...prev };
+      delete next[enrollment.id];
+      return next;
+    });
+    const url = await getContinueLessonUrl(enrollment.id);
+    setContinueLoadingId(null);
+    if (url) {
+      router.push(url);
+      return;
+    }
+    // No incomplete lesson found: the course is done (or has no lessons
+    // yet). Completed learners go to their certificate; otherwise say so
+    // honestly instead of silently doing nothing.
+    setContinueMessages((prev) => ({
+      ...prev,
+      [enrollment.id]: {
+        kind:
+          enrollment.status === "completed" || enrollment.progress >= 100
+            ? "completed"
+            : "none",
+      },
+    }));
+  };
+
+  const visibleEnrollments =
+    activeTab === "active" ? activeEnrollments : completedEnrollments;
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
         <div className="animate-pulse h-8 w-32 rounded-full bg-slate-200" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="bg-white border-b border-slate-200/60 sticky top-0 z-20">
+    <div className="min-h-screen bg-[#F8FAFC]">
+      <header className="bg-white border-b border-[#E2E8F0] sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <h1 className="text-2xl font-bold text-slate-900 font-heading">
             My Enrollments
@@ -125,17 +162,31 @@ export default function StudentEnrollmentsPage() {
           </div>
         )}
 
-        <div className="border-b border-slate-200 mb-6">
-          <div className="flex gap-8 pb-2">
+        <div className="border-b border-[#E2E8F0] mb-6">
+          <div className="flex gap-8 pb-2" role="tablist" aria-label="Enrollment status">
             <button
-              className="text-sm font-medium text-primary-hover border-b-2 border-[#FF6000] pb-2"
-              onClick={() => setError(null)}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "active"}
+              className={
+                activeTab === "active"
+                  ? "text-sm font-medium text-primary-hover border-b-2 border-[#FF7A00] pb-2"
+                  : "text-sm font-medium text-slate-500 hover:text-slate-900 pb-2 transition-colors"
+              }
+              onClick={() => setActiveTab("active")}
             >
               Active ({activeEnrollments.length})
             </button>
             <button
-              className="text-sm font-medium text-slate-500 hover:text-slate-900 pb-2 transition-colors"
-              onClick={() => setError(null)}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "completed"}
+              className={
+                activeTab === "completed"
+                  ? "text-sm font-medium text-primary-hover border-b-2 border-[#FF7A00] pb-2"
+                  : "text-sm font-medium text-slate-500 hover:text-slate-900 pb-2 transition-colors"
+              }
+              onClick={() => setActiveTab("completed")}
             >
               Completed ({completedEnrollments.length})
             </button>
@@ -156,14 +207,36 @@ export default function StudentEnrollmentsPage() {
               </Link>
             }
           />
+        ) : visibleEnrollments.length === 0 ? (
+          <EmptyState
+            icon={<span className="w-12 h-12 text-slate-300">📚</span>}
+            title={
+              activeTab === "active"
+                ? "No active enrollments"
+                : "No completed courses yet"
+            }
+            description={
+              activeTab === "active"
+                ? "You have no courses in progress right now."
+                : "Finish a course to see it here with its certificate."
+            }
+            action={
+              <Link
+                href={ROUTES.COURSES}
+                className="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold hover:bg-primary-hover transition-colors"
+              >
+                Browse Courses
+              </Link>
+            }
+          />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-            {enrollments.map((enrollment) => {
+            {visibleEnrollments.map((enrollment) => {
               const course = coursesById.get(enrollment.course_id);
               return (
               <div
                 key={enrollment.id}
-                className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden hover:shadow-md transition-shadow"
+                className="bg-white rounded-[12px] border border-[#E2E8F0] shadow-sm overflow-hidden hover:shadow-md transition-shadow"
               >
                 <div className="px-6 sm:px-8 py-5">
                   <div className="flex items-center justify-between mb-3">
@@ -181,7 +254,7 @@ export default function StudentEnrollmentsPage() {
                     </span>
                   </div>
                   <h3 className="text-base font-bold text-slate-900 mb-1">
-                    {course?.title || `Course ${enrollment.course_id.slice(0, 8)}`}
+                    {course?.title || "Course unavailable"}
                   </h3>
                   {(course?.educator_name || course?.institution_name) && (
                     <div className="mb-3 space-y-1 text-xs text-slate-500">
@@ -212,19 +285,37 @@ export default function StudentEnrollmentsPage() {
                   />
 
                   {enrollment.status === "active" && (
-                    <button
-                      onClick={async () => {
-                        const url = await getContinueLessonUrl(enrollment.id);
-                        if (url) {
-                          router.push(url);
-                        }
-                      }}
-                      className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-primary text-on-primary rounded-xl font-medium text-sm hover:bg-primary-hover transition-colors mt-3"
-                    >
-                      <Play className="w-4 h-4" />
-                      Continue Learning
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
+                    <>
+                      <button
+                        onClick={() => handleContinueLearning(enrollment)}
+                        disabled={continueLoadingId === enrollment.id}
+                        className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-primary text-on-primary rounded-xl font-medium text-sm hover:bg-primary-hover transition-colors mt-3 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <Play className="w-4 h-4" />
+                        {continueLoadingId === enrollment.id
+                          ? "Finding your lesson..."
+                          : "Continue Learning"}
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                      {continueMessages[enrollment.id]?.kind === "completed" && (
+                        <p className="mt-3 text-sm text-slate-600">
+                          You&apos;ve completed all lessons —{" "}
+                          <Link
+                            href={ROUTES.STUDENT_CERTIFICATES}
+                            className="font-semibold text-primary-hover hover:underline"
+                          >
+                            view your certificate
+                          </Link>
+                          .
+                        </p>
+                      )}
+                      {continueMessages[enrollment.id]?.kind === "none" && (
+                        <p className="mt-3 text-sm text-slate-500">
+                          No lessons available yet — check back once the
+                          instructor adds lessons.
+                        </p>
+                      )}
+                    </>
                   )}
 
                   {enrollment.status === "completed" && (

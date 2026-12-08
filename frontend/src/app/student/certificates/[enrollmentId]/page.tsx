@@ -17,29 +17,44 @@ export default function StudentCertificatePage({
   params,
 }: CertificatePageProps) {
   const { enrollmentId } = params;
-  const { isAuthenticated, activeRole } = useAuth();
+  const { isAuthenticated, activeRole, user } = useAuth();
   const router = useRouter();
   const [certificate, setCertificate] = useState<CourseCertificate | null>(
     null
   );
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
+  // Real course title for the certificate. null = the title could not be
+  // loaded (shown honestly as "Course unavailable" by the caller below).
+  const [courseTitle, setCourseTitle] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchEnrollment = useCallback(async () => {
-    try {
-      const res = await courseService.getEnrollment(enrollmentId);
-      setEnrollment(res);
-    } catch (err) {
-      console.error("Failed to load enrollment:", err);
-    }
-  }, [enrollmentId]);
+  // Real learner name from the signed-in learner's profile
+  // (authService / AuthContext). Falls back to "Learner" inside
+  // CertificateView when no profile name exists.
+  const learnerProfile = user?.learner_profile;
+  const learnerName = learnerProfile
+    ? [learnerProfile.first_name, learnerProfile.last_name]
+        .filter(Boolean)
+        .join(" ")
+    : undefined;
 
-  const fetchCertificate = useCallback(async () => {
+  const fetchData = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await courseService.getCertificate(enrollmentId);
-      setCertificate(res);
+      const enrollmentRes = await courseService.getEnrollment(enrollmentId);
+      setEnrollment(enrollmentRes);
+      try {
+        const courseRes = await courseService.getCourse(
+          enrollmentRes.course_id
+        );
+        setCourseTitle(courseRes.title);
+      } catch (err) {
+        console.error("Failed to load course title:", err);
+        setCourseTitle(null);
+      }
+      const certRes = await courseService.getCertificate(enrollmentId);
+      setCertificate(certRes);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to load certificate";
       setError(message);
@@ -57,16 +72,15 @@ export default function StudentCertificatePage({
       router.push(ROUTES.DASHBOARD);
       return;
     }
-    fetchEnrollment();
-    fetchCertificate();
-  }, [isAuthenticated, activeRole, router, fetchEnrollment, fetchCertificate]);
+    fetchData();
+  }, [isAuthenticated, activeRole, router, fetchData]);
 
   if (!isAuthenticated) return null;
   if (activeRole !== "student") return null;
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
         <div className="animate-pulse h-8 w-32 rounded-full bg-slate-200" />
       </div>
     );
@@ -74,8 +88,8 @@ export default function StudentCertificatePage({
 
   if (error) {
     return (
-      <div className="min-h-screen bg-slate-50">
-        <header className="bg-white border-b border-slate-200/60 sticky top-0 z-20">
+      <div className="min-h-screen bg-[#F8FAFC]">
+        <header className="bg-white border-b border-[#E2E8F0] sticky top-0 z-20">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
             <h1 className="text-2xl font-bold text-slate-900 font-heading">
               Certificate
@@ -104,8 +118,8 @@ export default function StudentCertificatePage({
   if (!certificate || !enrollment) return <EmptyState title="Certificate not found" />;
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="bg-white border-b border-slate-200/60 sticky top-0 z-20">
+    <div className="min-h-screen bg-[#F8FAFC]">
+      <header className="bg-white border-b border-[#E2E8F0] sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex items-center justify-between">
             <div>
@@ -130,9 +144,10 @@ export default function StudentCertificatePage({
               ...certificate,
               enrollment: {
                 ...enrollment,
-                course: { title: "Course" },
+                course: { title: courseTitle ?? "Course unavailable" },
               },
             }}
+            learnerName={learnerName}
             className="max-w-md"
           />
         </div>

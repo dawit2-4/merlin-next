@@ -10,11 +10,25 @@ import { ROUTES } from "@/constants/routes";
 import Link from "next/link";
 
 export default function StudentCertificatesPage() {
-  const { isAuthenticated, activeRole } = useAuth();
+  const { isAuthenticated, activeRole, user } = useAuth();
   const router = useRouter();
-  const [certificates, setCertificates] = useState<CourseCertificate[]>([]);
+  const [certificates, setCertificates] = useState<
+    (CourseCertificate & {
+      enrollment?: { course?: { title: string } };
+    })[]
+  >([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Real learner name from the signed-in learner's profile
+  // (authService / AuthContext). Falls back to "Learner" inside
+  // CertificateView when no profile name exists.
+  const learnerProfile = user?.learner_profile;
+  const learnerName = learnerProfile
+    ? [learnerProfile.first_name, learnerProfile.last_name]
+        .filter(Boolean)
+        .join(" ")
+    : undefined;
 
   const fetchCertificates = useCallback(async () => {
     try {
@@ -24,11 +38,22 @@ export default function StudentCertificatesPage() {
       const completed = enrollments.filter(
         (e) => e.status === "completed"
       );
-      const certs: CourseCertificate[] = [];
+      const certs: (CourseCertificate & {
+        enrollment?: { course?: { title: string } };
+      })[] = [];
       for (const e of completed) {
         try {
           const res = await courseService.getCertificate(e.id);
-          certs.push(res);
+          // Attach the real course title so the card never shows the
+          // "Course" placeholder; failures keep the fallback.
+          let certWithTitle: (typeof certs)[number] = res;
+          try {
+            const course = await courseService.getCourse(e.course_id);
+            certWithTitle = { ...res, enrollment: { course: { title: course.title } } };
+          } catch {
+            // Title stays unavailable; CertificateView falls back to "Course".
+          }
+          certs.push(certWithTitle);
         } catch {
           // Certificate may not be issued yet, skip
         }
@@ -59,15 +84,15 @@ export default function StudentCertificatesPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
         <div className="animate-pulse h-8 w-32 rounded-full bg-slate-200" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="bg-white border-b border-slate-200/60 sticky top-0 z-20">
+    <div className="min-h-screen bg-[#F8FAFC]">
+      <header className="bg-white border-b border-[#E2E8F0] sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <h1 className="text-2xl font-bold text-slate-900 font-heading">
             My Certificates
@@ -104,9 +129,13 @@ export default function StudentCertificatesPage() {
             {certificates.map((cert) => (
               <div
                 key={cert.id}
-                className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden"
+                className="bg-white rounded-[12px] border border-[#E2E8F0] shadow-sm overflow-hidden"
               >
-                <CertificateView certificate={cert} className="h-full" />
+                <CertificateView
+                  certificate={cert}
+                  learnerName={learnerName}
+                  className="h-full"
+                />
                 <div className="px-6 sm:px-8 py-4">
                   <Link
                     href={ROUTES.STUDENT_CERTIFICATE(cert.enrollment_id)}

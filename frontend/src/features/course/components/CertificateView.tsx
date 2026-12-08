@@ -8,28 +8,36 @@ import type { Enrollment } from "@/types/course";
 
 interface CertificateViewProps {
   certificate: CourseCertificate & {
-    enrollment?: Enrollment & { course?: { title: string } };
+    // Partial: the certificates list only attaches the course title, not
+    // a full enrollment record.
+    enrollment?: Partial<Enrollment> & { course?: { title: string } };
   };
+  /** Real learner name from the signed-in learner's profile. When it
+      cannot be retrieved the display falls back to "Learner". */
+  learnerName?: string;
   className?: string;
 }
 
 export const CertificateView: React.FC<CertificateViewProps> = ({
   certificate,
+  learnerName,
   className = "",
 }) => {
   const courseTitle =
     certificate.enrollment?.course?.title || "Course";
+  const recipientName =
+    learnerName && learnerName.trim() ? learnerName.trim() : "Learner";
   const issuedDate = new Date(certificate.issued_at).toLocaleDateString();
 
   return (
     <div
       className={cn(
-        "bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden",
+        "bg-white rounded-[12px] border border-[#E2E8F0] shadow-sm overflow-hidden",
         className
       )}
     >
       {/* Certificate header ribbon */}
-      <div className="bg-[#FF6000] px-6 py-3">
+      <div className="bg-[#FF7A00] px-6 py-3">
         <h2 className="text-on-primary font-bold text-lg tracking-wider">
           Certificate of Completion
         </h2>
@@ -43,7 +51,7 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
               This certificate is awarded to
             </p>
             <p className="text-2xl font-bold text-slate-900 mt-1">
-              Learner
+              {recipientName}
             </p>
           </div>
           <div className="text-right">
@@ -56,7 +64,7 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100 mb-8">
+        <div className="bg-slate-50 rounded-[12px] p-6 border border-[#E2E8F0] mb-8">
           <p className="text-slate-600 text-sm mb-2">
             for successfully completing the course
           </p>
@@ -84,7 +92,6 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
 interface EnrollmentCardProps {
   enrollment: Enrollment & { course?: { title: string; slug?: string } };
   hasCertificate?: boolean;
-  onIssueCertificate?: () => void;
   onViewCertificate?: () => void;
   className?: string;
 }
@@ -92,7 +99,6 @@ interface EnrollmentCardProps {
 export const EnrollmentCard: React.FC<EnrollmentCardProps> = ({
   enrollment,
   hasCertificate = false,
-  onIssueCertificate,
   onViewCertificate,
   className = "",
 }) => {
@@ -102,13 +108,13 @@ export const EnrollmentCard: React.FC<EnrollmentCardProps> = ({
   return (
     <div
       className={cn(
-        "bg-white rounded-3xl border border-slate-200/80 shadow-sm hover:shadow-md transition-shadow",
+        "bg-white rounded-[12px] border border-[#E2E8F0] shadow-sm hover:shadow-md transition-shadow",
         className
       )}
     >
       <div className="p-6 sm:p-8">
         <div className="flex items-start justify-between gap-4 mb-4">
-          <div className="flex-shrink-0 w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-500">
+          <div className="flex-shrink-0 w-12 h-12 rounded-[12px] bg-slate-100 flex items-center justify-center text-slate-500">
             <FileText className="w-6 h-6" />
           </div>
           <div className="flex-1 min-w-0">
@@ -142,7 +148,7 @@ export const EnrollmentCard: React.FC<EnrollmentCardProps> = ({
         {/* Progress bar */}
         <div className="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden mb-6">
           <div
-            className="h-full bg-[#FF6000] transition-all duration-500"
+            className="h-full bg-[#FF7A00] transition-all duration-500"
             style={{ width: `${enrollment.progress}%` }}
           />
         </div>
@@ -163,13 +169,11 @@ export const EnrollmentCard: React.FC<EnrollmentCardProps> = ({
                   View Certificate
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={onIssueCertificate}
-                  className="px-3 py-1.5 rounded-xl bg-primary hover:bg-primary-hover text-on-primary text-[10px] font-bold shadow-sm shadow-orange-500/20 transition-all"
-                >
-                  Issue Certificate
-                </button>
+                // Certificates are issued from the learn page once a
+                // course reaches 100% — there is no issue action here.
+                <span className="text-xs text-slate-400">
+                  No certificate issued yet
+                </span>
               )}
             </div>
           ) : null}
@@ -230,7 +234,7 @@ export const MaterialList: React.FC<MaterialListProps> = ({
             rel="noopener noreferrer"
             className="text-xs font-semibold text-primary-hover hover:underline px-2"
           >
-            Open
+            Open link
           </a>
         </div>
       ))}

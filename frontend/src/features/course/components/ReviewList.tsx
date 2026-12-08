@@ -88,7 +88,6 @@ export const ReviewList: React.FC<ReviewListProps> = ({
 
         {/* Rating breakdown */}
         <div className="mt-4 space-y-1">
-          {[5, 4, 3, 2, 1].forEach === undefined ? null : null}
           {[5, 4, 3, 2, 1].map((star) => {
             const count = reviews.filter((r) => r.rating === star).length;
             const pct = reviews.length ? (count / reviews.length) * 100 : 0;
@@ -149,7 +148,7 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
   return (
     <div
       className={cn(
-        "bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 sm:p-8",
+        "bg-white rounded-[12px] border border-[#E2E8F0] shadow-sm p-6 sm:p-8",
         className
       )}
     >
@@ -187,7 +186,7 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="What did you like about this course?"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF7A00]/50 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
             disabled={loading}
           />
         </div>
@@ -201,7 +200,7 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
             onChange={(e) => setComment(e.target.value)}
             rows={4}
             placeholder="Share your experience with other learners..."
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF7A00]/50 focus:border-[#FF7A00] outline-none transition-all disabled:bg-slate-50"
             disabled={loading}
           />
         </div>

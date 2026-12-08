@@ -6,13 +6,11 @@ import { Play } from "lucide-react";
 interface StudentHeroBannerProps {
   studentName: string;
   onContinueLearning?: () => void;
-  onViewSchedule?: () => void;
 }
 
 export const StudentHeroBanner: React.FC<StudentHeroBannerProps> = ({
   studentName,
   onContinueLearning,
-  onViewSchedule,
 }) => {
   const firstName = studentName.split(" ")[0] || "Learner";
 
@@ -69,14 +67,6 @@ export const StudentHeroBanner: React.FC<StudentHeroBannerProps> = ({
                 <Play className="w-2.5 h-2.5 fill-white text-white ml-0.5" />
               </div>
               <span>Continue Learning</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onViewSchedule}
-              className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white border border-white/20 text-xs sm:text-sm font-medium backdrop-blur-sm transition-all active:scale-95 cursor-pointer"
-            >
-              View Schedule
             </button>
           </div>
         </div>

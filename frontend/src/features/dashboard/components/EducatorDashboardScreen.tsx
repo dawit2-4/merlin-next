@@ -14,10 +14,12 @@ import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services/courseService";
 import { StatusBadge } from "@/features/course/components/StatusBadge";
 import { EmptyState } from "@/features/course/components/EmptyState";
+import { STITCH } from "@/features/course/components/stitch";
 import type { Course } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
 import { DASHBOARD_VIEW_NAV } from "@/config/navigation";
 import { useDashboardNav } from "@/components/layout/DashboardNavContext";
+import { cn } from "@/utils/cn";
 
 export const EducatorDashboardScreen: React.FC = () => {
   const router = useRouter();
@@ -27,13 +29,24 @@ export const EducatorDashboardScreen: React.FC = () => {
 
   // Publish this screen's navigation to the shared AppShell. The shell
   // renders the sidebar; this screen keeps owning its view state.
+  // "Curriculum & Lessons" is a real route (My Courses, where the
+  // curriculum is managed) rather than a second in-screen view — the
+  // screen has only one view, the classes grid, so a second tab that
+  // only changed the highlight would be a dead tab.
   const activeTabLabel =
     DASHBOARD_VIEW_NAV.educator.find((item) => item.key === activeTab)
       ?.label ?? "My Classes";
   useDashboardNav({
     items: DASHBOARD_VIEW_NAV.educator,
     activeKey: activeTab,
-    onSelect: (key) => setActiveTab(key),
+    onSelect: (key) => {
+      const item = DASHBOARD_VIEW_NAV.educator.find((i) => i.key === key);
+      if (item?.href) {
+        router.push(item.href);
+        return;
+      }
+      setActiveTab(key);
+    },
     title: activeTabLabel,
   });
 
@@ -104,103 +117,113 @@ export const EducatorDashboardScreen: React.FC = () => {
     };
   }, [fetchCourses]);
 
+  const metricCards = [
+    {
+      label: "Courses Published",
+      value: `${stats.published} ${stats.published === 1 ? "Course" : "Courses"}`,
+      sub: "Live for learners",
+      subClass: "text-[#059669]",
+    },
+    {
+      label: "Awaiting Institution Review",
+      value: `${stats.awaitingInstitution} ${stats.awaitingInstitution === 1 ? "Course" : "Courses"}`,
+      sub: "With your institution",
+      subClass: "text-[#D97706]",
+    },
+    {
+      label: "Awaiting Platform Approval",
+      value: `${stats.awaitingPlatform} ${stats.awaitingPlatform === 1 ? "Course" : "Courses"}`,
+      sub: "With the platform admin",
+      subClass: "text-[#D97706]",
+    },
+    {
+      label: "Draft Courses",
+      value: `${stats.draft} ${stats.draft === 1 ? "Course" : "Courses"}`,
+      sub: "Not yet submitted",
+      subClass: "text-[#4F46E5]",
+    },
+    {
+      label: "Total Courses",
+      value: `${stats.total} ${stats.total === 1 ? "Course" : "Courses"}`,
+      sub: "Across all statuses",
+      subClass: "text-[#059669]",
+    },
+  ];
+
   return (
     <>
       <div className="space-y-6 sm:space-y-7">
-          {/* Educator Welcome Banner */}
-          <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-6 sm:p-8 relative overflow-hidden shadow-xl">
-            <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+          {/* Educator Welcome Banner — Stitch light card (screen 1) */}
+          <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-6 shadow-sm sm:p-8">
+            <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
               <div>
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 text-[11px] font-semibold text-blue-300 backdrop-blur-sm mb-3">
-                  <GraduationCap className="w-3 h-3 text-blue-300" />
+                <span className="mb-3 inline-flex items-center gap-1 rounded-full bg-[#FFF7ED] px-2.5 py-1 text-[11px] font-semibold text-[#C2410C] ring-1 ring-[#FF7A00]/30">
+                  <GraduationCap className="h-3 w-3" />
                   Educator Workspace
                 </span>
-                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                  Welcome, Instructor!
+                <h1 className="text-2xl font-bold tracking-tight text-[#1E293B] sm:text-3xl">
+                  Welcome, Educator!
                 </h1>
-                <p className="text-xs sm:text-sm text-slate-300 mt-1">
-                  Manage your courses, track student analytics, and review assignments.
+                <p className="mt-1 text-xs text-[#475569] sm:text-sm">
+                  Manage your courses and track their review progress.
                 </p>
               </div>
 
               <div className="flex items-center gap-3">
                 <Link
                   href="/select-profile"
-                  className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold border border-white/20 transition-all cursor-pointer backdrop-blur-sm"
+                  className={cn(STITCH.secondary, "px-4 py-2.5 text-xs")}
                 >
                   Switch Profile
                 </Link>
                 <button
                   type="button"
                   onClick={() => router.push(ROUTES.EDUCATOR_COURSE_CREATE)}
-                  className="px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-on-primary text-xs font-bold shadow-lg shadow-orange-500/30 transition-all cursor-pointer flex items-center gap-1.5"
+                  className={cn(STITCH.primary, "px-4 py-2.5 text-xs")}
                 >
-                  <Plus className="w-4 h-4" />
+                  <Plus className="h-4 w-4" />
                   <span>Add Course</span>
                 </button>
               </div>
             </div>
 
             {/* Quick Metrics — real counts from the educator's courses */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-6 pt-6 border-t border-white/10">
-              <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
-                <p className="text-[10px] text-slate-400 font-medium">Courses Published</p>
-                <p className="text-base sm:text-lg font-bold text-white mt-0.5">
-                  {stats.published} {stats.published === 1 ? "Course" : "Courses"}
-                </p>
-                <p className="text-[10px] text-emerald-400 mt-0.5">Live for learners</p>
-              </div>
-              <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
-                <p className="text-[10px] text-slate-400 font-medium">Awaiting Institution Review</p>
-                <p className="text-base sm:text-lg font-bold text-white mt-0.5">
-                  {stats.awaitingInstitution} {stats.awaitingInstitution === 1 ? "Course" : "Courses"}
-                </p>
-                <p className="text-[10px] text-amber-300 mt-0.5">With your institution</p>
-              </div>
-              <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
-                <p className="text-[10px] text-slate-400 font-medium">Awaiting Platform Approval</p>
-                <p className="text-base sm:text-lg font-bold text-white mt-0.5">
-                  {stats.awaitingPlatform} {stats.awaitingPlatform === 1 ? "Course" : "Courses"}
-                </p>
-                <p className="text-[10px] text-amber-300 mt-0.5">With the platform admin</p>
-              </div>
-              <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
-                <p className="text-[10px] text-slate-400 font-medium">Draft Courses</p>
-                <p className="text-base sm:text-lg font-bold text-white mt-0.5">
-                  {stats.draft} {stats.draft === 1 ? "Course" : "Courses"}
-                </p>
-                <p className="text-[10px] text-blue-300 mt-0.5">Not yet submitted</p>
-              </div>
-              <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
-                <p className="text-[10px] text-slate-400 font-medium">Total Courses</p>
-                <p className="text-base sm:text-lg font-bold text-white mt-0.5">
-                  {stats.total} {stats.total === 1 ? "Course" : "Courses"}
-                </p>
-                <p className="text-[10px] text-emerald-400 mt-0.5">Across all statuses</p>
-              </div>
+            <div className="mt-6 grid grid-cols-2 gap-3 border-t border-[#E2E8F0] pt-6 sm:grid-cols-3 lg:grid-cols-5">
+              {metricCards.map((metric) => (
+                <div
+                  key={metric.label}
+                  className="rounded-[12px] bg-[#F8FAFC] p-3 ring-1 ring-[#E2E8F0]"
+                >
+                  <p className="text-[10px] font-medium text-[#64748B]">{metric.label}</p>
+                  <p className="mt-0.5 text-base font-bold text-[#1E293B] sm:text-lg">
+                    {metric.value}
+                  </p>
+                  <p className={cn("mt-0.5 text-[10px]", metric.subClass)}>{metric.sub}</p>
+                </div>
+              ))}
             </div>
           </div>
 
           {/* Active Classes Grid */}
           <div>
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-bold text-slate-900">Your Active Classes</h2>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-base font-bold text-[#1E293B]">Your Active Classes</h2>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={fetchCourses}
                   disabled={coursesLoading}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#475569] shadow-sm transition-colors hover:bg-[#F8FAFC] hover:text-[#1E293B] disabled:opacity-50"
                 >
                   <RefreshCw
-                    className={`w-3.5 h-3.5 ${coursesLoading ? "animate-spin" : ""}`}
+                    className={`h-3.5 w-3.5 ${coursesLoading ? "animate-spin" : ""}`}
                   />
                   Refresh
                 </button>
                 <button
                   type="button"
                   onClick={() => router.push(ROUTES.EDUCATOR_COURSES)}
-                  className="text-xs font-semibold text-primary-hover hover:underline"
+                  className="text-xs font-semibold text-[#C2410C] hover:underline"
                 >
                   View all &rarr;
                 </button>
@@ -208,42 +231,42 @@ export const EducatorDashboardScreen: React.FC = () => {
             </div>
 
             {coursesLoading ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
                 {[1, 2, 3].map((i) => (
-                  <div key={i} className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm animate-pulse">
-                    <h3 className="text-base font-bold text-slate-200">Loading course…</h3>
+                  <div key={i} className="animate-pulse rounded-[12px] border border-[#E2E8F0] bg-white p-6 shadow-sm">
+                    <h3 className="text-base font-bold text-[#E2E8F0]">Loading course…</h3>
                   </div>
                 ))}
               </div>
             ) : courses.length === 0 ? (
-              <div className="bg-white rounded-3xl p-12 border border-slate-200/80 shadow-sm text-center">
-                <p className="text-slate-500 text-sm">No courses found.</p>
-                <p className="text-xs text-slate-400 mt-1">
+              <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-12 text-center shadow-sm">
+                <p className="text-sm text-[#475569]">No courses found.</p>
+                <p className="mt-1 text-xs text-[#64748B]">
                   Create your first course to get started.
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
                 {courses.map((course) => (
                   <div
                     key={course.id}
-                    className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm hover:shadow-md transition-shadow"
+                    className="rounded-[12px] border border-[#E2E8F0] bg-white p-6 shadow-sm transition-shadow hover:shadow-md"
                   >
-                    <div className="flex items-center justify-between mb-3">
-                      <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full uppercase tracking-wider">
+                    <div className="mb-3 flex items-center justify-between">
+                      <span className="rounded-full bg-[#F8FAFC] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#475569] ring-1 ring-[#E2E8F0]">
                         {course.level}
                       </span>
                       <StatusBadge status={course.status} size="sm" />
                     </div>
-                    <h3 className="text-base font-bold text-slate-900">{course.title}</h3>
-                    <p className="text-xs text-slate-500 mt-1">
+                    <h3 className="text-base font-bold text-[#1E293B]">{course.title}</h3>
+                    <p className="mt-1 text-xs text-[#64748B]">
                       Created {new Date(course.created_at).toLocaleDateString()}
                     </p>
 
-                    <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
-                      <div className="text-xs min-w-0">
-                        <span className="text-slate-400">Course ID: </span>
-                        <span className="text-slate-800 font-bold text-xs truncate max-w-[120px]">
+                    <div className="mt-5 flex items-center justify-between gap-2 border-t border-[#E2E8F0] pt-4">
+                      <div className="min-w-0 text-xs">
+                        <span className="text-[#64748B]">Course ID: </span>
+                        <span className="truncate font-mono text-xs font-bold text-[#1E293B]">
                           {course.id.slice(0, 8)}…
                         </span>
                       </div>
@@ -254,9 +277,9 @@ export const EducatorDashboardScreen: React.FC = () => {
                               ? ROUTES.COURSE_DETAIL(course.id)
                               : ROUTES.COURSE_PREVIEW(course.id)
                           }
-                          className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 hover:text-[#C2410C] cursor-pointer"
+                          className="inline-flex cursor-pointer items-center gap-1 text-xs font-bold text-[#475569] hover:text-[#C2410C]"
                         >
-                          <Eye className="w-3.5 h-3.5" />
+                          <Eye className="h-3.5 w-3.5" />
                           <span>
                             {course.status === "published"
                               ? "View Course"
@@ -265,10 +288,10 @@ export const EducatorDashboardScreen: React.FC = () => {
                         </Link>
                         <Link
                           href={ROUTES.EDUCATOR_COURSE_MANAGE(course.id)}
-                          className="text-xs font-bold text-primary-hover hover:text-[#E85500] flex items-center gap-1 cursor-pointer"
+                          className="flex cursor-pointer items-center gap-1 text-xs font-bold text-[#C2410C] hover:underline"
                         >
                           <span>Manage Class</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
+                          <ArrowRight className="h-3.5 w-3.5" />
                         </Link>
                       </div>
                     </div>
@@ -279,8 +302,8 @@ export const EducatorDashboardScreen: React.FC = () => {
           </div>
 
           {/* Pending Submissions to Grade */}
-          <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm">
-            <h2 className="text-base font-bold text-slate-900 mb-4">Submissions Ready for Review</h2>
+          <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-6 shadow-sm">
+            <h2 className="mb-4 text-base font-bold text-[#1E293B]">Submissions Ready for Review</h2>
             {/* No submissions endpoint exists yet, so there is no real
                 submission data to list here. Show an honest empty state
                 instead of invented learners and assignments. */}

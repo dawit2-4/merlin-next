@@ -90,20 +90,20 @@ interface Category {
 
 function CoursesPageSkeleton() {
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950">
       <div className="mx-auto max-w-7xl animate-pulse space-y-8 px-4 py-8 sm:px-6 lg:px-8">
         <div className="space-y-3">
           <div className="h-8 w-48 rounded-lg bg-slate-200 dark:bg-slate-800" />
           <div className="h-4 w-72 max-w-full rounded bg-slate-200 dark:bg-slate-800" />
         </div>
 
-        <div className="h-14 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+        <div className="h-14 rounded-[12px] bg-slate-200 dark:bg-slate-800" />
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {Array.from({ length: 8 }).map((_, index) => (
             <div
               key={index}
-              className="overflow-hidden rounded-3xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+              className="overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white dark:border-slate-800 dark:bg-slate-900"
             >
               <div className="h-48 bg-slate-200 dark:bg-slate-800" />
 
@@ -151,7 +151,7 @@ function FilterSelect({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-10 text-sm text-slate-700 outline-none transition hover:border-slate-300 focus:border-[#FF6000] focus:ring-2 focus:ring-[#FF6000]/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-slate-600"
+        className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-10 text-sm text-slate-700 outline-none transition hover:border-slate-300 focus:border-[#FF7A00] focus:ring-2 focus:ring-[#FF7A00]/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-slate-600"
       >
         {placeholder && <option value="all">{placeholder}</option>}
 
@@ -436,9 +436,9 @@ function CoursesPageContent() {
   // --------------------------------------------------
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950">
       {/* Header */}
-      <header className="border-b border-slate-200/70 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <header className="border-b border-[#E2E8F0] bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -457,7 +457,7 @@ function CoursesPageContent() {
             </div>
 
             {/* View switch */}
-            <div className="flex w-fit items-center rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
+            <div className="flex w-fit items-center rounded-xl border border-[#E2E8F0] bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
               <button
                 type="button"
                 onClick={() => setViewMode("grid")}
@@ -496,7 +496,7 @@ function CoursesPageContent() {
 
       {/* Search and filters */}
       <section className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
-        <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-4">
+        <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-4">
           {/* Search */}
           <div className="flex flex-col gap-3 sm:flex-row">
             <div className="relative flex-1">
@@ -510,7 +510,7 @@ function CoursesPageContent() {
                 placeholder="Search courses, topics, or skills..."
                 value={search}
                 onChange={(e) => handleSearchChange(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-11 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#FF6000] focus:bg-white focus:ring-2 focus:ring-[#FF6000]/15 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-11 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#FF7A00] focus:bg-white focus:ring-2 focus:ring-[#FF7A00]/15 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
               />
 
               {search && (
@@ -747,8 +747,8 @@ function CoursesPageContent() {
       {/* Content */}
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         {fetchError ? (
-          <div className="rounded-2xl border border-red-200 bg-white p-8 text-center dark:border-red-900/50 dark:bg-slate-900">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-500 dark:bg-red-950/30">
+          <div className="rounded-[12px] border border-red-200 bg-white p-8 text-center dark:border-red-900/50 dark:bg-slate-900">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[12px] bg-red-50 text-red-500 dark:bg-red-950/30">
               <AlertCircle size={22} />
             </div>
 
@@ -779,7 +779,7 @@ function CoursesPageContent() {
             {Array.from({ length: 4 }).map((_, index) => (
               <div
                 key={index}
-                className="animate-pulse overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+                className="animate-pulse overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white dark:border-slate-800 dark:bg-slate-900"
               >
                 <div className="h-44 bg-slate-200 dark:bg-slate-800" />
                 <div className="space-y-3 p-5">

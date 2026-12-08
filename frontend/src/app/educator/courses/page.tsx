@@ -28,6 +28,7 @@ import {
   BookOpen,
   ArrowUpDown,
   Layers,
+  Clock,
 } from "lucide-react";
 import { cn } from "@/utils/cn";
 
@@ -338,11 +339,30 @@ export default function EducatorCoursesPage() {
               </p>
             </div>
 
-            <Link href={ROUTES.EDUCATOR_COURSE_CREATE} className={cn(STITCH.primary, "shrink-0")}>
-              <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">Create Course</span>
-              <span className="sm:hidden">Create</span>
-            </Link>
+            <div className="flex shrink-0 items-center gap-2">
+              {/* Review Queue: the educator's courses awaiting a review
+                  decision, in either review stage. Filters the list below
+                  instead of linking anywhere — there is no separate
+                  educator review-queue route. */}
+              <button
+                type="button"
+                onClick={() => setStatusFilter("inst_pending_review")}
+                className={cn(STITCH.secondary, "shrink-0")}
+                title="Show courses awaiting institution review"
+              >
+                <Clock className="h-4 w-4" />
+                <span className="hidden sm:inline">Review Queue</span>
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#FFF7ED] px-1.5 text-[11px] font-bold text-[#C2410C] ring-1 ring-[#FF7A00]/30">
+                  {stats.inst_pending_review + stats.pending_review}
+                </span>
+              </button>
+
+              <Link href={ROUTES.EDUCATOR_COURSE_CREATE} className={cn(STITCH.primary, "shrink-0")}>
+                <Plus className="h-4 w-4" />
+                <span className="hidden sm:inline">Create Course</span>
+                <span className="sm:hidden">Create</span>
+              </Link>
+            </div>
           </div>
         </div>
       </header>

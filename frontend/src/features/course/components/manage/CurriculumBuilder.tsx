@@ -417,10 +417,18 @@ export const CurriculumBuilder: React.FC<{
 
                   {/* Lessons */}
                   <div className="border-t border-[#E2E8F0] bg-[#F8FAFC]/70 p-4 sm:p-5">
-                    <div className="mb-4 flex items-center justify-between">
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                       <h4 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
                         Module Lessons
                       </h4>
+
+                      {/* Lessons are created and edited on the module
+                          page, not here — the "Manage Lessons" link
+                          above opens it. Materials can be added here. */}
+                      <p className="text-xs text-[#64748B]">
+                        Lessons are created and edited on the module page
+                        — use “Manage Lessons” above.
+                      </p>
 
                       {materialsLoading && (
                         <span className="inline-flex items-center gap-1.5 text-xs text-[#64748B]">

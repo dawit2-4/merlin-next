@@ -21,7 +21,6 @@ import {
   Building2,
   MessageSquare,
   CheckCircle2,
-  Heart,
   Share2,
   Eye,
   ArrowRight,
@@ -128,6 +127,12 @@ export default function CourseDetailClient({
     initialEnrollment,
   );
 
+  // A completed enrollment is not the "active" enrollment used for lesson
+  // access and the enroll CTA, but it still qualifies the learner to
+  // leave a review (review gating is enrollment-only, with no completion
+  // requirement).
+  const [hasCompletedEnrollment, setHasCompletedEnrollment] = useState(false);
+
   const [enrollmentLoading, setEnrollmentLoading] = useState(false);
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
 
@@ -137,7 +142,6 @@ export default function CourseDetailClient({
     () => new Set(initialModules?.[0] ? [initialModules[0].id] : []),
   );
 
-  const [isWishlisted, setIsWishlisted] = useState(false);
   const [shareMessage, setShareMessage] = useState("");
   const [reviewError, setReviewError] = useState("");
 
@@ -150,10 +154,12 @@ export default function CourseDetailClient({
     // so preview mode skips the enrollment lookup entirely.
     if (isPreviewMode) {
       setEnrollment(null);
+      setHasCompletedEnrollment(false);
       return;
     }
     if (!isAuthenticated || activeRole !== "student" || !user) {
       setEnrollment(null);
+      setHasCompletedEnrollment(false);
       return;
     }
 
@@ -166,7 +172,12 @@ export default function CourseDetailClient({
         (item) => item.course_id === course.id && item.status === "active",
       );
 
+      const foundCompleted = enrollments.find(
+        (item) => item.course_id === course.id && item.status === "completed",
+      );
+
       setEnrollment(found ?? null);
+      setHasCompletedEnrollment(Boolean(foundCompleted));
     } catch (error) {
       console.error("Failed to load enrollment:", error);
     } finally {
@@ -261,6 +272,10 @@ export default function CourseDetailClient({
     course.educator_id === user?.id;
 
   const isEnrolled = enrollment?.status === "active";
+
+  // Review eligibility: any enrollment in this course (active or
+  // completed). Completion is not required to leave a review.
+  const canReview = isEnrolled || hasCompletedEnrollment;
 
   const isPublished = course.status === "published";
 
@@ -528,6 +543,12 @@ export default function CourseDetailClient({
 
   const MaterialCard = ({ material }: { material: CourseMaterial }) => {
     const Icon = getFileIcon(material.file_type);
+    // Materials are plain external links — no download tracking exists.
+    // Label the link "Download" only when the URL itself points at a
+    // file (known file extension); otherwise it is an "Open link".
+    const looksLikeFile = /\.(pdf|docx?|xlsx?|pptx?|zip|rar|csv|txt|md|mp4|mp3|png|jpe?g|gif|webp|svg)$/i.test(
+      (material.file_url || "").split(/[?#]/)[0],
+    );
 
     return (
       <div className="group flex items-center gap-4 rounded-[12px] border border-slate-200 bg-white p-4 transition-all hover:border-orange-200 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:hover:border-orange-900/50">
@@ -557,10 +578,12 @@ export default function CourseDetailClient({
           target="_blank"
           rel="noopener noreferrer"
           className="flex shrink-0 items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-primary-hover transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
-          aria-label={`Open ${material.title}`}
+          aria-label={`${looksLikeFile ? "Download" : "Open link"}: ${material.title}`}
         >
           <ExternalLink className="h-4 w-4" />
-          <span className="hidden sm:inline">Open</span>
+          <span className="hidden sm:inline">
+            {looksLikeFile ? "Download" : "Open link"}
+          </span>
         </a>
       </div>
     );
@@ -702,38 +725,19 @@ export default function CourseDetailClient({
           {/* Hero actions */}
           <div className="mt-8 flex flex-wrap items-center gap-3">
             {!isPreviewMode && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setIsWishlisted((value) => !value)}
-                  className={cn(
-                    "flex h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-all",
-                    isWishlisted
-                      ? "border-rose-400/30 bg-rose-500/15 text-rose-300"
-                      : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white",
-                  )}
-                  aria-pressed={isWishlisted}
-                >
-                  <Heart
-                    className={cn("h-4 w-4", isWishlisted && "fill-current")}
-                  />
-                  {isWishlisted ? "Saved" : "Save Course"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleShare}
-                  className="relative flex h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 text-sm font-semibold text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-                >
-                  <Share2 className="h-4 w-4" />
-                  Share
-                  {shareMessage && (
-                    <span className="absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-white shadow-lg">
-                      {shareMessage}
-                    </span>
-                  )}
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={handleShare}
+                className="relative flex h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 text-sm font-semibold text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <Share2 className="h-4 w-4" />
+                Share
+                {shareMessage && (
+                  <span className="absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-white shadow-lg">
+                    {shareMessage}
+                  </span>
+                )}
+              </button>
             )}
 
             {isEducatorOwner && (
@@ -1323,7 +1327,7 @@ export default function CourseDetailClient({
                       totalDuration > 0
                         ? `${formatDuration(totalDuration)} content`
                         : "Self-paced learning",
-                      `${materials.length} downloadable resources`,
+                      `${materials.length} learning resources`,
                     ].map((item) => (
                       <div
                         key={item}
@@ -1661,8 +1665,8 @@ export default function CourseDetailClient({
                                     <div className="flex shrink-0 items-center gap-2 sm:justify-end">
                                       {isEnrolled && enrollment && (
                                         <Link
-                                          href={ROUTES.STUDENT_LESSON(
-                                            enrollment.id,
+                                          href={ROUTES.COURSE_LEARN(
+                                            course.id,
                                             lesson.id,
                                           )}
                                           className="inline-flex items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-primary-hover transition-colors hover:bg-orange-100 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
@@ -1885,7 +1889,13 @@ export default function CourseDetailClient({
                 <StatCard
                   icon={Users}
                   label="Students"
-                  value={course.students_count ?? 0}
+                  // students_count is never populated by the backend, so
+                  // a 0 would be a fake number — show "—" instead.
+                  value={
+                    course.students_count && course.students_count > 0
+                      ? course.students_count
+                      : "—"
+                  }
                   color="green"
                 />
               </div>
@@ -1897,7 +1907,11 @@ export default function CourseDetailClient({
         {/* REVIEW FORM */}
         {/* ================================================================= */}
 
-        {isStudent && !isPreviewMode && (
+        {/* REVIEW FORM — gated on enrollment: any learner with an
+            enrollment in this course (active or completed) can leave a
+            review. No completion requirement (certificate issuance keeps
+            its own 100%-completion gate on the learn page). */}
+        {isStudent && !isPreviewMode && !enrollmentLoading && (
           <section className="mt-8">
             <div className="rounded-[12px] border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
               <SectionHeading
@@ -1906,17 +1920,31 @@ export default function CourseDetailClient({
                 description="Help other learners decide whether this course is right for them."
               />
 
-              {reviewError && (
-                <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-400">
-                  {reviewError}
-                </div>
-              )}
+              {canReview ? (
+                <>
+                  {reviewError && (
+                    <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-400">
+                      {reviewError}
+                    </div>
+                  )}
 
-              <ReviewForm
-                courseId={course.id}
-                onSubmit={handleReviewSubmit}
-                loading={reviewSubmitting}
-              />
+                  <ReviewForm
+                    courseId={course.id}
+                    onSubmit={handleReviewSubmit}
+                    loading={reviewSubmitting}
+                  />
+                </>
+              ) : isPublished ? (
+                <p className="text-sm leading-6 text-slate-500 dark:text-slate-400">
+                  Reviews are open to enrolled learners. Enroll in this
+                  course to share your experience.
+                </p>
+              ) : (
+                <p className="text-sm leading-6 text-slate-500 dark:text-slate-400">
+                  Reviews open once this course is published and you are
+                  enrolled.
+                </p>
+              )}
             </div>
           </section>
         )}
