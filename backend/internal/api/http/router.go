@@ -176,8 +176,16 @@ func NewRouter(cfg *config.Config, db *database.Database) *gin.Engine {
 			// Private file serving (authenticated, with course access control)
 			courseAuth.GET("/uploads/private/*filepath", cHandler.ServePrivateFile)
 
-			// Admin course review endpoints (protected by Authenticate + RequireAdmin)
-			courseAdmin := adminGroup.Group("/courses")
+			// Admin course review endpoints (protected by Authenticate + RequireAdmin).
+			// NOTE: these must live under /admin/courses — the frontend
+			// (courseService listPendingReviewCourses / approveCourse /
+			// requestCourseRevisions / rejectCourse / entitlements) and the
+			// Swagger @Router annotations all call /admin/courses/*. The
+			// previous registration under /courses left /admin/courses/*
+			// unregistered, so Gin answered those calls with plain-text
+			// "404 page not found" and the frontend reported "Failed to
+			// parse response from server" with an empty admin queue.
+			courseAdmin := adminGroup.Group("/admin/courses")
 			courseAdmin.GET("/pending-review", cHandler.ListPendingReviewCourses)
 			courseAdmin.POST("/:id/approve", cHandler.ApproveCourse)
 			courseAdmin.POST("/:id/request-revisions", cHandler.RequestCourseRevisions)

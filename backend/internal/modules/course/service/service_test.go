@@ -2092,6 +2092,136 @@ func TestApproveCourse(t *testing.T) {
 	}
 }
 
+// TestIndependentCourseInAdminPendingReviewAndApprove covers Issue 3 at
+// the service layer: an independent educator's course (provider_type
+// 'independent', NULL institution_id) must appear in the admin
+// pending-review list and the admin approve must publish it, exactly like
+// an institution-owned course. The service never assumed a non-null
+// institution; the live failure was the router prefix (see
+// internal/api/http/router_test.go), but this pins the service behaviour
+// the admin flow depends on.
+func TestIndependentCourseInAdminPendingReviewAndApprove(t *testing.T) {
+	ctx := context.Background()
+	adminID := uuid.New()
+	educatorID := uuid.New()
+
+	repo := newMockCourseRepo()
+	repo.admins[adminID] = true
+	svc := service.NewService(repo)
+
+	// Independent pending course: no institution, stage set, priced.
+	independent := newTestCourse(educatorID)
+	independent.ID = uuid.New()
+	independent.ProviderType = domain.ProviderTypeIndependent
+	independent.InstitutionID = nil
+	independent.SkillsStage = domain.SkillsStage1
+	independent.Status = domain.CourseStatusPendingReview
+	independent.Price = func() *float64 { p := 500.0; return &p }()
+	independent.Currency = "ETB"
+	independent.AccessType = domain.CourseAccessTypePremium
+	repo.CreateCourse(ctx, independent)
+
+	// An institution-owned pending course alongside it.
+	institutionID := uuid.New()
+	institutionOwned := newSubmittableCourse(repo, ctx, educatorID, institutionID, domain.CourseStatusPendingReview)
+
+	courses, total, err := svc.ListPendingReviewCourses(ctx, adminID, 0, 10)
+	if err != nil {
+		t.Fatalf("listing pending review courses failed: %v", err)
+	}
+	if total != 2 {
+		t.Fatalf("expected 2 pending review courses, got %d", total)
+	}
+	seen := map[uuid.UUID]bool{}
+	for _, c := range courses {
+		seen[c.ID] = true
+	}
+	if !seen[independent.ID] {
+		t.Errorf("independent course %s missing from admin pending-review list", independent.ID)
+	}
+	if !seen[institutionOwned.ID] {
+		t.Errorf("institution course %s missing from admin pending-review list", institutionOwned.ID)
+	}
+
+	approved, err := svc.ApproveCourse(ctx, adminID, independent.ID)
+	if err != nil {
+		t.Fatalf("admin approve of independent course failed: %v", err)
+	}
+	if approved.Status != domain.CourseStatusPublished {
+		t.Errorf("approved independent course status = %q, want published", approved.Status)
+	}
+	if approved.ProviderType != domain.ProviderTypeIndependent || approved.InstitutionID != nil {
+		t.Errorf("approve must not change provider: provider_type=%q institution_id=%v", approved.ProviderType, approved.InstitutionID)
+	}
+	stored, err := repo.GetCourseByID(ctx, independent.ID)
+	if err != nil {
+		t.Fatalf("re-reading approved independent course failed: %v", err)
+	}
+	if stored.Status != domain.CourseStatusPublished {
+		t.Errorf("stored independent course status = %q, want published", stored.Status)
+	}
+}
+
+// TestAccessTypeDerivedFromPrice covers Issue 1: access_type is derived
+// from the price on create and re-derived when the price changes on
+// update, so a priced course is never stored as 'free' (which made the
+// preview/detail page show "Free" and hide the price and currency).
+func TestAccessTypeDerivedFromPrice(t *testing.T) {
+	ctx := context.Background()
+	educatorID := uuid.New()
+	repo := newMockCourseRepo()
+	svc := service.NewService(repo)
+
+	price := func(v float64) *float64 { return &v }
+
+	// Priced create -> premium.
+	priced, err := svc.CreateCourse(ctx, educatorID, service.CreateCourseInput{
+		Title: "Priced Course", Slug: "priced-course", Description: "priced",
+		ProviderType: domain.ProviderTypeIndependent, SkillsStage: domain.SkillsStage1,
+		Price: price(750), Currency: "USD", Level: domain.CourseLevelBeginner,
+	})
+	if err != nil {
+		t.Fatalf("priced create failed: %v", err)
+	}
+	if priced.AccessType != domain.CourseAccessTypePremium {
+		t.Errorf("priced create access_type = %q, want premium", priced.AccessType)
+	}
+
+	// Free create -> free.
+	free, err := svc.CreateCourse(ctx, educatorID, service.CreateCourseInput{
+		Title: "Free Course", Slug: "free-course", Description: "free",
+		ProviderType: domain.ProviderTypeIndependent, SkillsStage: domain.SkillsStage1,
+		Price: price(0), Currency: "ETB", Level: domain.CourseLevelBeginner,
+	})
+	if err != nil {
+		t.Fatalf("free create failed: %v", err)
+	}
+	if free.AccessType != domain.CourseAccessTypeFree {
+		t.Errorf("free create access_type = %q, want free", free.AccessType)
+	}
+
+	// Update price 750 -> 0 re-derives to free.
+	updated, err := svc.UpdateCourse(ctx, educatorID, priced.ID, service.UpdateCourseInput{Price: price(0)})
+	if err != nil {
+		t.Fatalf("update price to 0 failed: %v", err)
+	}
+	if updated.AccessType != domain.CourseAccessTypeFree {
+		t.Errorf("after price -> 0, access_type = %q, want free", updated.AccessType)
+	}
+
+	// Update price 0 -> 1200 re-derives to premium.
+	updated, err = svc.UpdateCourse(ctx, educatorID, free.ID, service.UpdateCourseInput{Price: price(1200), Currency: "ETB"})
+	if err != nil {
+		t.Fatalf("update price to 1200 failed: %v", err)
+	}
+	if updated.AccessType != domain.CourseAccessTypePremium {
+		t.Errorf("after price -> 1200, access_type = %q, want premium", updated.AccessType)
+	}
+	if updated.Currency != "ETB" {
+		t.Errorf("after price update, currency = %q, want ETB", updated.Currency)
+	}
+}
+
 func TestRequestCourseRevisions(t *testing.T) {
 	ctx := context.Background()
 	adminID := uuid.New()

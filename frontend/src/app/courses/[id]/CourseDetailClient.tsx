@@ -599,7 +599,15 @@ export default function CourseDetailClient({
       {/* HERO */}
       {/* ===================================================================== */}
 
-      <header className="relative overflow-hidden bg-[#0F172A] text-white">
+      <header
+        className={cn(
+          "relative overflow-hidden bg-[#0F172A] text-white",
+          // In preview mode this renders inside the dashboard AppShell's
+          // content column — rounded corners make it read as a designed
+          // panel instead of a cut-off full-bleed section.
+          isPreviewMode && "rounded-[16px]",
+        )}
+      >
         {/* Decorative background */}
         <div className="absolute inset-0">
           <div
@@ -639,7 +647,12 @@ export default function CourseDetailClient({
 
             <LevelBadge level={course.level} size="md" variant="pill" />
 
-            {course.access_type === "free" ? (
+            {/* Price display uses the same premium derivation as the
+                enroll guard (access_type premium OR price > 0): older
+                rows stored a priced course as access_type 'free', and
+                gating on access_type alone hid the price and currency
+                behind a "Free" label (Issue 1). */}
+            {!isPremium ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-400/20">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Free Course
@@ -732,7 +745,7 @@ export default function CourseDetailClient({
                 className="flex h-12 items-center gap-2 rounded-xl bg-[#FF7A00] px-6 text-sm font-bold text-[#1E293B] shadow-lg shadow-orange-500/25 transition-all hover:bg-[#FF8C1A] active:scale-[0.98]"
               >
                 <Play className="h-4 w-4" />
-                {course.access_type === "free" ? "Enroll for Free" : "Enroll Now"}
+                {!isPremium ? "Enroll for Free" : "Enroll Now"}
               </Link>
             )}
 
@@ -800,7 +813,13 @@ export default function CourseDetailClient({
       {/* ===================================================================== */}
 
       <nav
-        className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90"
+        className={cn(
+          "sticky z-30 border-b border-slate-200 bg-white/90 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90",
+          // In preview mode this renders inside the dashboard AppShell,
+          // whose top bar is 64px tall and sticky — the section nav
+          // sticks below it instead of sliding over it.
+          isPreviewMode ? "top-16" : "top-0",
+        )}
         aria-label="Course sections"
       >
         <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
@@ -1247,9 +1266,11 @@ export default function CourseDetailClient({
                 <div className={cn("h-2 bg-gradient-to-r", accentGradient)} />
 
                 <div className="p-6">
-                  {/* Price */}
+                  {/* Price — same isPremium derivation as the enroll
+                      guard (Issue 1): a priced course must show its
+                      price and currency, never "Free". */}
                   <div className="mb-5">
-                    {course.access_type === "free" ? (
+                    {!isPremium ? (
                       <div>
                         <p className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">
                           Free
@@ -1326,7 +1347,7 @@ export default function CourseDetailClient({
                       className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF7A00] py-3.5 text-sm font-bold text-[#1E293B] shadow-md shadow-orange-500/20 transition-all hover:bg-[#FF8C1A] active:scale-[0.98]"
                     >
                       <Play className="h-4 w-4" />
-                      {course.access_type === "free"
+                      {!isPremium
                         ? "Enroll for Free"
                         : "Enroll Now"}
                     </Link>
@@ -1996,12 +2017,12 @@ export default function CourseDetailClient({
                 <p
                   className={cn(
                     "truncate text-base font-extrabold",
-                    course.access_type === "free"
+                    !isPremium
                       ? "text-emerald-600 dark:text-emerald-400"
                       : "text-slate-900 dark:text-white",
                   )}
                 >
-                  {course.access_type === "free"
+                  {!isPremium
                     ? "Free"
                     : formatPrice(course.price ?? 0, course.currency)}
                 </p>
@@ -2024,7 +2045,7 @@ export default function CourseDetailClient({
                   className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#FF7A00] px-5 py-3 text-sm font-bold text-[#1E293B] transition-colors hover:bg-[#FF8C1A]"
                 >
                   <Play className="h-4 w-4" />
-                  {course.access_type === "free"
+                  {!isPremium
                     ? "Enroll for Free"
                     : "Enroll Now"}
                 </Link>

@@ -1,0 +1,7 @@
+-- Down migration: 000027_backfill_access_type_from_price
+-- The backfill is a data repair, not a schema change: the original
+-- access_type values of the repaired rows were not recorded, so this
+-- rollback cannot restore them exactly. It is a no-op by design; if a
+-- rollback is truly needed, re-derive access_type from the current price
+-- (which is exactly what the up migration did).
+-- No-op.

@@ -258,7 +258,7 @@ export const ContinueLearningSection: React.FC<ContinueLearningSectionProps> = (
           <div
             key={course.id}
             onClick={() => onCourseClick && onCourseClick(course)}
-            className="group rounded-[12px] bg-white border border-[#E2E8F0] shadow-sm hover:border-[#CBD5E1] hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col justify-between cursor-pointer"
+            className="group rounded-[12px] bg-white border border-[#E2E8F0] shadow-sm hover:-translate-y-0.5 hover:border-[#FFB366] hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col justify-between cursor-pointer"
           >
             {/* Top Thumbnail Container */}
             <div className="relative h-44 sm:h-48 w-full overflow-hidden bg-slate-900">

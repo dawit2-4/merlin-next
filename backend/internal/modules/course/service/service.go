@@ -405,6 +405,17 @@ func isUniqueViolation(err error) bool {
 	return strings.Contains(err.Error(), "duplicate key") || strings.Contains(err.Error(), "23505")
 }
 
+// isSkillsStageCheckViolation reports whether err is a PostgreSQL
+// check-constraint failure on courses.skills_stage (e.g. an empty string
+// reaching the DB, which requires NULL or stage-1..stage-4). Matched on
+// the constraint name so other check violations are not misclassified.
+func isSkillsStageCheckViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	return strings.Contains(err.Error(), "courses_skills_stage_check")
+}
+
 // validateLearningObjectives enforces 1–8 items, 3–200 chars each, no repeats.
 func validateLearningObjectives(objectives []string) error {
 	if len(objectives) == 0 {
@@ -631,6 +642,15 @@ func (s *courseService) CreateCourse(ctx context.Context, educatorID uuid.UUID, 
 		currency = "USD"
 	}
 
+	// Access type is derived from the price (Issue 1): a priced course is
+	// premium. CreateCourse never set it before, so priced courses were
+	// stored as 'free' (the DB default) and the preview/detail page showed
+	// "Free" instead of the price and currency.
+	accessType := domain.CourseAccessTypeFree
+	if input.Price != nil && *input.Price > 0 {
+		accessType = domain.CourseAccessTypePremium
+	}
+
 	course := &domain.Course{
 		ID:                 uuid.New(),
 		Title:              strings.TrimSpace(input.Title),
@@ -645,6 +665,7 @@ func (s *courseService) CreateCourse(ctx context.Context, educatorID uuid.UUID, 
 		LearningObjectives: objectives,
 		Price:              input.Price,
 		Currency:           currency,
+		AccessType:         accessType,
 		Status:             domain.CourseStatusDraft,
 		Level:              input.Level,
 	}
@@ -654,6 +675,13 @@ func (s *courseService) CreateCourse(ctx context.Context, educatorID uuid.UUID, 
 		if err := s.repo.CreateCourse(txCtx, course); err != nil {
 			if isUniqueViolation(err) {
 				return ErrDuplicateSlug
+			}
+			// An empty skills_stage reaches the DB check constraint as
+			// '' (the model field is a plain string, so GORM inserts
+			// the empty string rather than NULL). Map it to a clean
+			// 400 instead of leaking a raw SQL error as a 500.
+			if isSkillsStageCheckViolation(err) {
+				return ErrInvalidSkillsStage
 			}
 			return fmt.Errorf("failed to create course: %w", err)
 		}
@@ -740,6 +768,15 @@ func (s *courseService) UpdateCourse(ctx context.Context, educatorID uuid.UUID, 
 	}
 	if input.Price != nil {
 		course.Price = input.Price
+		// Keep access_type in step with the price (Issue 1): a priced
+		// course is premium, a free course is free. Without this,
+		// editing the price left access_type at the 'free' default and
+		// the preview hid the price and currency.
+		if *input.Price > 0 {
+			course.AccessType = domain.CourseAccessTypePremium
+		} else {
+			course.AccessType = domain.CourseAccessTypeFree
+		}
 	}
 	if input.Currency != "" {
 		course.Currency = input.Currency

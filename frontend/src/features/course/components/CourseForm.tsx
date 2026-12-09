@@ -311,6 +311,14 @@ export const CourseForm: React.FC<CourseFormProps> = ({
       if (providerType === "institution" && !data.institution_id) {
         newErrors.institution_id = "Institution is required";
       }
+      // A Skills stage is required when creating a course: the backend
+      // rejects an empty stage at the database check constraint, and
+      // without this check the wizard submitted it and the API answered
+      // with a 500. Edit mode is exempt — older courses may legitimately
+      // have no stage stored yet.
+      if (useWizard && !skillsStageId) {
+        newErrors.skills_stage = "Please choose a Skills stage for this course";
+      }
       const objectivesError = validateLearningObjectives(objectives);
       if (objectivesError) newErrors.objectives = objectivesError;
       if (accessType === "premium" && (!data.price || data.price <= 0)) {
@@ -589,6 +597,8 @@ export const CourseForm: React.FC<CourseFormProps> = ({
       {/* Skills & Interests stage (age-based, handoff §4.2). */}
       <FormField
         label="Skills Stage"
+        required={useWizard}
+        error={errors.skills_stage}
         helperText="Skills & Interests placement is by age, not grade. Choose the stage this course is for."
       >
         <select
@@ -793,15 +803,18 @@ export const CourseForm: React.FC<CourseFormProps> = ({
 
       {accessType === "premium" && (
         <>
+          {/* Price label and prefix follow the selected currency
+              (Issue 1): they were hardcoded to "ETB" even when USD or
+              EUR was selected, so the chosen currency never showed. */}
           <FormField
-            label="Price (ETB)"
+            label={`Price (${data.currency || "ETB"})`}
             required
             error={errors.price}
             helperText="A price above 0 makes the course premium. Payment is not available yet, so premium courses cannot be enrolled in."
           >
             <div className="relative">
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-[#64748B]">
-                ETB
+                {data.currency || "ETB"}
               </span>
               <input
                 type="number"

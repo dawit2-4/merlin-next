@@ -9,6 +9,9 @@ import React, {
   Suspense,
 } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
+import { useAuth } from "@/store/AuthContext";
+import { AppShell } from "@/components/layout/AppShell";
+import { DashboardNavProvider } from "@/components/layout/DashboardNavContext";
 
 import {
   Search,
@@ -853,9 +856,27 @@ function CoursesPageContent() {
 // --------------------------------------------------
 
 export default function CoursesPage() {
-  return (
+  const { isAuthenticated, isLoading } = useAuth();
+  const content = (
     <Suspense fallback={<CoursesPageSkeleton />}>
       <CoursesPageContent />
     </Suspense>
+  );
+
+  // Issue 4: /courses is a PUBLIC page — visitors browse it without
+  // logging in, so it cannot live inside the (dashboard) route group.
+  // But a signed-in learner who reaches it from the student sidebar
+  // ("Explore Courses") lost the sidebar. The compromise: render the
+  // same AppShell around the catalogue only for signed-in users, so the
+  // sidebar stays intact and "Explore Courses" stays highlighted, while
+  // visitors and the auth-loading state keep the plain public page.
+  // The dashboard layout is not auth-gated, so this never redirects or
+  // blocks public browsing; the role-aware shell shows each role's own
+  // nav (learner, parent, educator, institution).
+  if (isLoading || !isAuthenticated) return content;
+  return (
+    <DashboardNavProvider>
+      <AppShell>{content}</AppShell>
+    </DashboardNavProvider>
   );
 }

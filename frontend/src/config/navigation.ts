@@ -184,7 +184,7 @@ export const ROLE_ROUTE_NAV: Record<ActiveRole, NavGroup[]> = {
         { key: "explore-courses", label: "Explore Courses", icon: Compass, href: ROUTES.COURSES },
         { key: "enrollments", label: "My Enrollments", icon: FileCheck, href: ROUTES.STUDENT_ENROLLMENTS, matchPrefix: true },
         { key: "continue-learning", label: "Continue Learning", icon: Play, href: ROUTES.STUDENT_CONTINUE_LEARNING },
-        { key: "certificates", label: "Certificates", icon: Award, href: ROUTES.STUDENT_CERTIFICATES },
+        { key: "certificates", label: "Certificates", icon: Award, href: ROUTES.STUDENT_CERTIFICATES, matchPrefix: true },
       ],
     },
     {
