@@ -594,7 +594,7 @@ export default function CourseDetailClient({
   // ---------------------------------------------------------------------------
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className="min-h-screen bg-[#F8FAFC] pb-20 lg:pb-0">
       {/* ===================================================================== */}
       {/* HERO */}
       {/* ===================================================================== */}
@@ -666,7 +666,7 @@ export default function CourseDetailClient({
           </div>
 
           {/* Course stats */}
-          <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-slate-300">
+          <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-white/10 pt-6 text-sm text-slate-300">
             <div className="flex items-center gap-2">
               <BookOpen className="h-4 w-4 text-orange-400" />
               <span>
@@ -722,8 +722,40 @@ export default function CourseDetailClient({
             )}
           </div>
 
-          {/* Hero actions */}
+          {/* Hero actions — the enrollment action is primary here so it
+              is visible immediately on every viewport, not only in the
+              sidebar below the fold on mobile. */}
           <div className="mt-8 flex flex-wrap items-center gap-3">
+            {!isPreviewMode && isStudent && canEnroll && (
+              <Link
+                href={ROUTES.COURSE_ENROLL(course.id)}
+                className="flex h-12 items-center gap-2 rounded-xl bg-[#FF7A00] px-6 text-sm font-bold text-[#1E293B] shadow-lg shadow-orange-500/25 transition-all hover:bg-[#FF8C1A] active:scale-[0.98]"
+              >
+                <Play className="h-4 w-4" />
+                {course.access_type === "free" ? "Enroll for Free" : "Enroll Now"}
+              </Link>
+            )}
+
+            {!isPreviewMode && isStudent && isEnrolled && (
+              <Link
+                href={ROUTES.STUDENT_ENROLLMENTS}
+                className="flex h-12 items-center gap-2 rounded-xl bg-emerald-600 px-6 text-sm font-bold text-white shadow-lg shadow-emerald-600/25 transition-colors hover:bg-emerald-700"
+              >
+                <Play className="h-4 w-4" />
+                Continue Learning
+              </Link>
+            )}
+
+            {!isPreviewMode && !isAuthenticated && (
+              <Link
+                href={ROUTES.LOGIN}
+                className="flex h-12 items-center gap-2 rounded-xl bg-[#FF7A00] px-6 text-sm font-bold text-[#1E293B] shadow-lg shadow-orange-500/25 transition-all hover:bg-[#FF8C1A] active:scale-[0.98]"
+              >
+                Sign In to Enroll
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            )}
+
             {!isPreviewMode && (
               <button
                 type="button"
@@ -1291,7 +1323,7 @@ export default function CourseDetailClient({
                   ) : isStudent && canEnroll ? (
                     <Link
                       href={ROUTES.COURSE_ENROLL(course.id)}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF7A00] py-3 text-sm font-bold text-[#1E293B] shadow-sm transition-all hover:bg-[#FF8C1A]"
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF7A00] py-3.5 text-sm font-bold text-[#1E293B] shadow-md shadow-orange-500/20 transition-all hover:bg-[#FF8C1A] active:scale-[0.98]"
                     >
                       <Play className="h-4 w-4" />
                       {course.access_type === "free"
@@ -1301,7 +1333,7 @@ export default function CourseDetailClient({
                   ) : !isAuthenticated ? (
                     <Link
                       href={ROUTES.LOGIN}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF7A00] py-3 text-sm font-bold text-[#1E293B] transition-colors hover:bg-[#FF8C1A]"
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF7A00] py-3.5 text-sm font-bold text-[#1E293B] shadow-md shadow-orange-500/20 transition-colors hover:bg-[#FF8C1A]"
                     >
                       Sign In to Enroll
                       <ArrowRight className="h-4 w-4" />
@@ -1949,6 +1981,65 @@ export default function CourseDetailClient({
           </section>
         )}
       </main>
+
+      {/* Sticky mobile enrollment bar — mirrors the sidebar CTA so
+          enrollment stays reachable without scrolling on small screens.
+          Only rendered when there is a real action (enroll, continue, or
+          sign in); premium courses keep their explanation in the sidebar
+          instead of a dead button here. */}
+      {!isPreviewMode &&
+        isPublished &&
+        ((isStudent && (isEnrolled || canEnroll)) || !isAuthenticated) && (
+          <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p
+                  className={cn(
+                    "truncate text-base font-extrabold",
+                    course.access_type === "free"
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-slate-900 dark:text-white",
+                  )}
+                >
+                  {course.access_type === "free"
+                    ? "Free"
+                    : formatPrice(course.price ?? 0, course.currency)}
+                </p>
+                <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                  {totalLessons} lessons · {modules.length} modules
+                </p>
+              </div>
+
+              {isStudent && isEnrolled ? (
+                <Link
+                  href={ROUTES.STUDENT_ENROLLMENTS}
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-emerald-700"
+                >
+                  <Play className="h-4 w-4" />
+                  Continue Learning
+                </Link>
+              ) : isStudent && canEnroll ? (
+                <Link
+                  href={ROUTES.COURSE_ENROLL(course.id)}
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#FF7A00] px-5 py-3 text-sm font-bold text-[#1E293B] transition-colors hover:bg-[#FF8C1A]"
+                >
+                  <Play className="h-4 w-4" />
+                  {course.access_type === "free"
+                    ? "Enroll for Free"
+                    : "Enroll Now"}
+                </Link>
+              ) : (
+                <Link
+                  href={ROUTES.LOGIN}
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#FF7A00] px-5 py-3 text-sm font-bold text-[#1E293B] transition-colors hover:bg-[#FF8C1A]"
+                >
+                  Sign In to Enroll
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
     </div>
   );
 }

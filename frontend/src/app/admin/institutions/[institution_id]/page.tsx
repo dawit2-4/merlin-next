@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, use } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -34,14 +34,14 @@ import {
 import { InstitutionVerificationReviewModal } from "@/features/admin/components/InstitutionVerificationReviewModal";
 
 interface PageProps {
-  params: Promise<{
+  params: {
     institution_id: string;
-  }>;
+  };
 }
 
 export default function AdminInstitutionDetailPage({ params }: PageProps) {
-  const resolvedParams = use(params);
-  const institutionId = resolvedParams.institution_id;
+  // Next.js 14: route params are a synchronous plain object.
+  const { institution_id: institutionId } = params;
   const router = useRouter();
 
   const [detail, setDetail] = useState<AdminInstitutionDetail | null>(null);

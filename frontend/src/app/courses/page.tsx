@@ -99,7 +99,7 @@ function CoursesPageSkeleton() {
 
         <div className="h-14 rounded-[12px] bg-slate-200 dark:bg-slate-800" />
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 8 }).map((_, index) => (
             <div
               key={index}
@@ -447,12 +447,13 @@ function CoursesPageContent() {
                 Discover your next skill
               </div>
 
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+              <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
                 Explore Courses
               </h1>
 
-              <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-                Find courses to learn, grow, and move forward.
+              <p className="mt-2 max-w-xl text-sm leading-6 text-slate-500 dark:text-slate-400 sm:text-base">
+                Browse courses created by educators and institutions. Find
+                something you love, enroll, and start learning.
               </p>
             </div>
 
@@ -772,7 +773,7 @@ function CoursesPageContent() {
         ) : loading ? (
           <div
             className={cn(
-              "grid grid-cols-1 gap-5 opacity-60 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4",
+              "grid grid-cols-1 gap-5 opacity-60 sm:grid-cols-2 lg:grid-cols-3",
               viewMode === "list" && "grid-cols-1",
             )}
           >
@@ -800,7 +801,7 @@ function CoursesPageContent() {
         ) : (
           <>
             {viewMode === "grid" ? (
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredAndSortedCourses.map((course) => (
                   <CourseCard
                     key={course.id}

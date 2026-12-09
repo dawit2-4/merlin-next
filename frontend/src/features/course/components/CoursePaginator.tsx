@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/utils/cn";
 
 interface CoursePaginatorProps {
@@ -30,8 +30,8 @@ export const CoursePaginator: React.FC<CoursePaginatorProps> = ({
   return (
     <nav
       className={cn(
-        "flex items-center justify-center gap-2 mt-8",
-        className
+        "mt-10 flex items-center justify-center gap-2",
+        className,
       )}
       aria-label="Pagination"
     >
@@ -39,16 +39,18 @@ export const CoursePaginator: React.FC<CoursePaginatorProps> = ({
         type="button"
         onClick={() => goTo(page - 1)}
         disabled={page <= 1}
-        className={
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-sm font-semibold transition-colors",
           page <= 1
-            ? "px-3 py-1.5 rounded-xl text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-slate-400 border border-slate-200"
-            : "px-3 py-1.5 rounded-xl text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 border border-slate-200 hover:bg-slate-50 hover:text-slate-900"
-        }
+            ? "cursor-not-allowed border-slate-200 text-slate-300 dark:border-slate-800 dark:text-slate-600"
+            : "border-slate-200 bg-white text-slate-700 hover:border-orange-200 hover:bg-orange-50 hover:text-primary-hover dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200",
+        )}
       >
+        <ChevronLeft className="h-4 w-4" />
         Previous
       </button>
 
-      <span className="px-2 py-1.5 text-xs text-slate-500">
+      <span className="rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2.5 text-sm font-bold text-primary-hover dark:border-orange-900/50 dark:bg-orange-950/30">
         Page {page} of {totalPages}
       </span>
 
@@ -56,13 +58,15 @@ export const CoursePaginator: React.FC<CoursePaginatorProps> = ({
         type="button"
         onClick={() => goTo(page + 1)}
         disabled={page >= totalPages}
-        className={
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-sm font-semibold transition-colors",
           page >= totalPages
-            ? "px-3 py-1.5 rounded-xl text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-slate-400 border border-slate-200"
-            : "px-3 py-1.5 rounded-xl text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 border border-slate-200 hover:bg-slate-50 hover:text-slate-900"
-        }
+            ? "cursor-not-allowed border-slate-200 text-slate-300 dark:border-slate-800 dark:text-slate-600"
+            : "border-slate-200 bg-white text-slate-700 hover:border-orange-200 hover:bg-orange-50 hover:text-primary-hover dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200",
+        )}
       >
-        Next <ChevronRight className="w-3 h-3 ml-1" />
+        Next
+        <ChevronRight className="h-4 w-4" />
       </button>
     </nav>
   );

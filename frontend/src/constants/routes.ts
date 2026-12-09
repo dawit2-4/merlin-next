@@ -36,6 +36,11 @@ export const ROUTES = {
   EDUCATOR_COURSE_MODULE: (courseId: string, moduleId: string) =>
     `/educator/courses/${courseId}/modules/${moduleId}`,
   STUDENT_ENROLLMENTS: "/student/enrollments",
+  STUDENT_CONTINUE_LEARNING: "/student/continue-learning",
+  STUDENT_PROFILE: "/dashboard/student/profile",
+  STUDENT_ACADEMIC_PROGRAMME: "/dashboard/student/academic/programme",
+  STUDENT_ACADEMIC_COURSES: "/dashboard/student/academic/courses",
+  STUDENT_ACADEMIC_PROGRESS: "/dashboard/student/academic/progress",
   STUDENT_LESSON: (enrollmentId: string, lessonId: string) =>
     `/student/enrollments/${enrollmentId}/lessons/${lessonId}`,
   STUDENT_CERTIFICATES: "/student/certificates",

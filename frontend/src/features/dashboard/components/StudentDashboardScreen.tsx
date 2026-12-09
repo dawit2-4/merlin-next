@@ -10,10 +10,8 @@ import {
   StudentCalendarWidget,
   StudentRecentActivity,
   StudentVerificationBanner,
+  mapEnrollmentsToContinueCourses,
 } from "./student";
-import type { StudentNavKey } from "./student";
-import { DASHBOARD_VIEW_NAV } from "@/config/navigation";
-import { useDashboardNav } from "@/components/layout/DashboardNavContext";
 import { authService } from "@/features/auth/services/authService";
 import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services/courseService";
@@ -29,19 +27,6 @@ export const StudentDashboardScreen: React.FC = () => {
   // until the signed-in learner's real profile has loaded.
   const [studentName, setStudentName] = useState("Learner");
   const [studentGrade, setStudentGrade] = useState("Pro Student");
-  const [activeTab, setActiveTab] = useState<StudentNavKey>("dashboard");
-
-  // Publish this screen's navigation to the shared AppShell. The shell
-  // renders the sidebar; this screen keeps owning its view state.
-  const activeTabLabel =
-    DASHBOARD_VIEW_NAV.student.find((item) => item.key === activeTab)?.label ??
-    "Dashboard";
-  useDashboardNav({
-    items: DASHBOARD_VIEW_NAV.student,
-    activeKey: activeTab,
-    onSelect: (key) => setActiveTab(key as StudentNavKey),
-    title: activeTabLabel,
-  });
 
   // Verification state from database — default to unverified / pending
   // until the learner profile fetch resolves.
@@ -149,7 +134,7 @@ export const StudentDashboardScreen: React.FC = () => {
 
   const handleContinueCourse = (course?: EnrolledCourse) => {
     if (!course) {
-      router.push(ROUTES.STUDENT_ENROLLMENTS);
+      router.push(ROUTES.STUDENT_CONTINUE_LEARNING);
       return;
     }
 
@@ -165,33 +150,13 @@ export const StudentDashboardScreen: React.FC = () => {
 
 
   // Map real enrollments to EnrolledCourse[] for ContinueLearningSection
-  // Filter out enrollments with missing/unpublished course records
-  const levelGradient: Record<string, string> = {
-    beginner: "from-emerald-900 via-[#064E3B] to-[#065F46]",
-    intermediate: "from-blue-900 via-[#1E3A8A] to-[#1E40AF]",
-    advanced: "from-slate-900 via-[#0B1528] to-[#0A2540]",
-  };
-
-  const continueCourses: EnrolledCourse[] = enrollments
-    .map((enrollment) => {
-      const course = coursesById[enrollment.course_id];
-      if (!course) return null;
-
-      const instructor =
-        educatorNames[course.educator_id] || course.educator_id;
-
-      return {
-        id: enrollment.id,
-        title: course.title,
-        category: course.level,
-        instructor,
-        progressPercent: enrollment.progress,
-        thumbnailType: "generic" as const,
-        thumbnailGradient:
-          levelGradient[course.level] || levelGradient.beginner,
-      };
-    })
-    .filter(Boolean) as EnrolledCourse[];
+  // via the shared mapper (also used by /student/continue-learning).
+  // Filter out enrollments with missing/unpublished course records.
+  const continueCourses: EnrolledCourse[] = mapEnrollmentsToContinueCourses(
+    enrollments,
+    coursesById,
+    educatorNames,
+  );
 
   // Real enrollment counts for the stats row — from
   // courseService.listEnrollments(), no invented figures.
@@ -253,22 +218,70 @@ export const StudentDashboardScreen: React.FC = () => {
         gradeLevel={studentGrade}
       />
 
-          {activeTab === "dashboard" && (
-            <>
-              <StudentHeroBanner
-                studentName={studentName}
-                onContinueLearning={() => handleContinueCourse()}
-              />
+      <StudentHeroBanner
+        studentName={studentName}
+        onContinueLearning={() => handleContinueCourse()}
+      />
 
-              <StudentStatsRow
-                coursesEnrolled={coursesEnrolledCount}
-                completed={completedCount}
-              />
+      {/* Skills & Interests pillar — Phase 3 content, unchanged
+          in behaviour: real stats, real Continue Learning, real
+          enrollments. Only the pillar heading is new. */}
+      <section aria-label="Skills and Interests" className="space-y-6 sm:space-y-7">
+                <div>
+                  <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#1E293B] leading-tight">
+                    Skills &amp; Interests
+                  </h2>
+                  <p className="text-xs sm:text-[13px] text-[#64748B] font-normal mt-0.5">
+                    Courses from the marketplace — enroll, learn, and earn
+                    certificates
+                  </p>
+                </div>
 
-              <ContinueLearningSection
-                courses={continueCourses}
-                onCourseClick={(course) => handleContinueCourse(course)}
-              />
+                <StudentStatsRow
+                  coursesEnrolled={coursesEnrolledCount}
+                  completed={completedCount}
+                />
+
+                <ContinueLearningSection
+                  courses={continueCourses}
+                  onCourseClick={(course) => handleContinueCourse(course)}
+                />
+              </section>
+
+              {/* Academic Learning pillar — no academic backend exists
+                  yet (no programmes, subjects, or progress), so this is
+                  an honest empty state, not content. No buttons that
+                  imply an action; the link goes to the real My
+                  Programme shell. */}
+              <section aria-label="Academic Learning" className="space-y-4">
+                <div>
+                  <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#1E293B] leading-tight">
+                    Academic Learning
+                  </h2>
+                  <p className="text-xs sm:text-[13px] text-[#64748B] font-normal mt-0.5">
+                    Structured programmes by educational level
+                  </p>
+                </div>
+
+                <div className="rounded-[12px] bg-white border border-[#E2E8F0] p-6">
+                  <p className="text-sm font-bold text-[#1E293B]">
+                    Academic Learning is not available yet
+                  </p>
+                  <p className="mt-1 text-sm text-[#64748B] leading-relaxed">
+                    Programmes, subjects, and progress will appear here
+                    once academic content is published.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      router.push(ROUTES.STUDENT_ACADEMIC_PROGRAMME)
+                    }
+                    className="mt-3 text-xs sm:text-sm font-bold text-[#C2410C] hover:text-[#C2410C]"
+                  >
+                    View My Programme &rarr;
+                  </button>
+                </div>
+              </section>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 pt-1">
                 {/* No deadline destination exists, so the card is
@@ -279,36 +292,6 @@ export const StudentDashboardScreen: React.FC = () => {
 
                 <StudentRecentActivity activities={recentActivities} />
               </div>
-            </>
-          )}
-
-          {activeTab === "my-courses" && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                    My Enrolled Courses
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    Manage and continue your active curriculum programs
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("dashboard")}
-                  className="px-4 py-2 text-xs font-bold text-[#0D7A53] hover:bg-emerald-50 rounded-xl transition-colors"
-                >
-                  &larr; Back to Dashboard
-                </button>
-              </div>
-
-              <ContinueLearningSection
-                courses={continueCourses}
-                onCourseClick={(course) => handleContinueCourse(course)}
-              />
-            </div>
-          )}
-
     </div>
   );
 };

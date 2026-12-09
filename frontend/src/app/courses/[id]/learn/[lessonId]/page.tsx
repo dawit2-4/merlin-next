@@ -30,7 +30,7 @@ import type {
 } from "@/types/course";
 
 interface CourseLearnPageProps {
-  params: Promise<{ id: string; lessonId: string }>;
+  params: { id: string; lessonId: string };
 }
 
 function CourseLearnPageContent({ params }: CourseLearnPageProps) {
@@ -57,24 +57,8 @@ function CourseLearnPageContent({ params }: CourseLearnPageProps) {
     null,
   );
 
-  // Resolve route parameters.
-  const [courseId, setCourseId] = useState<string | null>(null);
-  const [lessonId, setLessonId] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    params.then(({ id, lessonId: currentId }) => {
-      if (!cancelled) {
-        setCourseId(id);
-        setLessonId(currentId);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [params]);
+  // Route params are synchronous in Next.js 14.
+  const { id: courseId, lessonId } = params;
 
   // Flatten lessons for navigation and progress calculations.
   const allLessons = useMemo(() => {

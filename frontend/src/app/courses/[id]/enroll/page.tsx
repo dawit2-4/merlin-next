@@ -19,34 +19,20 @@ import type { Course } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
 
 interface EnrollPageProps {
-  params: Promise<{ id: string }>;
+  params: { id: string };
 }
 
 export default function EnrollPage({ params }: EnrollPageProps) {
   const { isAuthenticated } = useAuth();
   const router = useRouter();
 
-  const [courseId, setCourseId] = useState<string | null>(null);
+  // Next.js 14: route params are a synchronous plain object.
+  const { id: courseId } = params;
   const [course, setCourse] = useState<Course | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [enrolling, setEnrolling] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Resolve the route parameters.
-  useEffect(() => {
-    let cancelled = false;
-
-    params.then(({ id }) => {
-      if (!cancelled) {
-        setCourseId(id);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [params]);
 
   // Redirect unauthenticated users.
   useEffect(() => {

@@ -4,17 +4,16 @@ import {
   BarChart3,
   BookOpen,
   CalendarDays,
+  Compass,
   FileCheck,
   FileText,
   GraduationCap,
   LayoutDashboard,
   LayoutGrid,
   Mail,
-  MessageSquare,
-  Settings,
+  Play,
   ShieldCheck,
   TrendingUp,
-  Clock,
   UserCheck,
   Users,
 } from "lucide-react";
@@ -52,18 +51,80 @@ export interface NavGroup {
  * them; the screens keep owning their view state.
  */
 export const DASHBOARD_VIEW_NAV: Record<ActiveRole, NavItem[]> = {
+  /**
+   * Student sidebar (Priority 2). Two pillars, one unified account.
+   * Only "dashboard" is an in-screen view (Overview); every other item
+   * is a real route, so the screen's onSelect routes to it instead of
+   * switching tabs. Academic Learning has no backend yet, so its three
+   * items land on honest unavailable-state shells under
+   * /dashboard/student/academic/* — never fake content, no buttons that
+   * imply an action. "Explore Courses" and "Marketplace" are the same
+   * destination (the public /courses catalogue), so there is a single
+   * entry for it rather than two labels pointing at the same route.
+   * The old "My Courses" in-screen view is gone: "My Enrollments"
+   * (/student/enrollments) is the real route for it.
+   */
   student: [
-    { key: "dashboard", label: "Dashboard", icon: LayoutGrid },
-    { key: "my-courses", label: "My Courses", icon: BookOpen },
+    { key: "dashboard", label: "Overview", icon: LayoutGrid },
+    {
+      key: "academic-programme",
+      label: "My Programme",
+      icon: GraduationCap,
+      href: ROUTES.STUDENT_ACADEMIC_PROGRAMME,
+    },
+    {
+      key: "academic-courses",
+      label: "My Academic Courses",
+      icon: BookOpen,
+      href: ROUTES.STUDENT_ACADEMIC_COURSES,
+    },
+    {
+      key: "academic-progress",
+      label: "Academic Progress",
+      icon: TrendingUp,
+      href: ROUTES.STUDENT_ACADEMIC_PROGRESS,
+    },
+    {
+      key: "explore-courses",
+      label: "Explore Courses",
+      icon: Compass,
+      href: ROUTES.COURSES,
+    },
+    {
+      key: "enrollments",
+      label: "My Enrollments",
+      icon: FileCheck,
+      href: ROUTES.STUDENT_ENROLLMENTS,
+    },
+    {
+      key: "continue-learning",
+      label: "Continue Learning",
+      icon: Play,
+      href: ROUTES.STUDENT_CONTINUE_LEARNING,
+    },
+    {
+      key: "certificates",
+      label: "Certificates",
+      icon: Award,
+      href: ROUTES.STUDENT_CERTIFICATES,
+    },
+    {
+      key: "profile",
+      label: "My Profile",
+      icon: UserCheck,
+      href: ROUTES.STUDENT_PROFILE,
+    },
   ],
-  parent: [
-    { key: "overview", label: "Overview", icon: Users },
-    { key: "progress", label: "Learner Progress", icon: TrendingUp },
-    { key: "limits", label: "Screen Time & Limits", icon: Clock },
-    { key: "messages", label: "Teacher Messages", icon: MessageSquare },
-    { key: "safety", label: "Safety & Controls", icon: ShieldCheck },
-    { key: "settings", label: "Settings", icon: Settings },
-  ],
+  /**
+   * Parent dashboard has one real view (Overview): there is no
+   * parent–child link endpoint and no linked-learner data, so
+   * "Learner Progress", "Screen Time & Limits", "Teacher Messages",
+   * "Safety & Controls" and "Settings" were dead tabs — clicking them
+   * changed only the sidebar highlight while the content never changed.
+   * They are not nav items at all now, matching the educator pattern
+   * (only views with real content are listed).
+   */
+  parent: [{ key: "overview", label: "Overview", icon: Users }],
   /**
    * Educator dashboard views. Only views with real content are listed:
    * "Assignments & Grading", "Class Analytics", "Timetable & Calendar",
@@ -74,10 +135,9 @@ export const DASHBOARD_VIEW_NAV: Record<ActiveRole, NavItem[]> = {
    * in-screen view, so it carries an href and the dashboard screen
    * routes to it instead of switching tabs.
    *
-   * Learner keys are kept as-is: StudentDashboardScreen renders
-   * distinct honest content for each (dashboard, my-courses, and honest
-   * empty states / real widgets for achievements, schedule, messages
-   * and assignments), so none of them is a dead tab.
+   * Learner keys: StudentDashboardScreen renders only the "dashboard"
+   * (Overview) view; every other student nav item is a real route, so
+   * none of them is a dead tab.
    */
   educator: [
     { key: "classes", label: "My Classes", icon: Users },
@@ -112,12 +172,32 @@ export const DASHBOARD_VIEW_NAV: Record<ActiveRole, NavItem[]> = {
 export const ROLE_ROUTE_NAV: Record<ActiveRole, NavGroup[]> = {
   student: [
     {
-      label: "Main",
+      label: "Overview",
       items: [
-        { key: "dashboard", label: "Dashboard", icon: LayoutGrid, href: ROUTES.DASHBOARD_STUDENT },
-        { key: "enrollments", label: "My Enrollments", icon: BookOpen, href: ROUTES.STUDENT_ENROLLMENTS },
+        { key: "dashboard", label: "Overview", icon: LayoutGrid, href: ROUTES.DASHBOARD_STUDENT },
+      ],
+    },
+    {
+      label: "Academic Learning",
+      items: [
+        { key: "academic-programme", label: "My Programme", icon: GraduationCap, href: ROUTES.STUDENT_ACADEMIC_PROGRAMME },
+        { key: "academic-courses", label: "My Academic Courses", icon: BookOpen, href: ROUTES.STUDENT_ACADEMIC_COURSES },
+        { key: "academic-progress", label: "Academic Progress", icon: TrendingUp, href: ROUTES.STUDENT_ACADEMIC_PROGRESS },
+      ],
+    },
+    {
+      label: "Skills & Interests",
+      items: [
+        { key: "explore-courses", label: "Explore Courses", icon: Compass, href: ROUTES.COURSES },
+        { key: "enrollments", label: "My Enrollments", icon: FileCheck, href: ROUTES.STUDENT_ENROLLMENTS },
+        { key: "continue-learning", label: "Continue Learning", icon: Play, href: ROUTES.STUDENT_CONTINUE_LEARNING },
         { key: "certificates", label: "Certificates", icon: Award, href: ROUTES.STUDENT_CERTIFICATES },
-        { key: "courses", label: "Browse Courses", icon: GraduationCap, href: ROUTES.COURSES },
+      ],
+    },
+    {
+      label: "My Profile",
+      items: [
+        { key: "profile", label: "My Profile", icon: UserCheck, href: ROUTES.STUDENT_PROFILE },
       ],
     },
   ],

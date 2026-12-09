@@ -169,10 +169,12 @@ export const CourseCard: React.FC<CourseCardProps> = ({
     heightClass,
     iconSize = "h-12 w-12",
     imageSizes,
+    showPricePill = false,
   }: {
     heightClass: string;
     iconSize?: string;
     imageSizes?: string;
+    showPricePill?: boolean;
   }) => (
     <div
       className={cn(
@@ -201,12 +203,12 @@ export const CourseCard: React.FC<CourseCardProps> = ({
         >
           <div className="absolute inset-0 bg-gradient-to-t from-black/[0.04] to-transparent" />
 
-          <div className="relative flex flex-col items-center gap-2">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/40 bg-white/40 shadow-sm backdrop-blur-sm dark:border-white/10 dark:bg-slate-900/30">
+          <div className="relative flex flex-col items-center gap-2.5">
+            <div className="flex h-20 w-20 items-center justify-center rounded-2xl border border-white/40 bg-white/40 shadow-sm backdrop-blur-sm dark:border-white/10 dark:bg-slate-900/30">
               <BookOpen className={cn(iconSize, theme.foreground)} />
             </div>
 
-            <span className="max-w-[80%] text-center text-xs font-semibold tracking-wide text-slate-500/80 dark:text-slate-400/80 line-clamp-1">
+            <span className="max-w-[80%] text-center text-xs font-bold tracking-wide text-slate-600/90 dark:text-slate-300/90 line-clamp-1">
               {categoryName || "Learning"}
             </span>
           </div>
@@ -226,9 +228,31 @@ export const CourseCard: React.FC<CourseCardProps> = ({
 
       {/* Category */}
       {categoryName && (
-        <div className="absolute bottom-3 left-3 z-10 max-w-[calc(100%-24px)]">
-          <span className="inline-flex max-w-full items-center rounded-lg border border-white/20 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-sm backdrop-blur-md dark:bg-slate-900/90 dark:text-slate-200">
+        <div
+          className={cn(
+            "absolute bottom-3 left-3 z-10",
+            showPricePill
+              ? "max-w-[calc(100%-116px)]"
+              : "max-w-[calc(100%-24px)]",
+          )}
+        >  <span className="inline-flex max-w-full items-center rounded-lg border border-white/20 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-sm backdrop-blur-md dark:bg-slate-900/90 dark:text-slate-200">
             <span className="truncate">{categoryName}</span>
+          </span>
+        </div>
+      )}
+
+      {/* Price at a glance — real price from the course, never invented */}
+      {showPricePill && (
+        <div className="absolute bottom-3 right-3 z-10">
+          <span
+            className={cn(
+              "inline-flex items-center rounded-full px-3 py-1 text-xs font-bold shadow-sm",
+              priceText === "Free"
+                ? "bg-emerald-600 text-white"
+                : "bg-white/95 text-slate-900 dark:bg-slate-900/95 dark:text-white",
+            )}
+          >
+            {priceText}
           </span>
         </div>
       )}
@@ -701,16 +725,16 @@ export const CourseCard: React.FC<CourseCardProps> = ({
       )}
     >
       <div className="relative">
-        <Thumbnail heightClass="h-44 sm:h-48" />
+        <Thumbnail heightClass="h-48 sm:h-52" showPricePill />
 
         <div className="absolute right-2.5 top-2.5 z-10 flex flex-col gap-1.5">
           <ShareButton size="h-8 w-8" />
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col p-4 sm:p-5">
+      <div className="flex flex-1 flex-col p-5">
         {/* Title */}
-        <h3 className="mb-2 line-clamp-2 min-h-[2.75rem] text-base font-bold leading-snug text-slate-900 transition-colors group-hover:text-[#C2410C] dark:text-white">
+        <h3 className="mb-2 line-clamp-2 min-h-[3.5rem] text-lg font-extrabold leading-snug text-slate-900 transition-colors group-hover:text-[#C2410C] dark:text-white">
           {course.title}
         </h3>
 
@@ -743,11 +767,18 @@ export const CourseCard: React.FC<CourseCardProps> = ({
           <Educator />
 
           <div className="shrink-0 text-right">
-            <p className="text-[10px] text-slate-400 dark:text-slate-500">
-              Price
+            <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              Course price
             </p>
 
-            <p className="text-sm font-bold text-slate-900 dark:text-white">
+            <p
+              className={cn(
+                "text-base font-extrabold",
+                priceText === "Free"
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-slate-900 dark:text-white",
+              )}
+            >
               {priceText}
             </p>
           </div>
@@ -762,11 +793,11 @@ export const CourseCard: React.FC<CourseCardProps> = ({
         )}
       </div>
 
-      {/* Footer */}
+      {/* Footer — the primary action is the full-width course CTA */}
       {showActions && (
-        <div className="flex items-center gap-2 border-t border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/30 sm:p-4">
+        <div className="flex items-center gap-2 border-t border-slate-100 p-4 dark:border-slate-800">
+          <CourseButton large />
           <OwnerMenu />
-          <CourseButton />
         </div>
       )}
     </article>

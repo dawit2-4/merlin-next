@@ -8,7 +8,7 @@ import type {
 import CourseDetailClient from "./CourseDetailClient";
 
 interface PageProps {
-  params: Promise<{ id: string }>;
+  params: { id: string };
 }
 
 /**
@@ -54,7 +54,7 @@ async function fetchModulesWithLessons(
 }
 
 export default async function CourseDetailPage({ params }: PageProps) {
-  const { id } = await params;
+  const { id } = params;
 
   // Fetch independent resources concurrently.
   const [courseResult, modulesResult, reviewsResult, materialsResult] =
