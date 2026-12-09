@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/utils/cn";
+import { useCourseCoverUrl } from "../useCourseCoverUrl";
 import type { Course } from "@/types/course";
 import {
   isCourseEditable,
@@ -91,6 +92,13 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
+  // Uploaded covers are private objects served with the Bearer token;
+  // the hook resolves them to an object URL, or null for the themed
+  // placeholder (anonymous viewers, missing cover, denied access).
+  const resolvedThumbnailUrl = useCourseCoverUrl(
+    course.thumbnail_storage_key,
+    thumbnailUrl,
+  );
 
   const isPublished = course.status === "published";
   const priceText = formatPrice(course.price, course.currency);
@@ -182,18 +190,29 @@ export const CourseCard: React.FC<CourseCardProps> = ({
         heightClass,
       )}
     >
-      {thumbnailUrl ? (
-        <Image
-          src={thumbnailUrl}
-          alt={`${course.title} course thumbnail`}
-          fill
-          className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
-          sizes={
-            imageSizes ||
-            "(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
-          }
-          priority={variant === "featured"}
-        />
+      {resolvedThumbnailUrl ? (
+        // Covers fetched as authenticated blobs are object URLs — the
+        // Next image optimizer cannot fetch them, so render a plain img.
+        resolvedThumbnailUrl.startsWith("blob:") ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={resolvedThumbnailUrl}
+            alt={`${course.title} course thumbnail`}
+            className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+          />
+        ) : (
+          <Image
+            src={resolvedThumbnailUrl}
+            alt={`${course.title} course thumbnail`}
+            fill
+            className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+            sizes={
+              imageSizes ||
+              "(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
+            }
+            priority={variant === "featured"}
+          />
+        )
       ) : (
         <div
           className={cn(
@@ -216,7 +235,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
       )}
 
       {/* Image contrast overlay */}
-      {thumbnailUrl && (
+      {resolvedThumbnailUrl && (
         <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-black/10 pointer-events-none" />
       )}
 
@@ -570,14 +589,23 @@ export const CourseCard: React.FC<CourseCardProps> = ({
           className="flex min-w-0 flex-1 items-center gap-3 p-3 sm:gap-4 sm:p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-500"
         >
           <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl sm:h-24 sm:w-24">
-            {thumbnailUrl ? (
-              <Image
-                src={thumbnailUrl}
-                alt=""
-                fill
-                sizes="96px"
-                className="object-cover transition-transform duration-300 group-hover:scale-105"
-              />
+            {resolvedThumbnailUrl ? (
+              resolvedThumbnailUrl.startsWith("blob:") ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={resolvedThumbnailUrl}
+                  alt=""
+                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                />
+              ) : (
+                <Image
+                  src={resolvedThumbnailUrl}
+                  alt=""
+                  fill
+                  sizes="96px"
+                  className="object-cover transition-transform duration-300 group-hover:scale-105"
+                />
+              )
             ) : (
               <div
                 className={cn(

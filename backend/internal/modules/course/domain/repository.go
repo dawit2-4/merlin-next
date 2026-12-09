@@ -161,6 +161,10 @@ type CourseRepository interface {
 	// edited — the version row itself is never recreated).
 	ReplaceCourseVersionContent(ctx context.Context, courseID, versionID uuid.UUID) error
 
+	// Educator analytics (real enrollment aggregates for the educator's
+	// own courses; no revenue figures — payments are not integrated).
+	GetEducatorAnalytics(ctx context.Context, educatorID uuid.UUID) (*EducatorAnalytics, error)
+
 	// Storage uploads (P2 orphan-cleanup ledger)
 	CreateStorageUpload(ctx context.Context, upload *StorageUpload) error
 	GetStorageUploadByKey(ctx context.Context, storageKey string) (*StorageUpload, error)

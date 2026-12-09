@@ -71,6 +71,10 @@ type Service interface {
 	ListDuplicateActiveEnrollments(ctx context.Context, adminID uuid.UUID) ([]domain.DuplicateActiveEnrollment, error)
 	GetEnrollment(ctx context.Context, enrollmentID uuid.UUID, userID uuid.UUID) (*domain.Enrollment, error)
 	ListEnrollments(ctx context.Context, learnerID uuid.UUID) ([]domain.Enrollment, error)
+	// GetEducatorAnalytics returns real enrollment aggregates across all of
+	// the educator's own courses (the caller's user ID). No revenue figures:
+	// payments are not integrated, so none are reported.
+	GetEducatorAnalytics(ctx context.Context, educatorID uuid.UUID) (*domain.EducatorAnalytics, error)
 
 	// Lesson progress
 	UpdateLessonProgress(ctx context.Context, userID uuid.UUID, enrollmentID uuid.UUID, lessonID uuid.UUID, completed bool) (*domain.LessonProgress, error)
@@ -1418,6 +1422,10 @@ func (s *courseService) GetEnrollment(ctx context.Context, enrollmentID uuid.UUI
 
 func (s *courseService) ListEnrollments(ctx context.Context, learnerID uuid.UUID) ([]domain.Enrollment, error) {
 	return s.repo.ListEnrollmentsByLearner(ctx, learnerID)
+}
+
+func (s *courseService) GetEducatorAnalytics(ctx context.Context, educatorID uuid.UUID) (*domain.EducatorAnalytics, error) {
+	return s.repo.GetEducatorAnalytics(ctx, educatorID)
 }
 
 // ---------- Lesson progress ----------

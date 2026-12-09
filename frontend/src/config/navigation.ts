@@ -216,6 +216,7 @@ export const ROLE_ROUTE_NAV: Record<ActiveRole, NavGroup[]> = {
         { key: "dashboard", label: "Dashboard", icon: LayoutGrid, href: ROUTES.DASHBOARD_EDUCATOR },
         { key: "courses", label: "My Courses", icon: BookOpen, href: ROUTES.EDUCATOR_COURSES },
         { key: "create", label: "Create Course", icon: FileCheck, href: ROUTES.EDUCATOR_COURSE_CREATE },
+        { key: "analytics", label: "Earnings & Analytics", icon: BarChart3, href: ROUTES.EDUCATOR_ANALYTICS },
       ],
     },
   ],

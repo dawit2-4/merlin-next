@@ -53,51 +53,44 @@ export default function EducatorCourseCreatePage() {
 
   const loadInstitution = useCallback(async () => {
     try {
-      // First try getting the single institution.
-      const inst = await institutionService.getMyInstitution();
+      // /institutions/my returns only institutions where the user holds an
+      // ACTIVE membership — i.e. an accepted invitation. That is exactly
+      // the set the backend accepts for institution courses
+      // (ValidateEducatorInInstitution requires status='active'), so the
+      // picker can never offer an institution the educator cannot use.
+      // /institutions/me is deliberately not used here: it returns the
+      // representative's institution, which may have no educator
+      // membership behind it.
+      const insts = await institutionService.getMyInstitutions();
 
-      if (inst) {
-        setInstitutions([{ id: inst.id, name: inst.name }]);
-        setSelectedInstitution(inst.id);
+      setInstitutions(
+        insts.map((inst) => ({
+          id: inst.id,
+          name: inst.name,
+        })),
+      );
+
+      if (insts.length === 1) {
+        setSelectedInstitution(insts[0].id);
         setInstitutionError(null);
-        return;
-      }
-
-      // A null result means we should try the user's institution list.
-      throw new Error("No single institution found");
-    } catch {
-      try {
-        const insts = await institutionService.getMyInstitutions();
-
-        setInstitutions(
-          insts.map((inst) => ({
-            id: inst.id,
-            name: inst.name,
-          })),
-        );
-
-        if (insts.length === 1) {
-          setSelectedInstitution(insts[0].id);
-          setInstitutionError(null);
-        } else if (insts.length > 1) {
-          // Let the educator choose an institution.
-          setSelectedInstitution("");
-          setInstitutionError(null);
-        } else {
-          setSelectedInstitution("");
-          setInstitutionError(
-            "You are not a member of any institution. Please contact support to be added to an institution before creating courses.",
-          );
-        }
-      } catch (fallbackErr) {
-        console.error("Failed to load educator institutions:", fallbackErr);
-
-        setInstitutions([]);
+      } else if (insts.length > 1) {
+        // Let the educator choose an institution.
+        setSelectedInstitution("");
+        setInstitutionError(null);
+      } else {
         setSelectedInstitution("");
         setInstitutionError(
           "You are not a member of any institution. Please contact support to be added to an institution before creating courses.",
         );
       }
+    } catch (fallbackErr) {
+      console.error("Failed to load educator institutions:", fallbackErr);
+
+      setInstitutions([]);
+      setSelectedInstitution("");
+      setInstitutionError(
+        "You are not a member of any institution. Please contact support to be added to an institution before creating courses.",
+      );
     }
   }, []);
 

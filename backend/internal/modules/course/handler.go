@@ -71,6 +71,7 @@ func (h *Handler) RegisterAuthenticatedRoutes(rg *gin.RouterGroup) {
 	rg.POST("/courses/:id/enroll", h.EnrollInCourse)
 	rg.GET("/enrollments", h.ListEnrollments)
 	rg.GET("/enrollments/:enrollmentId", h.GetEnrollment)
+	rg.GET("/educator/analytics", h.GetEducatorAnalytics)
 	rg.POST("/enrollments/:enrollmentId/lessons/:lessonId/progress", h.UpdateLessonProgress)
 	rg.GET("/enrollments/:enrollmentId/lessons/:lessonId/progress", h.GetLessonProgress)
 	rg.POST("/enrollments/:enrollmentId/certificate", h.IssueCertificate)
@@ -1193,6 +1194,32 @@ func (h *Handler) ListEnrollments(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, "Enrollments retrieved successfully", enrollments)
+}
+
+// GetEducatorAnalytics godoc
+// @Summary      Educator analytics
+// @Description  Enrollment analytics across all courses owned by the authenticated educator. Real counts only — no revenue figures (payments are not integrated).
+// @Tags         courses
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200 {object} response.Response{data=domain.EducatorAnalytics}
+// @Failure      401 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Router       /educator/analytics [get]
+func (h *Handler) GetEducatorAnalytics(c *gin.Context) {
+	userID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+
+	analytics, err := h.service.GetEducatorAnalytics(c.Request.Context(), userID)
+	if err != nil {
+		response.Error(c, http.StatusInternalServerError, "Failed to load educator analytics", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Educator analytics retrieved successfully", analytics)
 }
 
 func (h *Handler) GetEnrollment(c *gin.Context) {

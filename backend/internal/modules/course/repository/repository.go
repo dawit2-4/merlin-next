@@ -1073,3 +1073,135 @@ func (r *GormCourseRepository) ListPendingStorageUploadsOlderThan(ctx context.Co
 func (r *GormCourseRepository) DeleteStorageUpload(ctx context.Context, id uuid.UUID) error {
 	return r.dbFromCtx(ctx).Delete(&domain.StorageUpload{}, "id = ?", id).Error
 }
+
+// ---------- Educator analytics ----------
+
+// GetEducatorAnalytics aggregates real enrollment data across all courses
+// owned by the educator. Counts come straight from the enrollments table;
+// soft-deleted courses and enrollments are excluded. There is no revenue
+// figure because no payment provider is integrated.
+func (r *GormCourseRepository) GetEducatorAnalytics(ctx context.Context, educatorID uuid.UUID) (*domain.EducatorAnalytics, error) {
+	db := r.dbFromCtx(ctx)
+	analytics := &domain.EducatorAnalytics{
+		Courses:         []domain.EducatorCourseAnalytics{},
+		EnrollmentTrend: []domain.EducatorTrendPoint{},
+	}
+
+	// Per-course enrollment breakdown (includes courses with zero
+	// enrollments so the educator sees their full catalogue).
+	type courseRow struct {
+		CourseID             uuid.UUID `gorm:"column:course_id"`
+		Title                string    `gorm:"column:title"`
+		Status               string    `gorm:"column:status"`
+		Price                *float64  `gorm:"column:price"`
+		Currency             string    `gorm:"column:currency"`
+		ActiveEnrollments    int       `gorm:"column:active_enrollments"`
+		CompletedEnrollments int       `gorm:"column:completed_enrollments"`
+		WithdrawnEnrollments int       `gorm:"column:withdrawn_enrollments"`
+		TotalEnrollments     int       `gorm:"column:total_enrollments"`
+	}
+	var rows []courseRow
+	err := db.Raw(`
+		SELECT c.id AS course_id,
+		       c.title AS title,
+		       c.status AS status,
+		       c.price AS price,
+		       c.currency AS currency,
+		       COUNT(e.id) FILTER (WHERE e.status = 'active')     AS active_enrollments,
+		       COUNT(e.id) FILTER (WHERE e.status = 'completed')  AS completed_enrollments,
+		       COUNT(e.id) FILTER (WHERE e.status IN ('withdrawn','cancelled','refunded')) AS withdrawn_enrollments,
+		       COUNT(e.id)                                        AS total_enrollments
+		FROM courses c
+		LEFT JOIN enrollments e ON e.course_id = c.id AND e.deleted_at IS NULL
+		WHERE c.educator_id = ? AND c.deleted_at IS NULL
+		GROUP BY c.id, c.title, c.status, c.price, c.currency
+		ORDER BY c.updated_at DESC`, educatorID).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	for _, row := range rows {
+		analytics.Courses = append(analytics.Courses, domain.EducatorCourseAnalytics{
+			CourseID:             row.CourseID,
+			Title:                row.Title,
+			Status:               row.Status,
+			Price:                row.Price,
+			Currency:             row.Currency,
+			ActiveEnrollments:    row.ActiveEnrollments,
+			CompletedEnrollments: row.CompletedEnrollments,
+			WithdrawnEnrollments: row.WithdrawnEnrollments,
+			TotalEnrollments:     row.TotalEnrollments,
+		})
+		analytics.TotalCourses++
+		switch row.Status {
+		case domain.CourseStatusPublished:
+			analytics.PublishedCourses++
+		case domain.CourseStatusDraft:
+			analytics.DraftCourses++
+		}
+	}
+
+	// Headline totals + unique learners, straight from enrollments.
+	type totalsRow struct {
+		ActiveEnrollments    int `gorm:"column:active_enrollments"`
+		CompletedEnrollments int `gorm:"column:completed_enrollments"`
+		WithdrawnEnrollments int `gorm:"column:withdrawn_enrollments"`
+		UniqueLearners       int `gorm:"column:unique_learners"`
+	}
+	var totals totalsRow
+	err = db.Raw(`
+		SELECT COUNT(*) FILTER (WHERE e.status = 'active')    AS active_enrollments,
+		       COUNT(*) FILTER (WHERE e.status = 'completed') AS completed_enrollments,
+		       COUNT(*) FILTER (WHERE e.status IN ('withdrawn','cancelled','refunded')) AS withdrawn_enrollments,
+		       COUNT(DISTINCT e.learner_id)                  AS unique_learners
+		FROM enrollments e
+		JOIN courses c ON c.id = e.course_id
+		WHERE c.educator_id = ? AND c.deleted_at IS NULL AND e.deleted_at IS NULL`,
+		educatorID).Scan(&totals).Error
+	if err != nil {
+		return nil, err
+	}
+	analytics.ActiveEnrollments = totals.ActiveEnrollments
+	analytics.CompletedEnrollments = totals.CompletedEnrollments
+	analytics.WithdrawnEnrollments = totals.WithdrawnEnrollments
+	analytics.UniqueLearners = totals.UniqueLearners
+
+	// Weekly enrollment trend for the last 12 weeks (enrolled_at buckets).
+	type trendRow struct {
+		WeekStart   string `gorm:"column:week_start"`
+		Enrollments int    `gorm:"column:enrollments"`
+	}
+	var trendRows []trendRow
+	err = db.Raw(`
+		SELECT to_char(date_trunc('week', e.enrolled_at), 'YYYY-MM-DD') AS week_start,
+		       COUNT(*) AS enrollments
+		FROM enrollments e
+		JOIN courses c ON c.id = e.course_id
+		WHERE c.educator_id = ? AND c.deleted_at IS NULL AND e.deleted_at IS NULL
+		  AND e.enrolled_at >= date_trunc('week', now()) - interval '11 weeks'
+		GROUP BY 1
+		ORDER BY 1`, educatorID).Scan(&trendRows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	// Fill every week in the window so the chart has no gaps.
+	byWeek := make(map[string]int, len(trendRows))
+	for _, row := range trendRows {
+		byWeek[row.WeekStart] = row.Enrollments
+	}
+	// Monday of the current week (Postgres date_trunc('week') is Monday).
+	now := time.Now().UTC()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	daysSinceMonday := (int(today.Weekday()) + 6) % 7
+	thisMonday := today.AddDate(0, 0, -daysSinceMonday)
+	for i := 11; i >= 0; i-- {
+		weekStart := thisMonday.AddDate(0, 0, -i*7).Format("2006-01-02")
+		analytics.EnrollmentTrend = append(analytics.EnrollmentTrend, domain.EducatorTrendPoint{
+			WeekStart:   weekStart,
+			Enrollments: byWeek[weekStart],
+		})
+	}
+
+	return analytics, nil
+}

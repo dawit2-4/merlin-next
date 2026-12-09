@@ -470,3 +470,41 @@ type CourseEntitlement struct {
 func (CourseEntitlement) TableName() string {
 	return "course_entitlements"
 }
+
+// EducatorCourseAnalytics is the per-course enrollment breakdown for an
+// educator's analytics view. Every figure is a real count from the
+// enrollments table — nothing is estimated.
+type EducatorCourseAnalytics struct {
+	CourseID             uuid.UUID `json:"course_id"`
+	Title                string    `json:"title"`
+	Status               string    `json:"status"`
+	Price                *float64  `json:"price,omitempty"`
+	Currency             string    `json:"currency,omitempty"`
+	ActiveEnrollments    int       `json:"active_enrollments"`
+	CompletedEnrollments int       `json:"completed_enrollments"`
+	WithdrawnEnrollments int       `json:"withdrawn_enrollments"`
+	TotalEnrollments     int       `json:"total_enrollments"`
+}
+
+// EducatorTrendPoint is one week of the enrollment trend (enrolled_at
+// bucketed by ISO week, Monday start).
+type EducatorTrendPoint struct {
+	WeekStart  string `json:"week_start"`
+	Enrollments int   `json:"enrollments"`
+}
+
+// EducatorAnalytics aggregates real enrollment data across all courses
+// owned by an educator. There is deliberately no revenue/earnings field:
+// no payment provider is integrated, so no money has ever changed hands —
+// inventing figures here would be fake data.
+type EducatorAnalytics struct {
+	TotalCourses          int                        `json:"total_courses"`
+	PublishedCourses      int                        `json:"published_courses"`
+	DraftCourses          int                        `json:"draft_courses"`
+	ActiveEnrollments     int                        `json:"active_enrollments"`
+	CompletedEnrollments  int                        `json:"completed_enrollments"`
+	WithdrawnEnrollments  int                        `json:"withdrawn_enrollments"`
+	UniqueLearners        int                        `json:"unique_learners"`
+	Courses               []EducatorCourseAnalytics  `json:"courses"`
+	EnrollmentTrend       []EducatorTrendPoint       `json:"enrollment_trend"`
+}

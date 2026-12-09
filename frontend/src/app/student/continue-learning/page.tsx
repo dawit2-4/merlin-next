@@ -144,11 +144,23 @@ export default function StudentContinueLearningPage() {
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center py-16">
-            <div className="animate-pulse h-8 w-32 rounded-full bg-slate-200" />
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="animate-pulse overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white"
+              >
+                <div className="h-40 bg-slate-100" />
+                <div className="space-y-3 px-5 py-4">
+                  <div className="h-4 w-2/3 rounded bg-slate-100" />
+                  <div className="h-3 w-1/3 rounded bg-slate-100" />
+                  <div className="h-2 w-full rounded-full bg-slate-100" />
+                </div>
+              </div>
+            ))}
           </div>
         ) : error ? (
-          <div className="rounded-[12px] bg-white border border-[#E2E8F0] p-6 text-sm text-slate-600">
+          <div className="rounded-[12px] border border-red-100 bg-red-50 p-6 text-sm text-red-600">
             Could not load your courses: {error}
           </div>
         ) : (

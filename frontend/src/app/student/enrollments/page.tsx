@@ -8,7 +8,44 @@ import { EmptyState, ProgressBar } from "@/features/course/components";
 import type { Course, Enrollment } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
 import Link from "next/link";
-import { Play, ArrowRight, Building2, User } from "lucide-react";
+import {
+  Play,
+  ArrowRight,
+  Award,
+  BookOpen,
+  Building2,
+  Clock,
+  GraduationCap,
+  User,
+} from "lucide-react";
+import { useCourseCoverUrl } from "@/features/course/useCourseCoverUrl";
+
+/** Cover banner for an enrollment card — real cover when the learner can
+    access it, otherwise the themed placeholder. */
+const EnrollmentCover: React.FC<{ course?: Course }> = ({ course }) => {
+  const coverUrl = useCourseCoverUrl(course?.thumbnail_storage_key);
+  return (
+    <div className="relative h-28 overflow-hidden bg-gradient-to-br from-[#FFF7ED] via-[#F8FAFC] to-[#E2E8F0]">
+      {coverUrl ? (
+        // Covers are fetched as authenticated blobs (object URLs), which
+        // the Next image optimizer cannot process — plain img is correct.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={coverUrl}
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      ) : (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/80 shadow-sm ring-1 ring-[#E2E8F0]">
+            <BookOpen className="h-5 w-5 text-[#C2410C]" />
+          </div>
+        </div>
+      )}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent" />
+    </div>
+  );
+};
 
 export default function StudentEnrollmentsPage() {
   const { isAuthenticated, activeRole } = useAuth();
@@ -136,22 +173,47 @@ export default function StudentEnrollmentsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
-        <div className="animate-pulse h-8 w-32 rounded-full bg-slate-200" />
+      <div className="min-h-screen bg-[#F8FAFC]">
+        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="animate-pulse overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white"
+              >
+                <div className="h-28 bg-slate-100" />
+                <div className="space-y-3 px-5 py-4">
+                  <div className="h-3 w-20 rounded-full bg-slate-100" />
+                  <div className="h-4 w-3/4 rounded bg-slate-100" />
+                  <div className="h-3 w-1/2 rounded bg-slate-100" />
+                  <div className="h-2 rounded-full bg-slate-100" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
-      <header className="bg-white border-b border-[#E2E8F0] sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <h1 className="text-2xl font-bold text-slate-900 font-heading">
-            My Enrollments
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Your courses and learning progress
-          </p>
+      <header className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-white/90 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-4 sm:px-6 lg:px-8">
+          <span className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-[#FFF7ED] ring-1 ring-[#FF7A00]/20">
+            <GraduationCap className="h-5 w-5 text-[#C2410C]" />
+          </span>
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#C2410C]">
+              Learner Workspace
+            </p>
+            <h1 className="text-xl font-bold tracking-tight text-[#1E293B] sm:text-2xl">
+              My Enrollments
+            </h1>
+            <p className="text-sm text-[#64748B]">
+              Your courses and learning progress
+            </p>
+          </div>
         </div>
       </header>
 
@@ -195,21 +257,22 @@ export default function StudentEnrollmentsPage() {
 
         {enrollments.length === 0 ? (
           <EmptyState
-            icon={<span className="w-12 h-12 text-slate-300">📚</span>}
+            icon={<BookOpen className="h-10 w-10" />}
             title="No enrollments yet"
             description="Browse courses and enroll to start learning."
             action={
               <Link
                 href={ROUTES.COURSES}
-                className="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold hover:bg-primary-hover transition-colors"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] bg-[#FF7A00] text-[#1E293B] text-sm font-bold hover:bg-[#FF8C1A] transition-colors"
               >
                 Browse Courses
+                <ArrowRight className="h-4 w-4" />
               </Link>
             }
           />
         ) : visibleEnrollments.length === 0 ? (
           <EmptyState
-            icon={<span className="w-12 h-12 text-slate-300">📚</span>}
+            icon={<BookOpen className="h-10 w-10" />}
             title={
               activeTab === "active"
                 ? "No active enrollments"
@@ -223,9 +286,10 @@ export default function StudentEnrollmentsPage() {
             action={
               <Link
                 href={ROUTES.COURSES}
-                className="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold hover:bg-primary-hover transition-colors"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] bg-[#FF7A00] text-[#1E293B] text-sm font-bold hover:bg-[#FF8C1A] transition-colors"
               >
                 Browse Courses
+                <ArrowRight className="h-4 w-4" />
               </Link>
             }
           />
@@ -236,43 +300,49 @@ export default function StudentEnrollmentsPage() {
               return (
               <div
                 key={enrollment.id}
-                className="bg-white rounded-[12px] border border-[#E2E8F0] shadow-sm overflow-hidden hover:shadow-md transition-shadow"
+                className="group flex flex-col overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[#CBD5E1] hover:shadow-lg"
               >
-                <div className="px-6 sm:px-8 py-5">
-                  <div className="flex items-center justify-between mb-3">
+                <EnrollmentCover course={course} />
+                <div className="flex flex-1 flex-col px-5 py-4 sm:px-6">
+                  <div className="mb-3 flex items-center justify-between gap-2">
                     <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ring-1 ${
                         enrollment.status === "completed"
-                          ? "bg-emerald-50 text-emerald-600"
-                          : "bg-blue-50 text-blue-600"
+                          ? "bg-[#059669]/10 text-[#059669] ring-[#059669]/30"
+                          : "bg-[#4F46E5]/10 text-[#4F46E5] ring-[#4F46E5]/25"
                       }`}
                     >
+                      {enrollment.status === "completed" ? (
+                        <Award className="h-3 w-3" />
+                      ) : (
+                        <Clock className="h-3 w-3" />
+                      )}
                       {enrollment.status}
                     </span>
-                    <span className="text-xs font-medium text-slate-400">
+                    <span className="text-xs font-bold text-[#1E293B]">
                       {enrollment.progress}%
                     </span>
                   </div>
-                  <h3 className="text-base font-bold text-slate-900 mb-1">
+                  <h3 className="mb-1 line-clamp-2 text-base font-bold leading-snug text-[#1E293B] transition-colors group-hover:text-[#C2410C]">
                     {course?.title || "Course unavailable"}
                   </h3>
                   {(course?.educator_name || course?.institution_name) && (
-                    <div className="mb-3 space-y-1 text-xs text-slate-500">
+                    <div className="mb-3 space-y-1 text-xs text-[#64748B]">
                       {course.educator_name && (
                         <p className="flex items-center gap-1.5">
-                          <User className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <User className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" />
                           {course.educator_name}
                         </p>
                       )}
                       {course.institution_name && (
                         <p className="flex items-center gap-1.5">
-                          <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <Building2 className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" />
                           {course.institution_name}
                         </p>
                       )}
                     </div>
                   )}
-                  <p className="text-xs text-slate-500 mb-4">
+                  <p className="mb-4 text-xs text-[#94A3B8]">
                     Enrolled{" "}
                     <time dateTime={enrollment.enrolled_at}>
                       {new Date(enrollment.enrolled_at).toLocaleDateString()}

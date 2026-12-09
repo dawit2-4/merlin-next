@@ -6,6 +6,8 @@ import { cn } from "@/utils/cn";
 import { STITCH } from "./stitch";
 import {
   SKILLS_STAGES,
+  SUPPORTED_CURRENCIES,
+  getCurrencySymbol,
   getSkillsStageLabel,
   validateCoverFile,
   validateLearningObjectives,
@@ -305,10 +307,14 @@ export const CourseForm: React.FC<CourseFormProps> = ({
       if (!data.slug.trim()) newErrors.slug = "Slug is required";
       if (!data.description.trim())
         newErrors.description = "Description is required";
-      // Provider: an institution course needs an institution.
-      // Independent courses are supported by the backend (migration
-      // 000023) and skip institution review.
-      if (providerType === "institution" && !data.institution_id) {
+      // Provider: an institution course needs an institution. Only
+      // enforced on create — edit mode cannot change the provider or
+      // institution (UpdateCourseRequest has no such fields).
+      if (
+        mode === "create" &&
+        providerType === "institution" &&
+        !data.institution_id
+      ) {
         newErrors.institution_id = "Institution is required";
       }
       const objectivesError = validateLearningObjectives(objectives);
@@ -468,7 +474,10 @@ export const CourseForm: React.FC<CourseFormProps> = ({
       </FormField>
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        {providerType === "institution" && (
+        {/* Institution is fixed at creation — the edit payload cannot
+            change it, so edit mode shows the provider read-only instead
+            of an empty selector. */}
+        {providerType === "institution" && mode === "create" && (
           <FormField label="Institution" required error={errors.institution_id}>
             <select
               value={data.institution_id}
@@ -782,14 +791,14 @@ export const CourseForm: React.FC<CourseFormProps> = ({
       {accessType === "premium" && (
         <>
           <FormField
-            label="Price (ETB)"
+            label={`Price (${data.currency || "ETB"})`}
             required
             error={errors.price}
-            helperText="A price above 0 makes the course premium. Payment is not available yet, so premium courses cannot be enrolled in."
+            helperText="A price above 0 makes the course premium. The amount is stored as entered — changing the currency does not convert it. Payment is not available yet, so premium courses cannot be enrolled in."
           >
             <div className="relative">
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-[#64748B]">
-                ETB
+                {getCurrencySymbol(data.currency) || data.currency}
               </span>
               <input
                 type="number"
@@ -810,16 +819,29 @@ export const CourseForm: React.FC<CourseFormProps> = ({
             </div>
           </FormField>
 
-          <FormField label="Currency">
+          <FormField
+            label="Currency"
+            helperText="The currency the price is stored in. Existing courses keep their saved currency; prices are never converted."
+          >
             <select
               value={data.currency}
               onChange={(e) => setField("currency", e.target.value)}
               className={inputClass}
               disabled={loading}
             >
-              <option value="ETB">ETB</option>
-              <option value="USD">USD</option>
-              <option value="EUR">EUR</option>
+              {SUPPORTED_CURRENCIES.map((currency) => (
+                <option key={currency.code} value={currency.code}>
+                  {currency.label}
+                </option>
+              ))}
+              {/* A stored currency outside the supported list (older data)
+                  stays selectable so editing never silently rewrites it. */}
+              {data.currency &&
+                !SUPPORTED_CURRENCIES.some(
+                  (c) => c.code === data.currency,
+                ) && (
+                  <option value={data.currency}>{data.currency}</option>
+                )}
             </select>
           </FormField>
         </>

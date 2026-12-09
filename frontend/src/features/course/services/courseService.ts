@@ -24,6 +24,7 @@ import type {
   CreateMaterialRequest,
   CourseEntitlement,
   CourseVersion,
+  EducatorAnalytics,
 } from "@/types/course";
 
 export const courseService = {
@@ -465,6 +466,16 @@ export const courseService = {
 
   async listEnrollments(): Promise<Enrollment[]> {
     const res = await apiRequest<Enrollment[]>("/enrollments", {
+      method: "GET",
+    });
+
+    return res.data!;
+  },
+
+  // -------- Educator analytics --------
+
+  async getMyAnalytics(): Promise<EducatorAnalytics> {
+    const res = await apiRequest<EducatorAnalytics>("/educator/analytics", {
       method: "GET",
     });
 

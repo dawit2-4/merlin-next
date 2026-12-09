@@ -27,6 +27,7 @@ import {
   SlidersHorizontal,
   BookOpen,
   ArrowUpDown,
+  BarChart3,
   Layers,
   Clock,
 } from "lucide-react";
@@ -356,6 +357,15 @@ export default function EducatorCoursesPage() {
                   {stats.inst_pending_review + stats.pending_review}
                 </span>
               </button>
+
+              <Link
+                href={ROUTES.EDUCATOR_ANALYTICS}
+                className={cn(STITCH.secondary, "shrink-0")}
+                title="Enrollment analytics for your courses"
+              >
+                <BarChart3 className="h-4 w-4" />
+                <span className="hidden sm:inline">Analytics</span>
+              </Link>
 
               <Link href={ROUTES.EDUCATOR_COURSE_CREATE} className={cn(STITCH.primary, "shrink-0")}>
                 <Plus className="h-4 w-4" />

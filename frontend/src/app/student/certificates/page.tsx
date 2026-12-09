@@ -8,6 +8,7 @@ import { EmptyState, CertificateView } from "@/features/course/components";
 import type { CourseCertificate } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
 import Link from "next/link";
+import { ArrowRight, Award } from "lucide-react";
 
 export default function StudentCertificatesPage() {
   const { isAuthenticated, activeRole, user } = useAuth();
@@ -84,22 +85,45 @@ export default function StudentCertificatesPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
-        <div className="animate-pulse h-8 w-32 rounded-full bg-slate-200" />
+      <div className="min-h-screen bg-[#F8FAFC]">
+        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="animate-pulse overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white"
+              >
+                <div className="h-40 bg-slate-100" />
+                <div className="space-y-3 px-5 py-4">
+                  <div className="h-4 w-2/3 rounded bg-slate-100" />
+                  <div className="h-3 w-1/3 rounded bg-slate-100" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
-      <header className="bg-white border-b border-[#E2E8F0] sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <h1 className="text-2xl font-bold text-slate-900 font-heading">
-            My Certificates
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Your certificates of completion
-          </p>
+      <header className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-white/90 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-4 sm:px-6 lg:px-8">
+          <span className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-[#FEF3C7] ring-1 ring-[#D97706]/25">
+            <Award className="h-5 w-5 text-[#D97706]" />
+          </span>
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#D97706]">
+              Learner Workspace
+            </p>
+            <h1 className="text-xl font-bold tracking-tight text-[#1E293B] sm:text-2xl">
+              My Certificates
+            </h1>
+            <p className="text-sm text-[#64748B]">
+              Your certificates of completion
+            </p>
+          </div>
         </div>
       </header>
 
@@ -112,15 +136,16 @@ export default function StudentCertificatesPage() {
 
         {certificates.length === 0 ? (
           <EmptyState
-            icon={<span className="w-12 h-12 text-slate-300">🏆</span>}
+            icon={<Award className="h-10 w-10" />}
             title="No certificates yet"
             description="Complete courses to earn certificates of completion."
             action={
               <Link
                 href={ROUTES.COURSES}
-                className="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold hover:bg-primary-hover transition-colors"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] bg-[#FF7A00] text-[#1E293B] text-sm font-bold hover:bg-[#FF8C1A] transition-colors"
               >
                 Browse Courses
+                <ArrowRight className="h-4 w-4" />
               </Link>
             }
           />

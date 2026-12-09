@@ -191,6 +191,12 @@ func NewRouter(cfg *config.Config, db *database.Database) *gin.Engine {
 			courseAdmin.GET("/:id/entitlements", cHandler.ListEntitlements)
 			courseAdmin.GET("/:id/entitlements/:learnerId", cHandler.GetEntitlement)
 
+			// Educator analytics (authenticated; aggregates the caller's own
+			// courses' enrollments — real counts, no revenue figures).
+			educatorAuth := apiV1.Group("/educator")
+			educatorAuth.Use(middleware.Authenticate(jwtManager))
+			educatorAuth.GET("/analytics", cHandler.GetEducatorAnalytics)
+
 			// Enrollment module delivery (authenticated).
 			enrollmentAuth := apiV1.Group("/enrollments")
 			enrollmentAuth.Use(middleware.Authenticate(jwtManager))

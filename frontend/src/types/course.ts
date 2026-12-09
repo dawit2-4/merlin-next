@@ -419,3 +419,40 @@ export interface EnrollmentWithCourse extends Enrollment {
 export interface CertificateWithEnrollment extends CourseCertificate {
   enrollment?: EnrollmentWithCourse;
 }
+
+/** ---------- Educator analytics (GET /educator/analytics) ---------- */
+
+export interface EducatorCourseAnalytics {
+  course_id: string;
+  title: string;
+  status: string;
+  price?: number | null;
+  currency?: string;
+  active_enrollments: number;
+  completed_enrollments: number;
+  withdrawn_enrollments: number;
+  total_enrollments: number;
+}
+
+export interface EducatorTrendPoint {
+  /** ISO date (YYYY-MM-DD) of the Monday starting the week. */
+  week_start: string;
+  enrollments: number;
+}
+
+/**
+ * Real enrollment aggregates for the signed-in educator's own courses.
+ * There are deliberately no revenue/earnings fields — no payment
+ * provider is integrated, so no money has changed hands.
+ */
+export interface EducatorAnalytics {
+  total_courses: number;
+  published_courses: number;
+  draft_courses: number;
+  active_enrollments: number;
+  completed_enrollments: number;
+  withdrawn_enrollments: number;
+  unique_learners: number;
+  courses: EducatorCourseAnalytics[];
+  enrollment_trend: EducatorTrendPoint[];
+}

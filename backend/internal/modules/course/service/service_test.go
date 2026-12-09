@@ -4326,3 +4326,10 @@ func TestUploadWithoutStoreFailsClearly(t *testing.T) {
 		t.Errorf("expected ErrStorageNotConfigured, got %v", err)
 	}
 }
+
+func (m *mockCourseRepo) GetEducatorAnalytics(ctx context.Context, educatorID uuid.UUID) (*domain.EducatorAnalytics, error) {
+	return &domain.EducatorAnalytics{
+		Courses:         []domain.EducatorCourseAnalytics{},
+		EnrollmentTrend: []domain.EducatorTrendPoint{},
+	}, nil
+}

@@ -26,6 +26,26 @@
 
 export type ProviderType = "independent" | "institution";
 
+/**
+ * Currencies a course price can be stored in. The backend stores the
+ * currency code verbatim (courses.currency) and never converts amounts,
+ * so the form must always show the code the educator actually picked —
+ * and an existing course keeps displaying its stored currency.
+ */
+export const SUPPORTED_CURRENCIES = [
+  { code: "ETB", label: "ETB — Ethiopian Birr", symbol: "Br" },
+  { code: "USD", label: "USD — US Dollar", symbol: "$" },
+  { code: "EUR", label: "EUR — Euro", symbol: "€" },
+] as const;
+
+export type SupportedCurrencyCode =
+  (typeof SUPPORTED_CURRENCIES)[number]["code"];
+
+export function getCurrencySymbol(code?: string | null): string {
+  const match = SUPPORTED_CURRENCIES.find((c) => c.code === code);
+  return match?.symbol ?? code ?? "";
+}
+
 /** Skills & Interests age stages (handoff document §4.2). */
 export const SKILLS_STAGES = [
   { id: "stage-1", label: "Stage I", ageRange: "Ages 0–8" },
