@@ -72,6 +72,7 @@ export const CurriculumBuilder: React.FC<{
     file_url: string;
     file_type: string;
   }) => Promise<void>;
+  handleUploadMaterial?: (file: File, title: string) => Promise<void>;
   handleRemoveMaterial: (
     moduleId: string,
     lessonId: string,
@@ -98,6 +99,7 @@ export const CurriculumBuilder: React.FC<{
   onMoveLesson,
   selectedLesson,
   setSelectedLesson,
+  handleUploadMaterial,
   handleCreateMaterial,
   handleRemoveMaterial,
 }) => (
@@ -633,6 +635,7 @@ export const CurriculumBuilder: React.FC<{
           <CourseMaterialForm
             lessonId={selectedLesson.lessonId}
             onCreate={handleCreateMaterial}
+            onUpload={handleUploadMaterial}
             onClose={() => setSelectedLesson(null)}
             initialData={null}
           />

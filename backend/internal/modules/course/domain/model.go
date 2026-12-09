@@ -33,10 +33,54 @@ const (
 
 // Enrollment status constants.
 const (
-	EnrollmentStatusActive   = "active"
+	EnrollmentStatusActive    = "active"
 	EnrollmentStatusCompleted = "completed"
 	EnrollmentStatusCancelled = "cancelled"
 	EnrollmentStatusRefunded  = "refunded"
+	// EnrollmentStatusWithdrawn: the learner explicitly withdrew (P4), or
+	// the 000026 migration withdrew a duplicate active enrollment.
+	// Withdrawn (like completed) frees the single-active-enrollment slot.
+	EnrollmentStatusWithdrawn = "withdrawn"
+)
+
+// Provider type constants (P1). Independent educators own Skills &
+// Interests courses without an institution; institution courses keep
+// institution_id and the institution-review step.
+const (
+	ProviderTypeInstitution = "institution"
+	ProviderTypeIndependent = "independent"
+)
+
+// Skills & Interests stage constants (handoff §4.2).
+const (
+	SkillsStage1 = "stage-1" // Ages 0–8
+	SkillsStage2 = "stage-2" // Ages 9–16
+	SkillsStage3 = "stage-3" // Ages 17–24
+	SkillsStage4 = "stage-4" // Ages 25+
+)
+
+// Course version status constants (P3). Published versions are immutable.
+const (
+	VersionStatusDraft            = "draft"
+	VersionStatusPendingReview    = "pending_review"
+	VersionStatusRevisionRequired = "revision_required"
+	VersionStatusRejected         = "rejected"
+	VersionStatusPublished        = "published"
+	VersionStatusArchived         = "archived"
+)
+
+// Upload status constants (P2).
+const (
+	UploadStatusPending   = "pending"
+	UploadStatusConfirmed = "confirmed"
+	UploadStatusFailed    = "failed"
+	UploadStatusOrphaned  = "orphaned"
+)
+
+// Storage driver constants (P2).
+const (
+	StorageDriverLocal = "local"
+	StorageDriverS3    = "s3"
 )
 
 // CourseCategory represents a global course category (not institution-specific).
@@ -64,8 +108,25 @@ type Course struct {
 	Description      string    `gorm:"type:text;not null" json:"description"`
 	ShortDescription string    `gorm:"type:text" json:"short_description,omitempty"`
 	CategoryID       *uuid.UUID `gorm:"type:uuid;index" json:"category_id,omitempty"`
-	InstitutionID    uuid.UUID `gorm:"type:uuid;not null;index" json:"institution_id"`
+	// InstitutionID is nullable (000023): independent educators have none.
+	// Institution courses must still have one (enforced by the DB check
+	// chk_courses_provider_institution and by CreateCourse validation).
+	InstitutionID    *uuid.UUID `gorm:"type:uuid;index" json:"institution_id,omitempty"`
 	EducatorID       uuid.UUID `gorm:"type:uuid;not null;index" json:"educator_id"`
+	// P1: provider type, Skills stage, learning objectives (<=8), cover
+	// image ("thumbnail") stored in the object store (P2).
+	ProviderType       string   `gorm:"type:varchar(20);not null;default:'institution'" json:"provider_type"`
+	SkillsStage        string   `gorm:"type:varchar(20)" json:"skills_stage,omitempty"`
+	LearningObjectives []string `gorm:"type:jsonb;serializer:json" json:"learning_objectives,omitempty"`
+	ThumbnailStorageKey    string `gorm:"type:varchar(500)" json:"thumbnail_storage_key,omitempty"`
+	ThumbnailStorageDriver string `gorm:"type:varchar(20)" json:"thumbnail_storage_driver,omitempty"`
+	ThumbnailChecksum      string `gorm:"type:varchar(64)" json:"thumbnail_checksum,omitempty"`
+	ThumbnailFileType      string `gorm:"type:varchar(100)" json:"thumbnail_file_type,omitempty"`
+	ThumbnailFileSize      int64  `gorm:"type:bigint;not null;default:0" json:"thumbnail_file_size,omitempty"`
+	ThumbnailUploadStatus  string `gorm:"type:varchar(20);not null;default:'confirmed'" json:"thumbnail_upload_status,omitempty"`
+	// P3: pointers to the current (editable draft) and published versions.
+	CurrentVersionID   *uuid.UUID `gorm:"type:uuid;index" json:"current_version_id,omitempty"`
+	PublishedVersionID *uuid.UUID `gorm:"type:uuid;index" json:"published_version_id,omitempty"`
 	// Populated via joins, not stored in DB
 	EducatorName     string    `gorm:"-" json:"educator_name,omitempty"`
 	InstitutionName  string    `gorm:"-" json:"institution_name,omitempty"`
@@ -86,6 +147,21 @@ type Course struct {
 // TableName returns the table name for Course.
 func (Course) TableName() string {
 	return "courses"
+}
+
+// InstitutionIDValue returns the institution ID or uuid.Nil for independent
+// courses (whose institution_id is NULL). Use it wherever the old
+// non-nullable InstitutionID field was passed to a uuid.UUID parameter.
+func (c *Course) InstitutionIDValue() uuid.UUID {
+	if c == nil || c.InstitutionID == nil {
+		return uuid.Nil
+	}
+	return *c.InstitutionID
+}
+
+// IsIndependent reports whether the course is owned by an independent educator.
+func (c *Course) IsIndependent() bool {
+	return c != nil && c.ProviderType == ProviderTypeIndependent
 }
 
 // CourseModule represents a module within a course.
@@ -135,6 +211,13 @@ type Enrollment struct {
 	CompletedAt *time.Time `gorm:"type:timestamptz" json:"completed_at,omitempty"`
 	Progress    int       `gorm:"type:integer;not null;default:0" json:"progress"`
 	Grade       string    `gorm:"type:varchar(10)" json:"grade,omitempty"`
+	// P3: the version the learner enrolled in. Set once at enrollment
+	// (to the course's published version) and never changed afterwards,
+	// so later versions never move existing learners.
+	CourseVersionID *uuid.UUID `gorm:"type:uuid;index" json:"course_version_id,omitempty"`
+	// P4: reason for a withdrawal — learner-initiated ("learner withdrew")
+	// or the 000026 migration cleanup reason for duplicate actives.
+	WithdrawalReason string `gorm:"type:text" json:"withdrawal_reason,omitempty"`
 	CreatedAt   time.Time `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
 	UpdatedAt   time.Time `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
 	DeletedAt   gorm.DeletedAt `gorm:"index" json:"-"`
@@ -205,6 +288,13 @@ type CourseMaterial struct {
 	FileURL   string    `gorm:"type:varchar(500);not null" json:"file_url"`
 	FileType  string    `gorm:"type:varchar(100);not null" json:"file_type"`
 	FileSize  int64     `gorm:"type:bigint;not null;default:0" json:"file_size"`
+	// P2: object-storage metadata. FileURL is the authorized proxy path
+	// (/api/v1/courses/uploads/private/<storage_key>); StorageKey is the
+	// object key, never a public URL.
+	StorageKey    string `gorm:"type:varchar(500)" json:"storage_key,omitempty"`
+	StorageDriver string `gorm:"type:varchar(20);not null;default:'local'" json:"storage_driver,omitempty"`
+	Checksum      string `gorm:"type:varchar(64)" json:"checksum,omitempty"`
+	UploadStatus  string `gorm:"type:varchar(20);not null;default:'confirmed'" json:"upload_status,omitempty"`
 	CreatedAt time.Time `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
 	UpdatedAt time.Time `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
 	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
@@ -223,6 +313,11 @@ type LessonMaterial struct {
 	FileURL   string    `gorm:"type:varchar(500);not null" json:"file_url"`
 	FileType  string    `gorm:"type:varchar(100);not null" json:"file_type"`
 	FileSize  int64     `gorm:"type:bigint;not null;default:0" json:"file_size"`
+	// P2: object-storage metadata (see CourseMaterial).
+	StorageKey    string `gorm:"type:varchar(500)" json:"storage_key,omitempty"`
+	StorageDriver string `gorm:"type:varchar(20);not null;default:'local'" json:"storage_driver,omitempty"`
+	Checksum      string `gorm:"type:varchar(64)" json:"checksum,omitempty"`
+	UploadStatus  string `gorm:"type:varchar(20);not null;default:'confirmed'" json:"upload_status,omitempty"`
 	CreatedAt time.Time `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
 	UpdatedAt time.Time `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
 	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
@@ -246,8 +341,112 @@ type CourseReviewHistory struct {
 	ActorRole      string     `gorm:"type:varchar(50)" json:"actor_role,omitempty"`
 	Decision       string     `gorm:"type:varchar(50)" json:"decision,omitempty"`
 	Feedback       string     `gorm:"type:text" json:"feedback,omitempty"`
+	// P3: the version this decision applies to (NULL for pre-versioning rows).
+	CourseVersionID *uuid.UUID `gorm:"type:uuid;index" json:"course_version_id,omitempty"`
 	CreatedAt      time.Time  `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
 }
+
+// CourseVersion is one immutable-once-published snapshot of a course's
+// content (P3, version-scoped tables, not JSON snapshots). The legacy
+// course_modules / lessons / materials tables remain the editable draft
+// working copy; a version row is created at course creation (v1) and a
+// new draft version is cloned from the published (or rejected) version
+// whenever its content must change. Published versions are never updated.
+type CourseVersion struct {
+	ID            uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	CourseID      uuid.UUID  `gorm:"type:uuid;not null;index" json:"course_id"`
+	VersionNumber int        `gorm:"type:integer;not null" json:"version_number"`
+	Status        string     `gorm:"type:varchar(30);not null;default:'draft'" json:"status"`
+	CreatedBy     *uuid.UUID `gorm:"type:uuid;index" json:"created_by,omitempty"`
+	ReviewedBy    *uuid.UUID `gorm:"type:uuid;index" json:"reviewed_by,omitempty"`
+	ReviewFeedback string    `gorm:"type:text" json:"review_feedback,omitempty"`
+	CreatedAt     time.Time  `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+	UpdatedAt     time.Time  `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
+	DeletedAt     gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+func (CourseVersion) TableName() string { return "course_versions" }
+
+type CourseVersionModule struct {
+	ID              uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	CourseVersionID uuid.UUID `gorm:"type:uuid;not null;index" json:"course_version_id"`
+	SourceModuleID  *uuid.UUID `gorm:"type:uuid;index" json:"source_module_id,omitempty"`
+	Title           string    `gorm:"type:varchar(255);not null" json:"title"`
+	Description     string    `gorm:"type:text" json:"description,omitempty"`
+	OrderIndex      int       `gorm:"type:integer;not null;default:0" json:"order_index"`
+	CreatedAt       time.Time `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+}
+
+func (CourseVersionModule) TableName() string { return "course_version_modules" }
+
+type CourseVersionLesson struct {
+	ID                    uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	CourseVersionModuleID uuid.UUID `gorm:"type:uuid;not null;index" json:"course_version_module_id"`
+	SourceLessonID        *uuid.UUID `gorm:"type:uuid;index" json:"source_lesson_id,omitempty"`
+	Title                 string    `gorm:"type:varchar(255);not null" json:"title"`
+	Content               string    `gorm:"type:text" json:"content,omitempty"`
+	VideoURL              string    `gorm:"type:varchar(500)" json:"video_url,omitempty"`
+	DurationMin           int       `gorm:"type:integer;not null;default:0" json:"duration_min"`
+	OrderIndex            int       `gorm:"type:integer;not null;default:0" json:"order_index"`
+	IsPreview             bool      `gorm:"type:boolean;not null;default:false" json:"is_preview"`
+	CreatedAt             time.Time `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+}
+
+func (CourseVersionLesson) TableName() string { return "course_version_lessons" }
+
+type CourseVersionMaterial struct {
+	ID              uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	CourseVersionID uuid.UUID `gorm:"type:uuid;not null;index" json:"course_version_id"`
+	SourceMaterialID *uuid.UUID `gorm:"type:uuid;index" json:"source_material_id,omitempty"`
+	Title           string    `gorm:"type:varchar(255);not null" json:"title"`
+	FileURL         string    `gorm:"type:varchar(500);not null" json:"file_url"`
+	StorageKey      string    `gorm:"type:varchar(500)" json:"storage_key,omitempty"`
+	StorageDriver   string    `gorm:"type:varchar(20);not null;default:'local'" json:"storage_driver,omitempty"`
+	Checksum        string    `gorm:"type:varchar(64)" json:"checksum,omitempty"`
+	FileType        string    `gorm:"type:varchar(100);not null" json:"file_type"`
+	FileSize        int64     `gorm:"type:bigint;not null;default:0" json:"file_size"`
+	CreatedAt       time.Time `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+}
+
+func (CourseVersionMaterial) TableName() string { return "course_version_materials" }
+
+type CourseVersionLessonMaterial struct {
+	ID                    uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	CourseVersionLessonID uuid.UUID `gorm:"type:uuid;not null;index" json:"course_version_lesson_id"`
+	SourceMaterialID      *uuid.UUID `gorm:"type:uuid;index" json:"source_material_id,omitempty"`
+	Title                 string    `gorm:"type:varchar(255);not null" json:"title"`
+	FileURL               string    `gorm:"type:varchar(500);not null" json:"file_url"`
+	StorageKey            string    `gorm:"type:varchar(500)" json:"storage_key,omitempty"`
+	StorageDriver         string    `gorm:"type:varchar(20);not null;default:'local'" json:"storage_driver,omitempty"`
+	Checksum              string    `gorm:"type:varchar(64)" json:"checksum,omitempty"`
+	FileType              string    `gorm:"type:varchar(100);not null" json:"file_type"`
+	FileSize              int64     `gorm:"type:bigint;not null;default:0" json:"file_size"`
+	CreatedAt             time.Time `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+}
+
+func (CourseVersionLessonMaterial) TableName() string {
+	return "course_version_lesson_materials"
+}
+
+// StorageUpload is the pending-upload ledger (P2): an object stored in the
+// object store but not yet attached to a material. The sweeper deletes
+// rows still 'pending' after 24h together with their objects.
+type StorageUpload struct {
+	ID            uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	StorageKey    string    `gorm:"type:varchar(500);not null;uniqueIndex" json:"storage_key"`
+	StorageDriver string    `gorm:"type:varchar(20);not null;default:'local'" json:"storage_driver"`
+	OwnerType     string    `gorm:"type:varchar(50);not null" json:"owner_type"`
+	OwnerID       *uuid.UUID `gorm:"type:uuid" json:"owner_id,omitempty"`
+	FileName      string    `gorm:"type:varchar(500)" json:"file_name,omitempty"`
+	FileType      string    `gorm:"type:varchar(100)" json:"file_type,omitempty"`
+	FileSize      int64     `gorm:"type:bigint;not null;default:0" json:"file_size"`
+	Checksum      string    `gorm:"type:varchar(64)" json:"checksum,omitempty"`
+	Status        string    `gorm:"type:varchar(20);not null;default:'pending'" json:"status"`
+	CreatedAt     time.Time `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+	UpdatedAt     time.Time `gorm:"type:timestamptz;not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
+}
+
+func (StorageUpload) TableName() string { return "storage_uploads" }
 
 // TableName returns the table name for CourseReviewHistory.
 func (CourseReviewHistory) TableName() string {

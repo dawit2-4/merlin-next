@@ -1,9 +1,17 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Check, ChevronLeft, ChevronRight, Plus, X, XCircle } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Plus, X, XCircle, ImagePlus, Building2, User } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { STITCH } from "./stitch";
+import {
+  SKILLS_STAGES,
+  getSkillsStageLabel,
+  validateCoverFile,
+  validateLearningObjectives,
+  type ProviderType,
+  type SkillsStageId,
+} from "@/features/course/educatorCourse";
 import type {
   CourseLevel,
   CreateCourseRequest,
@@ -69,6 +77,25 @@ export interface CourseFormSubmitOptions {
   submitForReview?: boolean;
   /** Modules planned in the wizard's Curriculum Tree step (create only). */
   plannedModules?: PlannedModule[];
+  /**
+   * Wizard extras captured alongside the form. provider_type,
+   * skills_stage and learning_objectives are sent in the create
+   * payload; the cover file is uploaded after the course exists.
+   */
+  extras?: CourseDraftExtras;
+}
+
+/**
+ * Wizard-only data kept separate from CreateCourseRequest so the
+ * cover File (not JSON-serialisable) never enters the create payload.
+ */
+export interface CourseDraftExtras {
+  providerType: ProviderType;
+  skillsStageId: SkillsStageId | "";
+  learningObjectives: string[];
+  coverFileName: string | null;
+  /** The picked cover file itself, uploaded after the course is created. */
+  coverFile: File | null;
 }
 
 interface CourseFormProps {
@@ -145,6 +172,65 @@ export const CourseForm: React.FC<CourseFormProps> = ({
     0,
   );
 
+  // Wizard-only draft extras (create only — no backend fields exist
+  // for these yet; see CourseDraftExtras). Provider defaults to the
+  // educator's institution when they have one, otherwise independent.
+  const [providerType, setProviderType] = useState<ProviderType>(
+    (initialData?.provider_type as ProviderType | undefined) ??
+      (useWizard && institutions.length === 0 ? "independent" : "institution"),
+  );
+  const [skillsStageId, setSkillsStageId] = useState<SkillsStageId | "">(
+    (initialData?.skills_stage as SkillsStageId | undefined) ?? "",
+  );
+  const [objectives, setObjectives] = useState<string[]>(
+    initialData?.learning_objectives ?? [],
+  );
+  const [objectiveDraft, setObjectiveDraft] = useState("");
+  const [coverFileName, setCoverFileName] = useState<string | null>(null);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
+  const [coverError, setCoverError] = useState<string | null>(null);
+
+  const addObjective = () => {
+    const value = objectiveDraft.trim();
+    if (!value) return;
+    setObjectives((prev) => [...prev, value]);
+    setObjectiveDraft("");
+    if (errors.objectives) {
+      setErrors((prev) => ({ ...prev, objectives: "" }));
+    }
+  };
+
+  const handleCoverChange = (file: File | undefined) => {
+    setCoverError(null);
+    if (!file) return;
+    const error = validateCoverFile(file);
+    if (error) {
+      setCoverError(error);
+      return;
+    }
+    if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
+    setCoverFileName(file.name);
+    setCoverFile(file);
+    setCoverPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const clearCover = () => {
+    if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
+    setCoverFileName(null);
+    setCoverFile(null);
+    setCoverPreviewUrl(null);
+    setCoverError(null);
+  };
+
+  const draftExtras: CourseDraftExtras = {
+    providerType,
+    skillsStageId,
+    learningObjectives: objectives.map((o) => o.trim()).filter(Boolean),
+    coverFileName,
+    coverFile,
+  };
+
   // Sync accessType with price changes
   useEffect(() => {
     if (data.price !== undefined && data.price !== null && data.price > 0) {
@@ -219,8 +305,14 @@ export const CourseForm: React.FC<CourseFormProps> = ({
       if (!data.slug.trim()) newErrors.slug = "Slug is required";
       if (!data.description.trim())
         newErrors.description = "Description is required";
-      if (!data.institution_id)
+      // Provider: an institution course needs an institution.
+      // Independent courses are supported by the backend (migration
+      // 000023) and skip institution review.
+      if (providerType === "institution" && !data.institution_id) {
         newErrors.institution_id = "Institution is required";
+      }
+      const objectivesError = validateLearningObjectives(objectives);
+      if (objectivesError) newErrors.objectives = objectivesError;
       if (accessType === "premium" && (!data.price || data.price <= 0)) {
         newErrors.price = "Price must be greater than 0 for paid courses";
       }
@@ -253,7 +345,14 @@ export const CourseForm: React.FC<CourseFormProps> = ({
       description: data.description.trim(),
       short_description: data.short_description?.trim() || undefined,
       category_id: data.category_id || undefined,
-      institution_id: data.institution_id,
+      institution_id:
+        providerType === "institution" ? data.institution_id : undefined,
+      provider_type: providerType,
+      skills_stage: skillsStageId || undefined,
+      learning_objectives:
+        draftExtras.learningObjectives.length > 0
+          ? draftExtras.learningObjectives
+          : undefined,
       ...(accessType === "premium" && data.price !== undefined && data.price !== null
         ? { price: data.price }
         : { price: 0 }),
@@ -262,7 +361,7 @@ export const CourseForm: React.FC<CourseFormProps> = ({
     };
 
     if (useWizard) {
-      void onSubmit(payload, { submitForReview, plannedModules });
+      void onSubmit(payload, { submitForReview, plannedModules, extras: draftExtras });
     } else {
       void onSubmit(payload);
     }
@@ -369,21 +468,23 @@ export const CourseForm: React.FC<CourseFormProps> = ({
       </FormField>
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        <FormField label="Institution" required error={errors.institution_id}>
-          <select
-            value={data.institution_id}
-            onChange={(e) => setField("institution_id", e.target.value)}
-            className={inputClass}
-            disabled={loading}
-          >
-            <option value="">Select an institution</option>
-            {institutions.map((inst) => (
-              <option key={inst.id} value={inst.id}>
-                {inst.name}
-              </option>
-            ))}
-          </select>
-        </FormField>
+        {providerType === "institution" && (
+          <FormField label="Institution" required error={errors.institution_id}>
+            <select
+              value={data.institution_id}
+              onChange={(e) => setField("institution_id", e.target.value)}
+              className={inputClass}
+              disabled={loading}
+            >
+              <option value="">Select an institution</option>
+              {institutions.map((inst) => (
+                <option key={inst.id} value={inst.id}>
+                  {inst.name}
+                </option>
+              ))}
+            </select>
+          </FormField>
+        )}
 
         <FormField label="Category">
           <select
@@ -417,6 +518,217 @@ export const CourseForm: React.FC<CourseFormProps> = ({
         </FormField>
       </div>
     </>
+  );
+
+  const providerFields = (
+    <div className="space-y-5">
+      {/* Provider type — institutions and independent educators are
+          separate provider types (handoff §5.2). */}
+      <div>
+        <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-[#1E293B]">
+          Who provides this course <span className="ml-1 text-[#DC2626]">*</span>
+        </p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Course provider">
+          <button
+            type="button"
+            onClick={() => setProviderType("institution")}
+            disabled={loading}
+            className={cn(
+              "flex items-start gap-3 rounded-[12px] border-2 p-4 text-left transition-all focus:outline-none focus:ring-2 focus:ring-[#FF7A00]/25",
+              providerType === "institution"
+                ? "border-[#FF7A00] bg-[#FFF7ED]"
+                : "border-[#E2E8F0] bg-white hover:border-[#CBD5E1]",
+              "disabled:cursor-not-allowed disabled:opacity-50",
+            )}
+            aria-pressed={providerType === "institution"}
+          >
+            <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-[#C2410C]" />
+            <span>
+              <span className="block text-sm font-bold text-[#1E293B]">Institution</span>
+              <span className="mt-0.5 block text-xs leading-5 text-[#64748B]">
+                Provided by one of your institutions, through its review workflow.
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setProviderType("independent")}
+            disabled={loading}
+            className={cn(
+              "flex items-start gap-3 rounded-[12px] border-2 p-4 text-left transition-all focus:outline-none focus:ring-2 focus:ring-[#FF7A00]/25",
+              providerType === "independent"
+                ? "border-[#FF7A00] bg-[#FFF7ED]"
+                : "border-[#E2E8F0] bg-white hover:border-[#CBD5E1]",
+              "disabled:cursor-not-allowed disabled:opacity-50",
+            )}
+            aria-pressed={providerType === "independent"}
+          >
+            <User className="mt-0.5 h-5 w-5 shrink-0 text-[#C2410C]" />
+            <span>
+              <span className="block text-sm font-bold text-[#1E293B]">Independent educator</span>
+              <span className="mt-0.5 block text-xs leading-5 text-[#64748B]">
+                You own and provide this course yourself, without an institution.
+              </span>
+            </span>
+          </button>
+        </div>
+        {providerType === "independent" && (
+          <div className="mt-3 flex items-start gap-3 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+            <span className="mt-0.5 text-sm font-bold text-[#1E293B]">i</span>
+            <p className="text-sm leading-6 text-[#475569]">
+              Independent courses skip institution review — they go
+              straight to AdadiNext platform review before publishing.
+            </p>
+          </div>
+        )}
+        {errors.provider && (
+          <p className="mt-2 text-xs text-[#DC2626]">{errors.provider}</p>
+        )}
+      </div>
+
+      {/* Skills & Interests stage (age-based, handoff §4.2). */}
+      <FormField
+        label="Skills Stage"
+        helperText="Skills & Interests placement is by age, not grade. Choose the stage this course is for."
+      >
+        <select
+          value={skillsStageId}
+          onChange={(e) => setSkillsStageId(e.target.value as SkillsStageId | "")}
+          className={inputClass}
+          disabled={loading}
+        >
+          <option value="">No stage selected</option>
+          {SKILLS_STAGES.map((stage) => (
+            <option key={stage.id} value={stage.id}>
+              {stage.label} — {stage.ageRange}
+            </option>
+          ))}
+        </select>
+      </FormField>
+
+      {/* Learning objectives — shown to learners in the preview; no
+          backend field exists yet, so they are kept as draft extras
+          and listed honestly in the review step. */}
+      <div>
+        <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-[#1E293B]">
+          Learning objectives
+        </p>
+        <p className="mb-3 text-xs leading-5 text-[#64748B]">
+          What will learners be able to do after this course? Up to 8
+          objectives, shown in the course preview.
+        </p>
+        {objectives.length > 0 && (
+          <ul className="mb-3 space-y-2">
+            {objectives.map((objective, index) => (
+              <li
+                key={`${objective}-${index}`}
+                className="flex items-center justify-between gap-3 rounded-[8px] bg-[#F8FAFC] px-3 py-2 text-sm text-[#1E293B] ring-1 ring-[#E2E8F0]"
+              >
+                <span className="min-w-0">
+                  <span className="mr-2 font-bold text-[#64748B]">{index + 1}.</span>
+                  {objective}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setObjectives((prev) => prev.filter((_, i) => i !== index))
+                  }
+                  disabled={loading}
+                  className="shrink-0 rounded-[8px] p-1 text-[#64748B] transition hover:text-[#DC2626] disabled:opacity-50"
+                  aria-label={`Remove objective ${objective}`}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={objectiveDraft}
+            onChange={(e) => setObjectiveDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                addObjective();
+              }
+            }}
+            placeholder="e.g. Build a REST API with Go"
+            className={inputClass}
+            disabled={loading || objectives.length >= 8}
+            aria-label="New learning objective"
+            maxLength={200}
+          />
+          <button
+            type="button"
+            onClick={addObjective}
+            disabled={loading || !objectiveDraft.trim() || objectives.length >= 8}
+            className={cn(STITCH.secondary, "shrink-0")}
+          >
+            <Plus className="h-4 w-4" />
+            Add
+          </button>
+        </div>
+        {errors.objectives && (
+          <p className="mt-1 text-xs text-[#DC2626]">{errors.objectives}</p>
+        )}
+      </div>
+
+      {/* Cover image — validated and previewed here, uploaded to the
+          object store (POST /courses/:id/cover) after the course is
+          created. JPEG/PNG/WebP, up to 5 MB. */}
+      <div>
+        <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-[#1E293B]">
+          Cover image
+        </p>
+        {coverPreviewUrl ? (
+          <div className="overflow-hidden rounded-[12px] border border-[#E2E8F0]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={coverPreviewUrl}
+              alt="Course cover preview"
+              className="h-40 w-full object-cover"
+            />
+            <div className="flex items-center justify-between gap-3 bg-white px-4 py-2.5">
+              <p className="min-w-0 truncate text-sm text-[#475569]">{coverFileName}</p>
+              <button
+                type="button"
+                onClick={clearCover}
+                disabled={loading}
+                className="shrink-0 text-sm font-bold text-[#DC2626] hover:underline disabled:opacity-50"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        ) : (
+          <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-8 text-center transition hover:border-[#FF7A00]/50 hover:bg-[#FFF7ED]/50">
+            <ImagePlus className="h-6 w-6 text-[#C2410C]" />
+            <span className="text-sm font-semibold text-[#1E293B]">
+              Choose a cover image
+            </span>
+            <span className="text-xs text-[#64748B]">
+              JPEG, PNG or WebP, up to 5 MB
+            </span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              disabled={loading}
+              onChange={(e) => handleCoverChange(e.target.files?.[0])}
+            />
+          </label>
+        )}
+        {coverError && (
+          <p className="mt-1 text-xs text-[#DC2626]">{coverError}</p>
+        )}
+        <p className="mt-2 text-xs leading-5 text-[#64748B]">
+          The cover is uploaded after the course is created and replaces
+          any previous cover image.
+        </p>
+      </div>
+    </div>
   );
 
   const pricingFields = (
@@ -691,15 +1003,26 @@ export const CourseForm: React.FC<CourseFormProps> = ({
         Check the details below. After creating the course you can add
         modules, lessons, and learning materials from Course Management.
         Educators cannot self-publish — submitting sends the course to
-        your institution for review.
+        {providerType === "independent"
+          ? " AdadiNext platform review."
+          : " your institution for review."}
       </p>
       <dl className="divide-y divide-[#E2E8F0] overflow-hidden rounded-[12px] border border-[#E2E8F0]">
         {[
           ["Title", data.title || "—"],
           ["Slug", data.slug || "—"],
           ["Description", data.description || "—"],
-          ["Institution", institutionName],
+          ["Provider", providerType === "independent" ? "Independent educator" : `Institution — ${institutionName}`],
+          ["Institution", providerType === "institution" ? institutionName : "—"],
           ["Category", categoryName],
+          ["Skills stage", getSkillsStageLabel(skillsStageId || null)],
+          [
+            "Learning objectives",
+            draftExtras.learningObjectives.length === 0
+              ? "None added"
+              : `${draftExtras.learningObjectives.length} objective${draftExtras.learningObjectives.length !== 1 ? "s" : ""}`,
+          ],
+          ["Cover image", coverFileName ?? "None"],
           ["Level", data.level],
           [
             "Access",
@@ -727,6 +1050,37 @@ export const CourseForm: React.FC<CourseFormProps> = ({
           </div>
         ))}
       </dl>
+
+      {draftExtras.learningObjectives.length > 0 && (
+        <div>
+          <h3 className="mb-2 text-sm font-bold text-[#1E293B]">
+            What learners will learn
+          </h3>
+          <ul className="space-y-1.5">
+            {draftExtras.learningObjectives.map((objective, index) => (
+              <li key={`${objective}-${index}`} className="flex items-start gap-2 text-sm text-[#475569]">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" />
+                {objective}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {(draftExtras.learningObjectives.length > 0 ||
+        skillsStageId ||
+        coverFileName) && (
+        <div className="rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+          <p className="text-sm font-bold text-[#1E293B]">
+            Saved with the course
+          </p>
+          <p className="mt-1 text-sm leading-6 text-[#475569]">
+            Skills stage, learning objectives and the cover image are
+            saved with the course — the cover uploads right after the
+            course is created.
+          </p>
+        </div>
+      )}
 
       <div>
         <div className="mb-3 flex flex-wrap items-center gap-3">
@@ -858,6 +1212,12 @@ export const CourseForm: React.FC<CourseFormProps> = ({
         {useWizard && step === 1 && (
           <>
             {basicFields}
+            <div className="border-t border-[#E2E8F0] pt-5">
+              <h3 className="mb-4 text-[18px] leading-[26px] font-bold text-[#1E293B]">
+                Provider &amp; Audience
+              </h3>
+              {providerFields}
+            </div>
             <div className="border-t border-[#E2E8F0] pt-5">
               <h3 className="mb-4 text-[18px] leading-[26px] font-bold text-[#1E293B]">
                 Access &amp; Pricing

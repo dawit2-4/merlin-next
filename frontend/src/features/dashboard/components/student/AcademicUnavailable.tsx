@@ -22,15 +22,15 @@ import { ROUTES } from "@/constants/routes";
  */
 export const ACADEMIC_PROGRAMMES: { name: string; coverage: string }[] = [
   {
-    name: "Adadiko Kids Program",
+    name: "Adadi Kids",
     coverage: "Early Childhood + Grades 1–4 · Skills Stage I, ages 0–8",
   },
   {
-    name: "Adadiko Gamme Program",
+    name: "Adadi Gamme",
     coverage: "Grades 5–8 + Grades 9–10 · Skills Stage II, ages 9–16",
   },
   {
-    name: "Adadiko Gamme G Program",
+    name: "Adadi Gamme G",
     coverage:
       "Grades 11–12 + Higher / Professional / Continuing Education · Skills Stage III, ages 17–24 + Stage IV, ages 25+",
   },

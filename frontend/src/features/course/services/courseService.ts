@@ -23,6 +23,7 @@ import type {
   LessonMaterial,
   CreateMaterialRequest,
   CourseEntitlement,
+  CourseVersion,
 } from "@/types/course";
 
 export const courseService = {
@@ -108,6 +109,74 @@ export const courseService = {
     await apiRequest<null>(`/courses/${courseId}`, {
       method: "DELETE",
     });
+  },
+
+  // -------- Object-storage uploads (P2) --------
+
+  async uploadCourseMaterialFile(
+    courseId: string,
+    file: File,
+  ): Promise<CourseMaterial> {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await apiRequest<CourseMaterial>(
+      `/courses/${courseId}/materials/upload`,
+      { method: "POST", body: form },
+    );
+    return res.data!;
+  },
+
+  async uploadLessonMaterialFile(
+    courseId: string,
+    moduleId: string,
+    lessonId: string,
+    file: File,
+  ): Promise<LessonMaterial> {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await apiRequest<LessonMaterial>(
+      `/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}/materials/upload`,
+      { method: "POST", body: form },
+    );
+    return res.data!;
+  },
+
+  async uploadCourseCover(courseId: string, file: File): Promise<Course> {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await apiRequest<Course>(`/courses/${courseId}/cover`, {
+      method: "POST",
+      body: form,
+    });
+    return res.data!;
+  },
+
+  // -------- Course versions (P3) --------
+
+  async listCourseVersions(courseId: string): Promise<CourseVersion[]> {
+    const res = await apiRequest<CourseVersion[]>(
+      `/courses/${courseId}/versions`,
+      { method: "GET" },
+    );
+    return res.data!;
+  },
+
+  async createNewDraftVersion(courseId: string): Promise<CourseVersion> {
+    const res = await apiRequest<CourseVersion>(
+      `/courses/${courseId}/versions`,
+      { method: "POST" },
+    );
+    return res.data!;
+  },
+
+  // -------- Enrollment withdrawal (P4) --------
+
+  async withdrawEnrollment(enrollmentId: string): Promise<Enrollment> {
+    const res = await apiRequest<Enrollment>(
+      `/enrollments/${enrollmentId}/withdraw`,
+      { method: "POST" },
+    );
+    return res.data!;
   },
 
   async withdrawCourse(courseId: string): Promise<Course> {

@@ -12,11 +12,51 @@ import (
 )
 
 type Config struct {
-	App   AppConfig
-	DB    DBConfig
-	JWT   JWTConfig
-	SMTP  SMTPConfig
-	Admin AdminConfig
+	App     AppConfig
+	DB      DBConfig
+	JWT     JWTConfig
+	SMTP    SMTPConfig
+	Admin   AdminConfig
+	Storage StorageConfig
+}
+
+// StorageConfig is the object-storage configuration (P2). All values come
+// from the environment only; production credentials are provisioned
+// separately and must never be invented or committed. Local development
+// uses the "local" driver (./uploads/private) unless STORAGE_DRIVER=s3,
+// in which case MinIO (see backend/docker-compose.yml) must be configured.
+type StorageConfig struct {
+	// Driver is "local" (default) or "s3".
+	Driver string
+	// LocalRoot is the local-disk store root (default ./uploads/private).
+	LocalRoot string
+	// S3Endpoint is host:port (no scheme), e.g. localhost:9000.
+	S3Endpoint string
+	S3Bucket   string
+	S3AccessKey string
+	S3SecretKey string
+	S3UseSSL   bool
+}
+
+// ValidateStorage fails fast when the s3 driver is selected but its
+// endpoint, bucket, or credentials are empty.
+func (c *StorageConfig) ValidateStorage() error {
+	if c.Driver == "" || c.Driver == "local" {
+		return nil
+	}
+	if c.Driver != "s3" {
+		return fmt.Errorf("STORAGE_DRIVER must be 'local' or 's3', got %q", c.Driver)
+	}
+	if c.S3Endpoint == "" {
+		return errors.New("STORAGE_S3_ENDPOINT is required when STORAGE_DRIVER=s3")
+	}
+	if c.S3Bucket == "" {
+		return errors.New("STORAGE_S3_BUCKET is required when STORAGE_DRIVER=s3")
+	}
+	if c.S3AccessKey == "" || c.S3SecretKey == "" {
+		return errors.New("STORAGE_S3_ACCESS_KEY and STORAGE_S3_SECRET_KEY are required when STORAGE_DRIVER=s3")
+	}
+	return nil
 }
 
 type AppConfig struct {
@@ -109,6 +149,15 @@ func Load() *Config {
 			InitialPassword: getEnv("INITIAL_ADMIN_PASSWORD", "Admin@2026!"),
 			MigrationsDir:   getEnv("MIGRATIONS_DIR", ""),
 		},
+		Storage: StorageConfig{
+			Driver:      getEnv("STORAGE_DRIVER", "local"),
+			LocalRoot:   getEnv("STORAGE_LOCAL_ROOT", "./uploads/private"),
+			S3Endpoint:  getEnv("STORAGE_S3_ENDPOINT", ""),
+			S3Bucket:    getEnv("STORAGE_S3_BUCKET", ""),
+			S3AccessKey: getEnv("STORAGE_S3_ACCESS_KEY", ""),
+			S3SecretKey: getEnv("STORAGE_S3_SECRET_KEY", ""),
+			S3UseSSL:    getEnv("STORAGE_S3_USE_SSL", "false") == "true",
+		},
 	}
 }
 
@@ -127,7 +176,7 @@ func (c *Config) Validate() error {
 		return errors.New("database host, user, and name are required")
 	}
 
-	return nil
+	return c.Storage.ValidateStorage()
 }
 
 func getEnv(key, defaultVal string) string {

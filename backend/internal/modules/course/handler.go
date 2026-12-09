@@ -2,6 +2,7 @@ package course
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -17,7 +18,15 @@ import (
 // Handler handles HTTP requests for course management.
 type Handler struct {
 	service service.Service
+	// storeFallback, when true, lets ServePrivateFile stream objects from
+	// the object store (S3/MinIO) when they are not on local disk. The
+	// router enables it only when STORAGE_DRIVER=s3; with the local driver
+	// every object is a file under ./uploads/private already.
+	storeFallback bool
 }
+
+// EnableStoreFallback turns on object-store streaming in ServePrivateFile.
+func (h *Handler) EnableStoreFallback() { h.storeFallback = true }
 
 // NewHandler constructs a new course Handler.
 func NewHandler(service service.Service) *Handler {
@@ -180,11 +189,14 @@ type listPendingReviewResponse struct {
 
 type createCourseRequest struct {
 	Title            string     `json:"title" binding:"required"`
+	ProviderType     string     `json:"provider_type"`
+	SkillsStage      string     `json:"skills_stage"`
+	LearningObjectives []string `json:"learning_objectives"`
 	Slug             string     `json:"slug" binding:"required"`
 	Description      string     `json:"description" binding:"required"`
 	ShortDescription string     `json:"short_description"`
 	CategoryID       *uuid.UUID `json:"category_id"`
-	InstitutionID    uuid.UUID  `json:"institution_id" binding:"required"`
+	InstitutionID    *uuid.UUID `json:"institution_id"`
 	Price            *float64   `json:"price"`
 	Currency         string     `json:"currency"`
 	Level            string     `json:"level"`
@@ -192,6 +204,8 @@ type createCourseRequest struct {
 
 type updateCourseRequest struct {
 	Title            string     `json:"title"`
+	SkillsStage      string     `json:"skills_stage"`
+	LearningObjectives []string `json:"learning_objectives"`
 	Slug             string     `json:"slug"`
 	Description      string     `json:"description"`
 	ShortDescription string     `json:"short_description"`
@@ -319,6 +333,9 @@ func (h *Handler) CreateCourse(c *gin.Context) {
 		ShortDescription: req.ShortDescription,
 		CategoryID:       req.CategoryID,
 		InstitutionID:    req.InstitutionID,
+		ProviderType:     req.ProviderType,
+		SkillsStage:      req.SkillsStage,
+		LearningObjectives: req.LearningObjectives,
 		Price:            req.Price,
 		Currency:         req.Currency,
 		Level:            req.Level,
@@ -328,6 +345,14 @@ func (h *Handler) CreateCourse(c *gin.Context) {
 	if err != nil {
 		if errors.Is(err, service.ErrEducatorNotInInstitution) {
 			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrDuplicateSlug) {
+			response.Error(c, http.StatusConflict, "Course slug is already in use", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrInvalidProviderType) || errors.Is(err, service.ErrInvalidSkillsStage) || errors.Is(err, service.ErrInvalidLearningObjectives) {
+			response.Error(c, http.StatusBadRequest, "Invalid course data", err.Error())
 			return
 		}
 		response.Error(c, http.StatusInternalServerError, "Failed to create course", err.Error())
@@ -395,14 +420,16 @@ func (h *Handler) UpdateCourse(c *gin.Context) {
 	}
 
 	input := service.UpdateCourseInput{
-		Title:            req.Title,
-		Slug:             req.Slug,
-		Description:      req.Description,
-		ShortDescription: req.ShortDescription,
-		CategoryID:       req.CategoryID,
-		Price:            req.Price,
-		Currency:         req.Currency,
-		Level:            req.Level,
+		Title:              req.Title,
+		Slug:               req.Slug,
+		Description:        req.Description,
+		ShortDescription:   req.ShortDescription,
+		CategoryID:         req.CategoryID,
+		SkillsStage:        req.SkillsStage,
+		LearningObjectives: req.LearningObjectives,
+		Price:              req.Price,
+		Currency:           req.Currency,
+		Level:              req.Level,
 	}
 
 	course, err := h.service.UpdateCourse(c.Request.Context(), userID, courseID, input)
@@ -1137,8 +1164,8 @@ func (h *Handler) EnrollInCourse(c *gin.Context) {
 			response.Error(c, http.StatusBadRequest, "Course not published", err.Error())
 			return
 		}
-		if errors.Is(err, service.ErrDuplicateEnrollment) {
-			response.Error(c, http.StatusConflict, "Duplicate enrollment", err.Error())
+		if errors.Is(err, service.ErrAlreadyActivelyEnrolled) || errors.Is(err, service.ErrDuplicateEnrollment) {
+			response.Error(c, http.StatusConflict, "Already actively enrolled", err.Error())
 			return
 		}
 		if errors.Is(err, service.ErrPaymentNotAvailable) {
@@ -1584,6 +1611,295 @@ func (h *Handler) DeleteLessonMaterial(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Material deleted successfully", nil)
 }
 
+
+// -------- Upload / version / enrollment-withdrawal handlers (P2–P4) --------
+
+// readUploadFile reads the multipart "file" field, enforcing a size cap.
+// The service re-validates size and sniffs the MIME type server-side.
+func readUploadFile(c *gin.Context, maxBytes int64) (service.UploadFileInput, error) {
+	fileHeader, err := c.FormFile("file")
+	if err != nil {
+		return service.UploadFileInput{}, err
+	}
+	if fileHeader.Size <= 0 || fileHeader.Size > maxBytes {
+		return service.UploadFileInput{}, service.ErrInvalidUpload
+	}
+	f, err := fileHeader.Open()
+	if err != nil {
+		return service.UploadFileInput{}, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil {
+		return service.UploadFileInput{}, err
+	}
+	if int64(len(data)) > maxBytes {
+		return service.UploadFileInput{}, service.ErrInvalidUpload
+	}
+	return service.UploadFileInput{FileName: fileHeader.Filename, Data: data, ContentType: fileHeader.Header.Get("Content-Type")}, nil
+}
+
+func mapUploadError(c *gin.Context, err error, action string) {
+	switch {
+	case errors.Is(err, service.ErrCourseNotFound):
+		response.Error(c, http.StatusNotFound, "Course not found", err.Error())
+	case errors.Is(err, service.ErrLessonNotFound):
+		response.Error(c, http.StatusNotFound, "Lesson not found", err.Error())
+	case errors.Is(err, service.ErrInvalidFileType), errors.Is(err, service.ErrInvalidUpload):
+		response.Error(c, http.StatusBadRequest, "Invalid upload", err.Error())
+	case errors.Is(err, service.ErrInvalidStatusTransition):
+		response.Error(c, http.StatusBadRequest, "Course cannot be edited in its current status", err.Error())
+	case errors.Is(err, service.ErrStorageNotConfigured):
+		response.Error(c, http.StatusServiceUnavailable, "Object storage is not configured", err.Error())
+	default:
+		response.Error(c, http.StatusInternalServerError, action, err.Error())
+	}
+}
+
+// UploadCourseMaterialFile godoc
+// @Summary      Upload a course material file
+// @Description  Stores the file in the object store (LocalDisk/MinIO) and creates a course material with its metadata. 50 MB max, MIME allowlist enforced server-side.
+// @Tags         courses
+// @Accept       multipart/form-data
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path string true "Course UUID"
+// @Param        file formData file true "File to upload"
+// @Success      201 {object} response.Response{data=domain.CourseMaterial}
+// @Router       /courses/{id}/materials/upload [post]
+func (h *Handler) UploadCourseMaterialFile(c *gin.Context) {
+	userID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	courseID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid course ID", "id must be a valid UUID")
+		return
+	}
+	input, err := readUploadFile(c, service.MaxMaterialFileSize)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid upload", err.Error())
+		return
+	}
+	material, err := h.service.UploadCourseMaterialFile(c.Request.Context(), userID, courseID, input)
+	if err != nil {
+		mapUploadError(c, err, "Failed to upload material")
+		return
+	}
+	response.Success(c, http.StatusCreated, "Material uploaded successfully", material)
+}
+
+// UploadLessonMaterialFile godoc
+// @Summary      Upload a lesson material file
+// @Description  Stores the file in the object store and creates a lesson material with its metadata. 50 MB max, MIME allowlist enforced server-side.
+// @Tags         courses
+// @Accept       multipart/form-data
+// @Produce      json
+// @Security     BearerAuth
+// @Param        lessonId path string true "Lesson UUID"
+// @Param        file formData file true "File to upload"
+// @Success      201 {object} response.Response{data=domain.LessonMaterial}
+// @Router       /courses/{id}/modules/{moduleId}/lessons/{lessonId}/materials/upload [post]
+func (h *Handler) UploadLessonMaterialFile(c *gin.Context) {
+	userID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	lessonID, err := parseUUIDParam(c, "lessonId")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid lesson ID", "lessonId must be a valid UUID")
+		return
+	}
+	input, err := readUploadFile(c, service.MaxMaterialFileSize)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid upload", err.Error())
+		return
+	}
+	material, err := h.service.UploadLessonMaterialFile(c.Request.Context(), userID, lessonID, input)
+	if err != nil {
+		mapUploadError(c, err, "Failed to upload material")
+		return
+	}
+	response.Success(c, http.StatusCreated, "Material uploaded successfully", material)
+}
+
+// UploadCourseCover godoc
+// @Summary      Upload a course cover image
+// @Description  Stores a cover image (JPEG/PNG/WebP, max 5 MB) and replaces any previous cover object.
+// @Tags         courses
+// @Accept       multipart/form-data
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path string true "Course UUID"
+// @Param        file formData file true "Cover image"
+// @Success      200 {object} response.Response{data=domain.Course}
+// @Router       /courses/{id}/cover [post]
+func (h *Handler) UploadCourseCover(c *gin.Context) {
+	userID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	courseID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid course ID", "id must be a valid UUID")
+		return
+	}
+	input, err := readUploadFile(c, service.MaxCoverFileSize)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid upload", err.Error())
+		return
+	}
+	course, err := h.service.UploadCourseCover(c.Request.Context(), userID, courseID, input)
+	if err != nil {
+		mapUploadError(c, err, "Failed to upload cover image")
+		return
+	}
+	response.Success(c, http.StatusOK, "Cover image uploaded successfully", course)
+}
+
+// ListCourseVersions lists a course's versions (P3). Published courses are
+// public; unpublished courses use the same inspect audience as GetCourse.
+func (h *Handler) ListCourseVersions(c *gin.Context) {
+	userID, _ := getUserID(c)
+	courseID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid course ID", "id must be a valid UUID")
+		return
+	}
+	versions, err := h.service.ListCourseVersions(c.Request.Context(), courseID, userID)
+	if err != nil {
+		if errors.Is(err, service.ErrCourseNotFound) {
+			response.Error(c, http.StatusNotFound, "Course not found", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to list course versions", err.Error())
+		return
+	}
+	response.Success(c, http.StatusOK, "Course versions retrieved successfully", versions)
+}
+
+// GetCourseVersion returns one version of a course (P3).
+func (h *Handler) GetCourseVersion(c *gin.Context) {
+	userID, _ := getUserID(c)
+	courseID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid course ID", "id must be a valid UUID")
+		return
+	}
+	versionID, err := parseUUIDParam(c, "versionId")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid version ID", "versionId must be a valid UUID")
+		return
+	}
+	version, err := h.service.GetCourseVersion(c.Request.Context(), courseID, versionID, userID)
+	if err != nil {
+		if errors.Is(err, service.ErrCourseNotFound) || errors.Is(err, service.ErrVersionNotFound) {
+			response.Error(c, http.StatusNotFound, "Course version not found", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to retrieve course version", err.Error())
+		return
+	}
+	response.Success(c, http.StatusOK, "Course version retrieved successfully", version)
+}
+
+// CreateNewDraftVersion clones the published (or rejected) version into a
+// new draft version (P3). The source version is never modified.
+func (h *Handler) CreateNewDraftVersion(c *gin.Context) {
+	userID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	courseID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid course ID", "id must be a valid UUID")
+		return
+	}
+	version, err := h.service.CreateNewDraftVersion(c.Request.Context(), userID, courseID)
+	if err != nil {
+		if errors.Is(err, service.ErrCourseNotFound) {
+			response.Error(c, http.StatusNotFound, "Course not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrInvalidStatusTransition) || errors.Is(err, service.ErrNoVersionToClone) {
+			response.Error(c, http.StatusBadRequest, "Cannot create a new draft version", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to create draft version", err.Error())
+		return
+	}
+	response.Success(c, http.StatusCreated, "Draft version created successfully", version)
+}
+
+// WithdrawEnrollment withdraws the caller's own active enrollment (P4),
+// freeing the single-active-enrollment slot.
+func (h *Handler) WithdrawEnrollment(c *gin.Context) {
+	userID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	enrollmentID, err := parseUUIDParam(c, "enrollmentId")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid enrollment ID", "enrollmentId must be a valid UUID")
+		return
+	}
+	enrollment, err := h.service.WithdrawEnrollment(c.Request.Context(), userID, enrollmentID)
+	if err != nil {
+		if errors.Is(err, service.ErrNotEnrolled) {
+			response.Error(c, http.StatusNotFound, "Enrollment not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrEnrollmentNotActive) {
+			response.Error(c, http.StatusBadRequest, "Enrollment is not active", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to withdraw enrollment", err.Error())
+		return
+	}
+	response.Success(c, http.StatusOK, "Enrollment withdrawn successfully", enrollment)
+}
+
+// ListDuplicateActiveEnrollments returns the pre-000026 duplicate report
+// (admin only). See backend/db/migrations/000026_duplicate_active_enrollments_report.sql.
+func (h *Handler) ListDuplicateActiveEnrollments(c *gin.Context) {
+	userID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	dups, err := h.service.ListDuplicateActiveEnrollments(c.Request.Context(), userID)
+	if err != nil {
+		if errors.Is(err, service.ErrUnauthorized) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to list duplicate enrollments", err.Error())
+		return
+	}
+	response.Success(c, http.StatusOK, "Duplicate active enrollments retrieved successfully", dups)
+}
+
+// CleanupOrphanUploads runs the orphan-upload sweeper (admin only): pending
+// uploads older than 24h are deleted together with their objects.
+func (h *Handler) CleanupOrphanUploads(c *gin.Context) {
+	removed, err := h.service.CleanupOrphanUploads(c.Request.Context())
+	if err != nil {
+		if errors.Is(err, service.ErrStorageNotConfigured) {
+			response.Error(c, http.StatusServiceUnavailable, "Object storage is not configured", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to clean up orphan uploads", err.Error())
+		return
+	}
+	response.Success(c, http.StatusOK, "Orphan upload cleanup completed", map[string]int{"removed": removed})
+}
+
 // ServePrivateFile serves files from the private uploads directory with authentication and authorization.
 // Only accessible to users who have access to the course content (enrolled, educator, or admin).
 // Expected file path format: courses/{courseId}/materials/{materialId} or courses/{courseId}/lessons/{lessonId}/materials/{materialId}
@@ -1673,6 +1989,31 @@ func (h *Handler) ServePrivateFile(c *gin.Context) {
 	info, err := os.Stat(absFullPath)
 	if err != nil {
 		if os.IsNotExist(err) {
+			// S3/MinIO driver: the object is not on local disk. Stream it
+			// from the object store through the same authorization the
+			// service already checked above (GetPrivateObject re-checks
+			// CanViewCourseContent / preview). No presigned public URL.
+			if h.storeFallback {
+				reader, contentType, objErr := h.service.GetPrivateObject(c.Request.Context(), userID, filePath)
+				if objErr != nil {
+					if errors.Is(objErr, service.ErrCourseNotFound) {
+						response.Error(c, http.StatusNotFound, "File not found", "the requested file does not exist")
+						return
+					}
+					if errors.Is(objErr, service.ErrUnauthorizedContentAccess) {
+						response.Error(c, http.StatusForbidden, "Access denied", "you don't have access to this course content")
+						return
+					}
+					response.Error(c, http.StatusInternalServerError, "Failed to access file", objErr.Error())
+					return
+				}
+				defer reader.Close()
+				c.Header("Content-Type", contentType)
+				if _, copyErr := io.Copy(c.Writer, reader); copyErr != nil {
+					return
+				}
+				return
+			}
 			response.Error(c, http.StatusNotFound, "File not found", "the requested file does not exist")
 			return
 		}

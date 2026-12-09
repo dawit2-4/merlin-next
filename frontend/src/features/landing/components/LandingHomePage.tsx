@@ -529,12 +529,12 @@ export const LandingHomePage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 text-left items-stretch">
-            {/* Programme 1 — Adadiko Kids Program */}
+            {/* Programme 1 — Adadi Kids */}
             <article className="bg-white rounded-3xl p-7 sm:p-8 border border-slate-200/90 shadow-sm flex flex-col">
               <div className="w-12 h-12 rounded-2xl bg-primary-tint flex items-center justify-center text-primary mb-5">
                 <Sparkles className="w-6 h-6" />
               </div>
-              <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">Adadiko Kids Program</h3>
+              <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">Adadi Kids</h3>
               <p className="text-sm text-slate-500 leading-relaxed mt-3 flex-1">
                 Supports early learning, school readiness, and foundational primary
                 education. Covers Early Childhood and Grades 1–4, helping young learners
@@ -556,12 +556,12 @@ export const LandingHomePage: React.FC = () => {
               </div>
             </article>
 
-            {/* Programme 2 — Adadiko Gamme Program */}
+            {/* Programme 2 — Adadi Gamme */}
             <article className="bg-white rounded-3xl p-7 sm:p-8 border border-slate-200/90 shadow-sm flex flex-col">
               <div className="w-12 h-12 rounded-2xl bg-indigo-tint flex items-center justify-center text-indigo-accent mb-5">
                 <BookOpen className="w-6 h-6" />
               </div>
-              <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">Adadiko Gamme Program</h3>
+              <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">Adadi Gamme</h3>
               <p className="text-sm text-slate-500 leading-relaxed mt-3 flex-1">
                 Supports middle and secondary academic development across Grades 5–8 and
                 Grades 9–10. Learners strengthen understanding of mathematics, science,
@@ -583,12 +583,12 @@ export const LandingHomePage: React.FC = () => {
               </div>
             </article>
 
-            {/* Programme 3 — Adadiko Gamme G Program */}
+            {/* Programme 3 — Adadi Gamme G */}
             <article className="bg-white rounded-3xl p-7 sm:p-8 border border-slate-200/90 shadow-sm flex flex-col">
               <div className="w-12 h-12 rounded-2xl bg-emerald-100 flex items-center justify-center text-emerald-600 mb-5">
                 <GraduationCap className="w-6 h-6" />
               </div>
-              <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">Adadiko Gamme G Program</h3>
+              <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">Adadi Gamme G</h3>
               <p className="text-sm text-slate-500 leading-relaxed mt-3 flex-1">
                 Supports advanced academic learning, examination preparation, higher
                 education, professional development, and lifelong learning. Covers Grades

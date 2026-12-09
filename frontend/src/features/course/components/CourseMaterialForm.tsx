@@ -1,8 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
+import { Upload, X } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { STITCH } from "./stitch";
+import {
+  ALLOWED_MATERIAL_MIME_TYPES,
+  MAX_MATERIAL_FILE_SIZE,
+  validateMaterialFile,
+} from "@/features/course/educatorCourse";
 
 interface CourseMaterialFormProps {
   lessonId: string;
@@ -11,6 +17,8 @@ interface CourseMaterialFormProps {
     file_url: string;
     file_type: string;
   }) => void | Promise<void>;
+  /** Real file upload (P2): uploads the picked file to the object store. */
+  onUpload?: (file: File, title: string) => void | Promise<void>;
   onClose: () => void;
   initialData?: {
     title: string;
@@ -22,6 +30,7 @@ interface CourseMaterialFormProps {
 export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
   lessonId,
   onCreate,
+  onUpload,
   onClose,
   initialData,
 }) => {
@@ -35,6 +44,36 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+
+  // Real file upload (P2): the picked file is uploaded to the object
+  // store on submit (POST .../materials/upload); the URL path below
+  // remains for link-only materials when no file is picked.
+  const [pickedFile, setPickedFile] = useState<File | null>(null);
+  const [pickedFileError, setPickedFileError] = useState<string | null>(null);
+
+  const handlePickFile = (file: File | undefined) => {
+    setPickedFileError(null);
+    if (!file) return;
+    const error = validateMaterialFile(file);
+    if (error) {
+      setPickedFile(null);
+      setPickedFileError(error);
+      return;
+    }
+    setPickedFile(file);
+    // Pre-fill the title from the validated file.
+    setData((prev) => ({
+      ...prev,
+      title: prev.title || file.name,
+      file_type: prev.file_type || file.type,
+    }));
+  };
+
+  const formatFileSize = (bytes: number): string => {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
 
   const fileTypes = [
     { label: "PDF", value: "application/pdf" },
@@ -65,7 +104,8 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
       newErrors.title = "Title is required";
     }
 
-    if (!data.file_url.trim()) {
+    // A picked file is uploaded instead of a link; otherwise a URL is required.
+    if (!pickedFile && !data.file_url.trim()) {
       newErrors.file_url = "File URL is required";
     }
 
@@ -83,11 +123,15 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
     setSubmitting(true);
 
     try {
-      await onCreate({
-        title: data.title.trim(),
-        file_url: data.file_url.trim(),
-        file_type: data.file_type.trim(),
-      });
+      if (pickedFile && onUpload) {
+        await onUpload(pickedFile, data.title.trim());
+      } else {
+        await onCreate({
+          title: data.title.trim(),
+          file_url: data.file_url.trim(),
+          file_type: data.file_type.trim(),
+        });
+      }
 
       onClose();
     } catch (error) {
@@ -113,6 +157,60 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
       </h2>
 
       <form onSubmit={handleSubmit} className="space-y-5">
+        {/* Upload a file — validated, then uploaded to the object store. */}
+        <div>
+          <p className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-[#1E293B]">
+            Upload a file
+          </p>
+          {pickedFile ? (
+            <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[#059669]/30 bg-[#059669]/[0.04] px-4 py-3">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-[#1E293B]">
+                  {pickedFile.name}
+                </p>
+                <p className="text-xs text-[#64748B]">
+                  {pickedFile.type} · {formatFileSize(pickedFile.size)} — checked against the backend rules
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPickedFile(null);
+                  setPickedFileError(null);
+                }}
+                className="shrink-0 rounded-[8px] p-1.5 text-[#64748B] transition hover:text-[#DC2626]"
+                aria-label="Remove picked file"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
+            <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-6 text-center transition hover:border-[#FF7A00]/50 hover:bg-[#FFF7ED]/50">
+              <Upload className="h-5 w-5 text-[#C2410C]" />
+              <span className="text-sm font-semibold text-[#1E293B]">
+                Choose a file to upload
+              </span>
+              <span className="text-xs text-[#64748B]">
+                PDF, images, video, audio, Word, ZIP — up to{" "}
+                {MAX_MATERIAL_FILE_SIZE / (1024 * 1024)} MB
+              </span>
+              <input
+                type="file"
+                accept={ALLOWED_MATERIAL_MIME_TYPES.join(",")}
+                className="hidden"
+                onChange={(e) => handlePickFile(e.target.files?.[0])}
+              />
+            </label>
+          )}
+          {pickedFileError && (
+            <p className="mt-1 text-xs text-[#DC2626]">{pickedFileError}</p>
+          )}
+          <p className="mt-2 text-xs leading-5 text-[#64748B]">
+            The file is uploaded to secure storage when you save — up to
+            50 MB. Or leave it empty and add the material by link below.
+          </p>
+        </div>
+
         {/* Title */}
         <div>
           <label className="block text-[11px] font-bold uppercase tracking-wider text-[#1E293B] mb-1.5">
@@ -135,7 +233,7 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
           )}
         </div>
 
-        {/* File URL — URL only: no file upload exists in the backend. */}
+        {/* File URL — only needed when no file is uploaded. */}
         <div>
           <label className="block text-[11px] font-bold uppercase tracking-wider text-[#1E293B] mb-1.5">
             File URL <span className="text-[#DC2626] ml-1">*</span>
@@ -153,8 +251,7 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
           />
 
           <p className="mt-1 text-xs text-[#64748B]">
-            Paste a link to a file or video — file upload is not available
-            yet.
+            Paste a link to a file or video, or upload a file above instead.
           </p>
 
           {errors.file_url && (

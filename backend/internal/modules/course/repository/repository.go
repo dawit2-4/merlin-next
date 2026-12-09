@@ -83,6 +83,9 @@ func (r *GormCourseRepository) SoftDeleteCategory(ctx context.Context, id uuid.U
 // ---------- Courses ----------
 
 func (r *GormCourseRepository) CreateCourse(ctx context.Context, course *domain.Course) error {
+	if course.LearningObjectives == nil {
+		course.LearningObjectives = []string{}
+	}
 	return r.dbFromCtx(ctx).Create(course).Error
 }
 
@@ -106,14 +109,14 @@ func (r *GormCourseRepository) GetCourseByID(ctx context.Context, id uuid.UUID) 
 	return &course, nil
 }
 
-func (r *GormCourseRepository) GetCourseBySlug(ctx context.Context, institutionID uuid.UUID, slug string) (*domain.Course, error) {
+func (r *GormCourseRepository) GetCourseBySlug(ctx context.Context, slug string) (*domain.Course, error) {
 	var course domain.Course
 	err := r.dbFromCtx(ctx).
 		Table("courses c").
 		Select("c.*, u.full_name as educator_name, i.name as institution_name").
 		Joins("LEFT JOIN users u ON u.id = c.educator_id").
 		Joins("LEFT JOIN institutions i ON i.id = c.institution_id").
-		Where("c.deleted_at IS NULL AND LOWER(c.slug) = LOWER(?) AND c.institution_id = ?", slug, institutionID).
+		Where("c.deleted_at IS NULL AND LOWER(c.slug) = LOWER(?)", slug).
 		Scan(&course).Error
 	if err != nil {
 		return nil, err
@@ -125,7 +128,68 @@ func (r *GormCourseRepository) GetCourseBySlug(ctx context.Context, institutionI
 }
 
 func (r *GormCourseRepository) UpdateCourse(ctx context.Context, course *domain.Course) error {
+	if course.LearningObjectives == nil {
+		course.LearningObjectives = []string{}
+	}
 	return r.dbFromCtx(ctx).Save(course).Error
+}
+
+// GetActiveEnrollmentForUpdate returns the learner's active enrollment for
+// the course, locking the row (FOR UPDATE) so a concurrent enroll in the
+// same transaction blocks until this one commits.
+func (r *GormCourseRepository) GetActiveEnrollmentForUpdate(ctx context.Context, courseID, learnerID uuid.UUID) (*domain.Enrollment, error) {
+	var enrollment domain.Enrollment
+	err := r.dbFromCtx(ctx).Set("gorm:query_option", "FOR UPDATE").
+		Where("deleted_at IS NULL AND course_id = ? AND learner_id = ? AND status = ?", courseID, learnerID, domain.EnrollmentStatusActive).
+		First(&enrollment).Error
+	if err != nil {
+		return nil, err
+	}
+	return &enrollment, nil
+}
+
+// ListDuplicateActiveEnrollments returns (course, learner) pairs with more
+// than one active enrollment, enrollment IDs oldest first.
+func (r *GormCourseRepository) ListDuplicateActiveEnrollments(ctx context.Context) ([]domain.DuplicateActiveEnrollment, error) {
+	type row struct {
+		CourseID     uuid.UUID
+		LearnerID    uuid.UUID
+		EnrollmentID uuid.UUID
+	}
+	var rows []row
+	err := r.dbFromCtx(ctx).Raw(`
+		SELECT course_id, learner_id, id AS enrollment_id
+		FROM enrollments
+		WHERE status = 'active' AND deleted_at IS NULL
+		  AND (course_id, learner_id) IN (
+		      SELECT course_id, learner_id FROM enrollments
+		      WHERE status = 'active' AND deleted_at IS NULL
+		      GROUP BY course_id, learner_id HAVING COUNT(*) > 1
+		  )
+		ORDER BY course_id, learner_id, enrolled_at ASC, created_at ASC, id ASC`,
+	).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	byPair := map[string]*domain.DuplicateActiveEnrollment{}
+	var order []string
+	for _, row := range rows {
+		key := row.CourseID.String() + "|" + row.LearnerID.String()
+		dup, ok := byPair[key]
+		if !ok {
+			dup = &domain.DuplicateActiveEnrollment{CourseID: row.CourseID, LearnerID: row.LearnerID}
+			byPair[key] = dup
+			order = append(order, key)
+		}
+		dup.EnrollmentIDs = append(dup.EnrollmentIDs, row.EnrollmentID)
+	}
+	var out []domain.DuplicateActiveEnrollment
+	for _, key := range order {
+		dup := byPair[key]
+		dup.ActiveCount = len(dup.EnrollmentIDs)
+		out = append(out, *dup)
+	}
+	return out, nil
 }
 
 func (r *GormCourseRepository) SoftDeleteCourse(ctx context.Context, id uuid.UUID) error {
@@ -733,4 +797,279 @@ func (r *GormCourseRepository) ListInstitutionPendingReviewCourses(ctx context.C
 	}
 
 	return courses, total, nil
+}
+
+// ---------- Course versions (P3) ----------
+
+func (r *GormCourseRepository) CreateCourseVersion(ctx context.Context, version *domain.CourseVersion) error {
+	return r.dbFromCtx(ctx).Create(version).Error
+}
+
+func (r *GormCourseRepository) GetCourseVersionByID(ctx context.Context, id uuid.UUID) (*domain.CourseVersion, error) {
+	var version domain.CourseVersion
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&version, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &version, nil
+}
+
+func (r *GormCourseRepository) GetPublishedCourseVersion(ctx context.Context, courseID uuid.UUID) (*domain.CourseVersion, error) {
+	var version domain.CourseVersion
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_id = ? AND status = ?", courseID, domain.VersionStatusPublished).First(&version).Error
+	if err != nil {
+		return nil, err
+	}
+	return &version, nil
+}
+
+func (r *GormCourseRepository) GetCurrentCourseVersion(ctx context.Context, courseID uuid.UUID) (*domain.CourseVersion, error) {
+	var course domain.Course
+	if err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&course, "id = ?", courseID).Error; err != nil {
+		return nil, err
+	}
+	if course.CurrentVersionID == nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return r.GetCourseVersionByID(ctx, *course.CurrentVersionID)
+}
+
+func (r *GormCourseRepository) ListCourseVersions(ctx context.Context, courseID uuid.UUID) ([]domain.CourseVersion, error) {
+	var versions []domain.CourseVersion
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_id = ?", courseID).Order("version_number ASC").Find(&versions).Error
+	return versions, err
+}
+
+func (r *GormCourseRepository) UpdateCourseVersion(ctx context.Context, version *domain.CourseVersion) error {
+	return r.dbFromCtx(ctx).Save(version).Error
+}
+
+func (r *GormCourseRepository) CreateCourseVersionModule(ctx context.Context, module *domain.CourseVersionModule) error {
+	return r.dbFromCtx(ctx).Create(module).Error
+}
+
+func (r *GormCourseRepository) CreateCourseVersionLesson(ctx context.Context, lesson *domain.CourseVersionLesson) error {
+	return r.dbFromCtx(ctx).Create(lesson).Error
+}
+
+func (r *GormCourseRepository) CreateCourseVersionMaterial(ctx context.Context, material *domain.CourseVersionMaterial) error {
+	return r.dbFromCtx(ctx).Create(material).Error
+}
+
+func (r *GormCourseRepository) CreateCourseVersionLessonMaterial(ctx context.Context, material *domain.CourseVersionLessonMaterial) error {
+	return r.dbFromCtx(ctx).Create(material).Error
+}
+
+func (r *GormCourseRepository) ListCourseVersionModules(ctx context.Context, versionID uuid.UUID) ([]domain.CourseVersionModule, error) {
+	var modules []domain.CourseVersionModule
+	err := r.dbFromCtx(ctx).Where("course_version_id = ?", versionID).Order("order_index ASC").Find(&modules).Error
+	return modules, err
+}
+
+func (r *GormCourseRepository) ListCourseVersionLessons(ctx context.Context, versionModuleID uuid.UUID) ([]domain.CourseVersionLesson, error) {
+	var lessons []domain.CourseVersionLesson
+	err := r.dbFromCtx(ctx).Where("course_version_module_id = ?", versionModuleID).Order("order_index ASC").Find(&lessons).Error
+	return lessons, err
+}
+
+// SnapshotCourseContent copies a course's legacy working-copy content into
+// a version. Callers only invoke it for a freshly created version.
+func (r *GormCourseRepository) SnapshotCourseContent(ctx context.Context, courseID, versionID uuid.UUID) error {
+	db := r.dbFromCtx(ctx)
+	modules, err := r.ListModulesByCourse(ctx, courseID)
+	if err != nil {
+		return err
+	}
+	for _, m := range modules {
+		vm := &domain.CourseVersionModule{CourseVersionID: versionID, SourceModuleID: &m.ID, Title: m.Title, Description: m.Description, OrderIndex: m.OrderIndex}
+		if err := db.Create(vm).Error; err != nil {
+			return err
+		}
+		lessons, err := r.ListLessonsByModule(ctx, m.ID)
+		if err != nil {
+			return err
+		}
+		for _, l := range lessons {
+			vl := &domain.CourseVersionLesson{CourseVersionModuleID: vm.ID, SourceLessonID: &l.ID, Title: l.Title, Content: l.Content, VideoURL: l.VideoURL, DurationMin: l.DurationMin, OrderIndex: l.OrderIndex, IsPreview: l.IsPreview}
+			if err := db.Create(vl).Error; err != nil {
+				return err
+			}
+			lmats, err := r.ListLessonMaterialsByLesson(ctx, l.ID)
+			if err != nil {
+				return err
+			}
+			for _, lm := range lmats {
+				if err := db.Create(&domain.CourseVersionLessonMaterial{CourseVersionLessonID: vl.ID, SourceMaterialID: &lm.ID, Title: lm.Title, FileURL: lm.FileURL, StorageKey: lm.StorageKey, StorageDriver: lm.StorageDriver, Checksum: lm.Checksum, FileType: lm.FileType, FileSize: lm.FileSize}).Error; err != nil {
+					return err
+				}
+			}
+		}
+	}
+	mats, err := r.ListCourseMaterialsByCourse(ctx, courseID)
+	if err != nil {
+		return err
+	}
+	for _, cm := range mats {
+		if err := db.Create(&domain.CourseVersionMaterial{CourseVersionID: versionID, SourceMaterialID: &cm.ID, Title: cm.Title, FileURL: cm.FileURL, StorageKey: cm.StorageKey, StorageDriver: cm.StorageDriver, Checksum: cm.Checksum, FileType: cm.FileType, FileSize: cm.FileSize}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ReplaceCourseVersionContent deletes a version's existing content and
+// re-snapshots it from the legacy working copy.
+func (r *GormCourseRepository) ReplaceCourseVersionContent(ctx context.Context, courseID, versionID uuid.UUID) error {
+	db := r.dbFromCtx(ctx)
+	if err := db.Where("course_version_id = ?", versionID).Delete(&domain.CourseVersionMaterial{}).Error; err != nil {
+		return err
+	}
+	var moduleIDs []uuid.UUID
+	if err := db.Model(&domain.CourseVersionModule{}).Where("course_version_id = ?", versionID).Pluck("id", &moduleIDs).Error; err != nil {
+		return err
+	}
+	for _, mID := range moduleIDs {
+		var lessonIDs []uuid.UUID
+		if err := db.Model(&domain.CourseVersionLesson{}).Where("course_version_module_id = ?", mID).Pluck("id", &lessonIDs).Error; err != nil {
+			return err
+		}
+		for _, lID := range lessonIDs {
+			if err := db.Where("course_version_lesson_id = ?", lID).Delete(&domain.CourseVersionLessonMaterial{}).Error; err != nil {
+				return err
+			}
+		}
+		if err := db.Where("course_version_module_id = ?", mID).Delete(&domain.CourseVersionLesson{}).Error; err != nil {
+			return err
+		}
+	}
+	if err := db.Where("course_version_id = ?", versionID).Delete(&domain.CourseVersionModule{}).Error; err != nil {
+		return err
+	}
+	return r.SnapshotCourseContent(ctx, courseID, versionID)
+}
+
+// CloneCourseVersionContent copies a source version's version-scoped
+// content into a target version, and repopulates the legacy working-copy
+// tables from the source version so the new draft is editable through the
+// existing module/lesson APIs. The source version is never modified.
+// Legacy working-copy rows are replaced: existing legacy modules/lessons
+// for the course are soft-deleted first, because the new draft version is
+// the course's new working copy.
+func (r *GormCourseRepository) CloneCourseVersionContent(ctx context.Context, sourceVersionID, targetVersionID uuid.UUID) error {
+	db := r.dbFromCtx(ctx)
+	target, err := r.GetCourseVersionByID(ctx, targetVersionID)
+	if err != nil {
+		return err
+	}
+	// Replace the legacy working copy with the source version's content.
+	// Soft-delete only modules/lessons/materials here (never the course
+	// row itself, and never enrollments / progress / certificates /
+	// reviews / review history), using the caller's transaction.
+	now := time.Now()
+	if err := db.Model(&domain.CourseMaterial{}).Where("course_id = ? AND deleted_at IS NULL", target.CourseID).Update("deleted_at", now).Error; err != nil {
+		return err
+	}
+	var legacyModuleIDs []uuid.UUID
+	if err := db.Model(&domain.CourseModule{}).Where("course_id = ? AND deleted_at IS NULL", target.CourseID).Pluck("id", &legacyModuleIDs).Error; err != nil {
+		return err
+	}
+	for _, mID := range legacyModuleIDs {
+		var legacyLessonIDs []uuid.UUID
+		if err := db.Model(&domain.Lesson{}).Where("module_id = ? AND deleted_at IS NULL", mID).Pluck("id", &legacyLessonIDs).Error; err != nil {
+			return err
+		}
+		for _, lID := range legacyLessonIDs {
+			if err := db.Model(&domain.LessonMaterial{}).Where("lesson_id = ? AND deleted_at IS NULL", lID).Update("deleted_at", now).Error; err != nil {
+				return err
+			}
+			if err := db.Model(&domain.Lesson{}).Where("id = ?", lID).Update("deleted_at", now).Error; err != nil {
+				return err
+			}
+		}
+		if err := db.Model(&domain.CourseModule{}).Where("id = ?", mID).Update("deleted_at", now).Error; err != nil {
+			return err
+		}
+	}
+	sourceModules, err := r.ListCourseVersionModules(ctx, sourceVersionID)
+	if err != nil {
+		return err
+	}
+	for _, sm := range sourceModules {
+		vm := &domain.CourseVersionModule{CourseVersionID: targetVersionID, SourceModuleID: sm.SourceModuleID, Title: sm.Title, Description: sm.Description, OrderIndex: sm.OrderIndex}
+		if err := db.Create(vm).Error; err != nil {
+			return err
+		}
+		legacyModule := &domain.CourseModule{CourseID: target.CourseID, Title: sm.Title, Description: sm.Description, OrderIndex: sm.OrderIndex}
+		if err := db.Create(legacyModule).Error; err != nil {
+			return err
+		}
+		sourceLessons, err := r.ListCourseVersionLessons(ctx, sm.ID)
+		if err != nil {
+			return err
+		}
+		for _, sl := range sourceLessons {
+			vl := &domain.CourseVersionLesson{CourseVersionModuleID: vm.ID, SourceLessonID: sl.SourceLessonID, Title: sl.Title, Content: sl.Content, VideoURL: sl.VideoURL, DurationMin: sl.DurationMin, OrderIndex: sl.OrderIndex, IsPreview: sl.IsPreview}
+			if err := db.Create(vl).Error; err != nil {
+				return err
+			}
+			legacyLesson := &domain.Lesson{ModuleID: legacyModule.ID, Title: sl.Title, Content: sl.Content, VideoURL: sl.VideoURL, DurationMin: sl.DurationMin, OrderIndex: sl.OrderIndex, IsPreview: sl.IsPreview}
+			if err := db.Create(legacyLesson).Error; err != nil {
+				return err
+			}
+			var sourceLessonMats []domain.CourseVersionLessonMaterial
+			if err := db.Where("course_version_lesson_id = ?", sl.ID).Find(&sourceLessonMats).Error; err != nil {
+				return err
+			}
+			for _, slm := range sourceLessonMats {
+				if err := db.Create(&domain.CourseVersionLessonMaterial{CourseVersionLessonID: vl.ID, SourceMaterialID: slm.SourceMaterialID, Title: slm.Title, FileURL: slm.FileURL, StorageKey: slm.StorageKey, StorageDriver: slm.StorageDriver, Checksum: slm.Checksum, FileType: slm.FileType, FileSize: slm.FileSize}).Error; err != nil {
+					return err
+				}
+				if err := db.Create(&domain.LessonMaterial{LessonID: legacyLesson.ID, Title: slm.Title, FileURL: slm.FileURL, StorageKey: slm.StorageKey, StorageDriver: slm.StorageDriver, Checksum: slm.Checksum, FileType: slm.FileType, FileSize: slm.FileSize, UploadStatus: domain.UploadStatusConfirmed}).Error; err != nil {
+					return err
+				}
+			}
+		}
+	}
+	var sourceMats []domain.CourseVersionMaterial
+	if err := db.Where("course_version_id = ?", sourceVersionID).Find(&sourceMats).Error; err != nil {
+		return err
+	}
+	for _, smat := range sourceMats {
+		if err := db.Create(&domain.CourseVersionMaterial{CourseVersionID: targetVersionID, SourceMaterialID: smat.SourceMaterialID, Title: smat.Title, FileURL: smat.FileURL, StorageKey: smat.StorageKey, StorageDriver: smat.StorageDriver, Checksum: smat.Checksum, FileType: smat.FileType, FileSize: smat.FileSize}).Error; err != nil {
+			return err
+		}
+		if err := db.Create(&domain.CourseMaterial{CourseID: target.CourseID, Title: smat.Title, FileURL: smat.FileURL, StorageKey: smat.StorageKey, StorageDriver: smat.StorageDriver, Checksum: smat.Checksum, FileType: smat.FileType, FileSize: smat.FileSize, UploadStatus: domain.UploadStatusConfirmed}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ---------- Storage uploads (P2) ----------
+
+func (r *GormCourseRepository) CreateStorageUpload(ctx context.Context, upload *domain.StorageUpload) error {
+	return r.dbFromCtx(ctx).Create(upload).Error
+}
+
+func (r *GormCourseRepository) GetStorageUploadByKey(ctx context.Context, storageKey string) (*domain.StorageUpload, error) {
+	var upload domain.StorageUpload
+	err := r.dbFromCtx(ctx).Where("storage_key = ?", storageKey).First(&upload).Error
+	if err != nil {
+		return nil, err
+	}
+	return &upload, nil
+}
+
+func (r *GormCourseRepository) UpdateStorageUpload(ctx context.Context, upload *domain.StorageUpload) error {
+	return r.dbFromCtx(ctx).Save(upload).Error
+}
+
+func (r *GormCourseRepository) ListPendingStorageUploadsOlderThan(ctx context.Context, olderThan time.Time) ([]domain.StorageUpload, error) {
+	var uploads []domain.StorageUpload
+	err := r.dbFromCtx(ctx).Where("status = ? AND created_at < ?", domain.UploadStatusPending, olderThan).Find(&uploads).Error
+	return uploads, err
+}
+
+func (r *GormCourseRepository) DeleteStorageUpload(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Delete(&domain.StorageUpload{}, "id = ?", id).Error
 }

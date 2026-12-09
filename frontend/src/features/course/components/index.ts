@@ -14,6 +14,7 @@ export { CourseForm } from "./CourseForm";
 export { CourseModuleForm } from "./CourseModuleForm";
 export { ModuleForm } from "./ModuleForm";
 export { LessonForm } from "./LessonForm";
+export { RichTextEditor } from "./RichTextEditor";
 export { RequireRole, RequireEducator, RequireStudent } from "./RequireRole";
 export { StatusBadge, StatusDot, type CourseStatus, type BadgeSize as StatusBadgeSize } from "./StatusBadge";
 export { LevelBadge, LevelIndicator, LevelProgress, type CourseLevel, type BadgeSize as LevelBadgeSize } from "./LevelBadge";

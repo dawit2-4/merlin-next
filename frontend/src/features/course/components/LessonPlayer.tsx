@@ -11,6 +11,7 @@ import {
   BookOpen,
 } from "lucide-react";
 import { cn } from "@/utils/cn";
+import { sanitizeHtml } from "@/utils/sanitizeHtml";
 import type { Lesson, LessonMaterial, CourseMaterial } from "@/types/course";
 
 interface LessonPlayerProps {
@@ -115,11 +116,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           </div>
         )}
 
-        {/* Lesson content text */}
+        {/* Lesson content — sanitized before rendering. Lesson content
+            is educator-authored HTML; sanitizeHtml strips scripts,
+            event handlers and javascript: URLs so pasted markup can
+            never execute in a learner's browser. */}
         {lesson.content && (
-          <div className="prose prose-slate max-w-none text-slate-600 leading-relaxed mb-6">
+          <div className="rich-text-content max-w-none text-slate-600 leading-relaxed mb-6">
             <div
-              dangerouslySetInnerHTML={{ __html: lesson.content }}
+              dangerouslySetInnerHTML={{ __html: sanitizeHtml(lesson.content) }}
             />
           </div>
         )}

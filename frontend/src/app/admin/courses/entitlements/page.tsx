@@ -27,7 +27,8 @@ interface PremiumCourseOption {
   title: string;
   slug: string;
   educator_id: string;
-  institution_id: string;
+  // Optional since migration 000023: independent courses have no institution.
+  institution_id?: string;
 }
 
 interface LearnerSearchResult {

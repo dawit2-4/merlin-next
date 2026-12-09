@@ -26,6 +26,7 @@ import {
   GraduationCap,
 } from "lucide-react";
 
+
 export default function EducatorCourseCreatePage() {
   const { isAuthenticated, activeRole } = useAuth();
   const router = useRouter();
@@ -134,13 +135,15 @@ export default function EducatorCourseCreatePage() {
 
   /**
    * Stitch View 2 final step: "Create & Submit for Review" is one button
-   * but two sequential backend calls (create, then
-   * submit-institution-review), with the planned modules/lessons created
-   * in between. If any call after the course is created fails, the
-   * educator still lands on the manage page with the course saved as a
-   * draft — and an honest error explaining what did not happen, via a
-   * session notice the manage page reads on mount. Never a false
-   * success.
+   * but sequential backend calls (create, cover upload, planned
+   * modules/lessons, then submit for review), in between. If any call
+   * after the course is created fails, the educator still lands on the
+   * manage page with the course saved as a draft — and an honest error
+   * explaining what did not happen, via a session notice the manage
+   * page reads on mount. Never a false success. Review path depends
+   * on the provider: independent courses skip institution review and
+   * submit straight to platform review (submit-review); institution
+   * courses submit to their institution first.
    */
   const handleSubmit = async (
     data: CreateCourseRequest | UpdateCourseRequest,
@@ -152,6 +155,7 @@ export default function EducatorCourseCreatePage() {
     try {
       // Cast to CreateCourseRequest since this is a create page
       const createData = data as CreateCourseRequest;
+      const providerType = options?.extras?.providerType ?? "institution";
 
       const course = await courseService.createCourse({
         title: createData.title,
@@ -159,13 +163,41 @@ export default function EducatorCourseCreatePage() {
         description: createData.description,
         short_description: createData.short_description,
         category_id: createData.category_id,
-        institution_id: createData.institution_id || selectedInstitution,
+        institution_id:
+          providerType === "institution"
+            ? createData.institution_id || selectedInstitution
+            : undefined,
+        provider_type: providerType,
+        skills_stage: options?.extras?.skillsStageId || undefined,
+        learning_objectives: options?.extras?.learningObjectives?.length
+          ? options.extras.learningObjectives
+          : undefined,
         ...(createData.price !== undefined && createData.price !== null
           ? { price: Number(createData.price) }
           : {}),
         currency: createData.currency || "USD",
         level: createData.level || ("beginner" as CourseLevel),
       });
+
+      // Upload the cover image now that the course exists (P2).
+      if (options?.extras?.coverFile) {
+        try {
+          await courseService.uploadCourseCover(
+            course.id,
+            options.extras.coverFile,
+          );
+        } catch (err) {
+          const message =
+            err instanceof Error ? err.message : "Cover upload failed.";
+          sessionStorage.setItem(
+            "adadinext:course-notice",
+            JSON.stringify({
+              type: "error",
+              message: `Your course "${course.title}" was created, but the cover image could not be uploaded (${message}). You can upload it from the manage page.`,
+            }),
+          );
+        }
+      }
 
       // Create the modules (and their lessons) planned in the wizard's
       // Curriculum Tree step, in plan order.
@@ -201,7 +233,11 @@ export default function EducatorCourseCreatePage() {
 
       if (options?.submitForReview) {
         try {
-          await courseService.submitCourseForInstitutionReview(course.id);
+          if (providerType === "independent") {
+            await courseService.submitCourseForReview(course.id);
+          } else {
+            await courseService.submitCourseForInstitutionReview(course.id);
+          }
         } catch (err) {
           const message =
             err instanceof Error ? err.message : "Failed to submit for review.";
@@ -317,65 +353,12 @@ export default function EducatorCourseCreatePage() {
     </header>
   );
 
-  // Institution error state
-  if (institutionError) {
-    return (
-      <div className="min-h-screen bg-[#F8FAFC]">
-        <PageHeader />
-
-        <main className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-          <div className="mb-8">
-            <p className="text-sm text-[#475569]">
-              Courses <span className="mx-1.5">/</span>
-              <span className="text-[#1E293B] font-medium">
-                Create
-              </span>
-            </p>
-
-            <h2 className="text-[28px] leading-[36px] font-bold tracking-tight text-[#1E293B] mt-3">
-              Create something <span className="text-primary-hover">great.</span>
-            </h2>
-
-            <p className="text-sm sm:text-base text-[#475569] mt-2">
-              Share your knowledge with learners by creating a course.
-            </p>
-          </div>
-
-          <div className="rounded-[12px] border border-amber-200 dark:border-amber-900/40 bg-white shadow-sm overflow-hidden">
-            <div className="h-1 bg-amber-400" />
-
-            <div className="p-5 sm:p-7">
-              <div className="flex items-start gap-4">
-                <div className="flex items-center justify-center w-12 h-12 rounded-[8px] bg-amber-50 dark:bg-amber-950/30 shrink-0">
-                  <Building2 className="w-6 h-6 text-amber-600 dark:text-amber-400" />
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <h2 className="text-lg font-bold text-[#1E293B]">
-                    Institution Required
-                  </h2>
-
-                  <p className="text-sm leading-6 text-[#475569] mt-2">
-                    {institutionError}
-                  </p>
-
-                  <div className="flex flex-wrap gap-3 mt-6">
-                    <Link
-                      href={ROUTES.EDUCATOR_COURSES}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[8px] bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] text-sm font-semibold shadow-sm shadow-orange-500/20 transition-all active:scale-[0.98]"
-                    >
-                      <ArrowLeft className="w-4 h-4" />
-                      Back to My Courses
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </main>
-      </div>
-    );
-  }
+  // Institution membership is only required for institution courses.
+  // An educator with no institution can still open the wizard and
+  // choose the independent path — the form explains that the backend
+  // does not support it yet, instead of this page blocking them
+  // outright. The banner below (rendered in the main return) carries
+  // the same message when it applies.
 
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
@@ -417,6 +400,25 @@ export default function EducatorCourseCreatePage() {
         </section>
 
         {/* Form notifications */}
+        {institutionError && (
+          <div className="mb-5 flex items-start gap-3 p-4 rounded-[8px] border border-amber-200 dark:border-amber-900/40 bg-amber-50/70 dark:bg-amber-950/20">
+            <Building2 className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+
+            <div>
+              <p className="text-sm font-semibold text-amber-800 dark:text-amber-400">
+                No institution membership found
+              </p>
+
+              <p className="text-sm text-amber-700 dark:text-amber-400/80 mt-1">
+                {institutionError} You can still create a course under an
+                institution once you are added to one — or choose
+                “Independent educator” in the form below to see what is
+                needed for that path.
+              </p>
+            </div>
+          </div>
+        )}
+
         {categoriesLoading && (
           <div className="mb-5 flex items-center gap-3 p-4 rounded-[8px] border border-[#E2E8F0] bg-white">
             <Loader2 className="w-4 h-4 text-primary-hover animate-spin shrink-0" />
@@ -503,10 +505,12 @@ export default function EducatorCourseCreatePage() {
             </p>
 
             <p className="text-xs leading-5 text-[#475569] mt-1">
-              Add your course info, plan the curriculum tree, then review
-              readiness. You can create the course as a draft at any point,
-              or submit it for institution review once all five readiness
-              checks pass. Educators cannot self-publish.
+              Add your course info, provider and audience, plan the
+              curriculum tree, then review readiness. You can create the
+              course as a draft at any point, or submit it for review
+              (institution review first for institution courses, platform
+              review directly for independent courses) once all five
+              readiness checks pass. Educators cannot self-publish.
             </p>
           </div>
         </div>

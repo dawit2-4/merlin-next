@@ -3,6 +3,8 @@
 import React, { useState } from "react";
 import { cn } from "@/utils/cn";
 import { STITCH } from "./stitch";
+import { RichTextEditor } from "./RichTextEditor";
+import { validateVideoUrl } from "@/features/course/educatorCourse";
 import type { CreateLessonRequest, UpdateLessonRequest } from "@/types/course";
 
 interface FormFieldProps {
@@ -76,6 +78,9 @@ export const LessonForm: React.FC<LessonFormProps> = ({
 
     if (!data.title.trim()) newErrors.title = "Title is required";
 
+    const videoError = validateVideoUrl(data.video_url || "");
+    if (videoError) newErrors.video_url = videoError;
+
     setErrors(newErrors);
     if (Object.keys(newErrors).length > 0) return;
 
@@ -110,14 +115,18 @@ export const LessonForm: React.FC<LessonFormProps> = ({
           {errors.title && <span className="text-xs text-[#DC2626]">{errors.title}</span>}
         </FormField>
 
-        <FormField label="Content (HTML/Text)">
-          <textarea
-            value={data.content}
-            onChange={(e) => setField("content", e.target.value)}
-            rows={6}
-            placeholder="Full lesson content..."
-            className={STITCH.input}
+        {/* Lesson content — rich text (TipTap). The backend stores the
+            resulting HTML in Lesson.content; LessonPlayer sanitizes it
+            before rendering to learners. */}
+        <FormField
+          label="Lesson Content"
+          helper="Headings, bold/italic/underline, lists, links, images and embedded videos. Content is saved as structured text."
+        >
+          <RichTextEditor
+            value={data.content || ""}
+            onChange={(html) => setField("content", html)}
             disabled={loading}
+            label="Lesson content"
           />
         </FormField>
 
@@ -125,6 +134,7 @@ export const LessonForm: React.FC<LessonFormProps> = ({
         <FormField
           label="Video URL"
           helper="Paste a link to a video — file upload is not available yet."
+          error={errors.video_url}
         >
           <input
             type="url"

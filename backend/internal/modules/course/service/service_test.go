@@ -10,6 +10,7 @@ import (
 
 	"github.com/adadiko-org/NEXT/backend/internal/modules/course/domain"
 	"github.com/adadiko-org/NEXT/backend/internal/modules/course/service"
+	"github.com/adadiko-org/NEXT/backend/internal/modules/course/storage"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -34,7 +35,16 @@ type mockCourseRepo struct {
 	admins map[uuid.UUID]bool
 	// completedIDsCalls counts ListCompletedLessonIDs calls.
 	completedIDsCalls int
+	// versions / version content (P3) and storage uploads (P2).
+	versions             map[uuid.UUID]*domain.CourseVersion
+	versionModules       map[uuid.UUID]*domain.CourseVersionModule
+	versionLessons       map[uuid.UUID]*domain.CourseVersionLesson
+	versionMaterials     map[uuid.UUID]*domain.CourseVersionMaterial
+	versionLessonMats    map[uuid.UUID]*domain.CourseVersionLessonMaterial
+	storageUploads       map[string]*domain.StorageUpload
 }
+
+func uuidPtr(id uuid.UUID) *uuid.UUID { return &id }
 
 func newMockCourseRepo() *mockCourseRepo {
 	return &mockCourseRepo{
@@ -50,6 +60,12 @@ func newMockCourseRepo() *mockCourseRepo {
 		entitlements:  make(map[uuid.UUID]*domain.CourseEntitlement),
 		reviewHistory: nil,
 		admins:        make(map[uuid.UUID]bool),
+		versions:             make(map[uuid.UUID]*domain.CourseVersion),
+		versionModules:       make(map[uuid.UUID]*domain.CourseVersionModule),
+		versionLessons:       make(map[uuid.UUID]*domain.CourseVersionLesson),
+		versionMaterials:     make(map[uuid.UUID]*domain.CourseVersionMaterial),
+		versionLessonMats:    make(map[uuid.UUID]*domain.CourseVersionLessonMaterial),
+		storageUploads:       make(map[string]*domain.StorageUpload),
 	}
 }
 
@@ -89,8 +105,49 @@ func (m *mockCourseRepo) GetCourseByID(ctx context.Context, id uuid.UUID) (*doma
 	return nil, service.ErrCourseNotFound
 }
 
-func (m *mockCourseRepo) GetCourseBySlug(ctx context.Context, institutionID uuid.UUID, slug string) (*domain.Course, error) {
+func (m *mockCourseRepo) GetCourseBySlug(ctx context.Context, slug string) (*domain.Course, error) {
+	for _, c := range m.courses {
+		if strings.EqualFold(c.Slug, slug) {
+			return c, nil
+		}
+	}
 	return nil, service.ErrCourseNotFound
+}
+
+func (m *mockCourseRepo) GetActiveEnrollmentForUpdate(ctx context.Context, courseID, learnerID uuid.UUID) (*domain.Enrollment, error) {
+	for _, e := range m.enrollments {
+		if e.CourseID == courseID && e.LearnerID == learnerID && e.Status == domain.EnrollmentStatusActive {
+			return e, nil
+		}
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+
+func (m *mockCourseRepo) ListDuplicateActiveEnrollments(ctx context.Context) ([]domain.DuplicateActiveEnrollment, error) {
+	groups := map[string][]uuid.UUID{}
+	var order []string
+	for _, e := range m.enrollments {
+		if e.Status != domain.EnrollmentStatusActive {
+			continue
+		}
+		key := e.CourseID.String() + "|" + e.LearnerID.String()
+		if _, ok := groups[key]; !ok {
+			order = append(order, key)
+		}
+		groups[key] = append(groups[key], e.ID)
+	}
+	var out []domain.DuplicateActiveEnrollment
+	for _, key := range order {
+		ids := groups[key]
+		if len(ids) < 2 {
+			continue
+		}
+		parts := strings.Split(key, "|")
+		courseID, _ := uuid.Parse(parts[0])
+		learnerID, _ := uuid.Parse(parts[1])
+		out = append(out, domain.DuplicateActiveEnrollment{CourseID: courseID, LearnerID: learnerID, ActiveCount: len(ids), EnrollmentIDs: ids})
+	}
+	return out, nil
 }
 
 func (m *mockCourseRepo) UpdateCourse(ctx context.Context, course *domain.Course) error {
@@ -125,11 +182,11 @@ func (m *mockCourseRepo) ListCourses(ctx context.Context, offset, limit int, fil
 			case "institution_id", "institution_id = ?":
 				switch val := v.(type) {
 				case uuid.UUID:
-					if course.InstitutionID != val {
+					if course.InstitutionID == nil || *course.InstitutionID != val {
 						match = false
 					}
 				case string:
-					if parsed, err := uuid.Parse(val); err == nil && course.InstitutionID != parsed {
+					if parsed, err := uuid.Parse(val); err == nil && (course.InstitutionID == nil || *course.InstitutionID != parsed) {
 						match = false
 					}
 				}
@@ -530,7 +587,7 @@ func (m *mockCourseRepo) HasInstitutionRole(ctx context.Context, institutionID u
 func (m *mockCourseRepo) ListInstitutionPendingReviewCourses(ctx context.Context, institutionID uuid.UUID, offset, limit int) ([]domain.Course, int64, error) {
 	var courses []domain.Course
 	for _, course := range m.courses {
-		if course.Status == domain.CourseStatusInstitutionPendingReview && course.InstitutionID == institutionID {
+		if course.Status == domain.CourseStatusInstitutionPendingReview && course.InstitutionID != nil && *course.InstitutionID == institutionID {
 			courses = append(courses, *course)
 		}
 	}
@@ -616,6 +673,229 @@ func (m *mockCourseRepo) IsPlatformAdmin(ctx context.Context, userID uuid.UUID) 
 	return m.admins[userID], nil
 }
 
+
+/* ---------- Course versions (P3) ---------- */
+
+func (m *mockCourseRepo) CreateCourseVersion(ctx context.Context, version *domain.CourseVersion) error {
+	if version.ID == uuid.Nil {
+		version.ID = uuid.New()
+	}
+	m.versions[version.ID] = version
+	return nil
+}
+
+func (m *mockCourseRepo) GetCourseVersionByID(ctx context.Context, id uuid.UUID) (*domain.CourseVersion, error) {
+	if v, ok := m.versions[id]; ok {
+		return v, nil
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+
+func (m *mockCourseRepo) GetPublishedCourseVersion(ctx context.Context, courseID uuid.UUID) (*domain.CourseVersion, error) {
+	for _, v := range m.versions {
+		if v.CourseID == courseID && v.Status == domain.VersionStatusPublished {
+			return v, nil
+		}
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+
+func (m *mockCourseRepo) GetCurrentCourseVersion(ctx context.Context, courseID uuid.UUID) (*domain.CourseVersion, error) {
+	course, err := m.GetCourseByID(ctx, courseID)
+	if err != nil || course.CurrentVersionID == nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return m.GetCourseVersionByID(ctx, *course.CurrentVersionID)
+}
+
+func (m *mockCourseRepo) ListCourseVersions(ctx context.Context, courseID uuid.UUID) ([]domain.CourseVersion, error) {
+	var out []domain.CourseVersion
+	for _, v := range m.versions {
+		if v.CourseID == courseID {
+			out = append(out, *v)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].VersionNumber < out[j].VersionNumber })
+	return out, nil
+}
+
+func (m *mockCourseRepo) UpdateCourseVersion(ctx context.Context, version *domain.CourseVersion) error {
+	m.versions[version.ID] = version
+	return nil
+}
+
+func (m *mockCourseRepo) CreateCourseVersionModule(ctx context.Context, module *domain.CourseVersionModule) error {
+	if module.ID == uuid.Nil {
+		module.ID = uuid.New()
+	}
+	m.versionModules[module.ID] = module
+	return nil
+}
+
+func (m *mockCourseRepo) CreateCourseVersionLesson(ctx context.Context, lesson *domain.CourseVersionLesson) error {
+	if lesson.ID == uuid.Nil {
+		lesson.ID = uuid.New()
+	}
+	m.versionLessons[lesson.ID] = lesson
+	return nil
+}
+
+func (m *mockCourseRepo) CreateCourseVersionMaterial(ctx context.Context, material *domain.CourseVersionMaterial) error {
+	if material.ID == uuid.Nil {
+		material.ID = uuid.New()
+	}
+	m.versionMaterials[material.ID] = material
+	return nil
+}
+
+func (m *mockCourseRepo) CreateCourseVersionLessonMaterial(ctx context.Context, material *domain.CourseVersionLessonMaterial) error {
+	if material.ID == uuid.Nil {
+		material.ID = uuid.New()
+	}
+	m.versionLessonMats[material.ID] = material
+	return nil
+}
+
+func (m *mockCourseRepo) ListCourseVersionModules(ctx context.Context, versionID uuid.UUID) ([]domain.CourseVersionModule, error) {
+	var out []domain.CourseVersionModule
+	for _, mod := range m.versionModules {
+		if mod.CourseVersionID == versionID {
+			out = append(out, *mod)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].OrderIndex < out[j].OrderIndex })
+	return out, nil
+}
+
+func (m *mockCourseRepo) ListCourseVersionLessons(ctx context.Context, versionModuleID uuid.UUID) ([]domain.CourseVersionLesson, error) {
+	var out []domain.CourseVersionLesson
+	for _, l := range m.versionLessons {
+		if l.CourseVersionModuleID == versionModuleID {
+			out = append(out, *l)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].OrderIndex < out[j].OrderIndex })
+	return out, nil
+}
+
+func (m *mockCourseRepo) SnapshotCourseContent(ctx context.Context, courseID, versionID uuid.UUID) error {
+	modules, err := m.ListModulesByCourse(ctx, courseID)
+	if err != nil {
+		return err
+	}
+	for _, mod := range modules {
+		vm := &domain.CourseVersionModule{ID: uuid.New(), CourseVersionID: versionID, SourceModuleID: &mod.ID, Title: mod.Title, Description: mod.Description, OrderIndex: mod.OrderIndex}
+		m.versionModules[vm.ID] = vm
+		lessons, err := m.ListLessonsByModule(ctx, mod.ID)
+		if err != nil {
+			return err
+		}
+		for _, l := range lessons {
+			vl := &domain.CourseVersionLesson{ID: uuid.New(), CourseVersionModuleID: vm.ID, SourceLessonID: &l.ID, Title: l.Title, Content: l.Content, VideoURL: l.VideoURL, DurationMin: l.DurationMin, OrderIndex: l.OrderIndex, IsPreview: l.IsPreview}
+			m.versionLessons[vl.ID] = vl
+		}
+	}
+	return nil
+}
+
+func (m *mockCourseRepo) ReplaceCourseVersionContent(ctx context.Context, courseID, versionID uuid.UUID) error {
+	for id, mod := range m.versionModules {
+		if mod.CourseVersionID == versionID {
+			for lid, l := range m.versionLessons {
+				if l.CourseVersionModuleID == mod.ID {
+					delete(m.versionLessons, lid)
+				}
+			}
+			delete(m.versionModules, id)
+		}
+	}
+	for id, mat := range m.versionMaterials {
+		if mat.CourseVersionID == versionID {
+			delete(m.versionMaterials, id)
+		}
+	}
+	return m.SnapshotCourseContent(ctx, courseID, versionID)
+}
+
+func (m *mockCourseRepo) CloneCourseVersionContent(ctx context.Context, sourceVersionID, targetVersionID uuid.UUID) error {
+	target, err := m.GetCourseVersionByID(ctx, targetVersionID)
+	if err != nil {
+		return err
+	}
+	// Replace the legacy working copy with the source version's content.
+	for id, mod := range m.modules {
+		if mod.CourseID == target.CourseID {
+			for lid, l := range m.lessons {
+				if l.ModuleID == mod.ID {
+					delete(m.lessons, lid)
+				}
+			}
+			delete(m.modules, id)
+		}
+	}
+	sourceModules, err := m.ListCourseVersionModules(ctx, sourceVersionID)
+	if err != nil {
+		return err
+	}
+	for _, sm := range sourceModules {
+		vm := &domain.CourseVersionModule{ID: uuid.New(), CourseVersionID: targetVersionID, SourceModuleID: sm.SourceModuleID, Title: sm.Title, Description: sm.Description, OrderIndex: sm.OrderIndex}
+		m.versionModules[vm.ID] = vm
+		legacyModule := &domain.CourseModule{ID: uuid.New(), CourseID: target.CourseID, Title: sm.Title, Description: sm.Description, OrderIndex: sm.OrderIndex}
+		m.modules[legacyModule.ID] = legacyModule
+		sourceLessons, err := m.ListCourseVersionLessons(ctx, sm.ID)
+		if err != nil {
+			return err
+		}
+		for _, sl := range sourceLessons {
+			vl := &domain.CourseVersionLesson{ID: uuid.New(), CourseVersionModuleID: vm.ID, SourceLessonID: sl.SourceLessonID, Title: sl.Title, Content: sl.Content, VideoURL: sl.VideoURL, DurationMin: sl.DurationMin, OrderIndex: sl.OrderIndex, IsPreview: sl.IsPreview}
+			m.versionLessons[vl.ID] = vl
+			m.lessons[uuid.New()] = &domain.Lesson{ID: uuid.New(), ModuleID: legacyModule.ID, Title: sl.Title, Content: sl.Content, VideoURL: sl.VideoURL, DurationMin: sl.DurationMin, OrderIndex: sl.OrderIndex, IsPreview: sl.IsPreview}
+		}
+	}
+	return nil
+}
+
+/* ---------- Storage uploads (P2) ---------- */
+
+func (m *mockCourseRepo) CreateStorageUpload(ctx context.Context, upload *domain.StorageUpload) error {
+	if upload.ID == uuid.Nil {
+		upload.ID = uuid.New()
+	}
+	m.storageUploads[upload.StorageKey] = upload
+	return nil
+}
+
+func (m *mockCourseRepo) GetStorageUploadByKey(ctx context.Context, storageKey string) (*domain.StorageUpload, error) {
+	if u, ok := m.storageUploads[storageKey]; ok {
+		return u, nil
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+
+func (m *mockCourseRepo) UpdateStorageUpload(ctx context.Context, upload *domain.StorageUpload) error {
+	m.storageUploads[upload.StorageKey] = upload
+	return nil
+}
+
+func (m *mockCourseRepo) ListPendingStorageUploadsOlderThan(ctx context.Context, olderThan time.Time) ([]domain.StorageUpload, error) {
+	var out []domain.StorageUpload
+	for _, u := range m.storageUploads {
+		if u.Status == domain.UploadStatusPending && u.CreatedAt.Before(olderThan) {
+			out = append(out, *u)
+		}
+	}
+	return out, nil
+}
+
+func (m *mockCourseRepo) DeleteStorageUpload(ctx context.Context, id uuid.UUID) error {
+	for key, u := range m.storageUploads {
+		if u.ID == id {
+			delete(m.storageUploads, key)
+		}
+	}
+	return nil
+}
+
 /* ---------- Test helpers ---------- */
 
 func newTestCourse(educatorID uuid.UUID) *domain.Course {
@@ -625,7 +905,7 @@ func newTestCourse(educatorID uuid.UUID) *domain.Course {
 		Slug:           "test-course",
 		Description:    "A test course",
 		ShortDescription: "Short desc",
-		InstitutionID:  uuid.New(),
+		InstitutionID:  uuidPtr(uuid.New()),
 		EducatorID:     educatorID,
 		Status:         domain.CourseStatusDraft,
 		Level:          domain.CourseLevelBeginner,
@@ -674,7 +954,7 @@ func seedEnrollment(repo *mockCourseRepo, courseID, learnerID uuid.UUID) *domain
 // one lesson, so it passes submit validation.
 func newSubmittableCourse(repo *mockCourseRepo, ctx context.Context, educatorID, institutionID uuid.UUID, status string) *domain.Course {
 	course := newTestCourse(educatorID)
-	course.InstitutionID = institutionID
+	course.InstitutionID = &institutionID
 	catID := uuid.New()
 	course.CategoryID = &catID
 	course.Status = status
@@ -1037,7 +1317,7 @@ func TestCreateCourseRequiresEducatorMembership(t *testing.T) {
 		Slug:           "valid-course",
 		Description:    "A valid course",
 		ShortDescription: "Short desc",
-		InstitutionID:  institutionID,
+		InstitutionID:  uuidPtr(institutionID),
 		Level:          domain.CourseLevelBeginner,
 		Currency:       "USD",
 	}
@@ -1056,7 +1336,7 @@ func TestCreateCourseRequiresEducatorMembership(t *testing.T) {
 		Slug:           "no-membership-course",
 		Description:    "A course without membership",
 		ShortDescription: "Short desc",
-		InstitutionID:  institutionID,
+		InstitutionID:  uuidPtr(institutionID),
 		Level:          domain.CourseLevelBeginner,
 		Currency:       "USD",
 	}
@@ -1075,7 +1355,7 @@ func TestCreateCourseRequiresEducatorMembership(t *testing.T) {
 		Slug:           "wrong-institution-course",
 		Description:    "A course for another institution",
 		ShortDescription: "Short desc",
-		InstitutionID:  otherInstitutionID,
+		InstitutionID:  uuidPtr(otherInstitutionID),
 		Level:          domain.CourseLevelBeginner,
 		Currency:       "USD",
 	}
@@ -1095,7 +1375,7 @@ func TestCreateCourseRequiresEducatorMembership(t *testing.T) {
 		Slug:           "cross-institution-course",
 		Description:    "Educator not in this institution",
 		ShortDescription: "Short desc",
-		InstitutionID:  otherInstitutionID,
+		InstitutionID:  uuidPtr(otherInstitutionID),
 		Level:          domain.CourseLevelBeginner,
 		Currency:       "USD",
 	}
@@ -1124,7 +1404,7 @@ func TestListCoursesAuthorization(t *testing.T) {
 		Title:          "Published Course",
 		Slug:           "published-course",
 		Description:    "A published course",
-		InstitutionID:  institutionID,
+		InstitutionID:  uuidPtr(institutionID),
 		EducatorID:     educatorID,
 		Status:         domain.CourseStatusPublished,
 		Level:          domain.CourseLevelBeginner,
@@ -1135,7 +1415,7 @@ func TestListCoursesAuthorization(t *testing.T) {
 		Title:          "Draft Course",
 		Slug:           "draft-course",
 		Description:    "A draft course",
-		InstitutionID:  institutionID,
+		InstitutionID:  uuidPtr(institutionID),
 		EducatorID:     educatorID,
 		Status:         domain.CourseStatusDraft,
 		Level:          domain.CourseLevelBeginner,
@@ -1275,7 +1555,7 @@ func TestCreateModule(t *testing.T) {
 		Title:       "Test Course",
 		Slug:        "test-course",
 		Description: "A test course",
-		InstitutionID: uuid.New(),
+		InstitutionID: uuidPtr(uuid.New()),
 		EducatorID:  educatorID,
 		Status:      domain.CourseStatusDraft,
 		Level:       domain.CourseLevelBeginner,
@@ -1360,7 +1640,7 @@ func TestListCourseModules(t *testing.T) {
 		Title:       "Test Course",
 		Slug:        "test-course",
 		Description: "A test course",
-		InstitutionID: uuid.New(),
+		InstitutionID: uuidPtr(uuid.New()),
 		EducatorID:  educatorID,
 		Status:      domain.CourseStatusDraft,
 		Level:       domain.CourseLevelBeginner,
@@ -1441,7 +1721,7 @@ func TestUpdateModule(t *testing.T) {
 		Title:       "Test Course",
 		Slug:        "test-course",
 		Description: "A test course",
-		InstitutionID: uuid.New(),
+		InstitutionID: uuidPtr(uuid.New()),
 		EducatorID:  educatorID,
 		Status:      domain.CourseStatusDraft,
 		Level:       domain.CourseLevelBeginner,
@@ -1495,7 +1775,7 @@ func TestDeleteModule(t *testing.T) {
 		Title:       "Test Course",
 		Slug:        "test-course",
 		Description: "A test course",
-		InstitutionID: uuid.New(),
+		InstitutionID: uuidPtr(uuid.New()),
 		EducatorID:  educatorID,
 		Status:      domain.CourseStatusDraft,
 		Level:       domain.CourseLevelBeginner,
@@ -1545,7 +1825,7 @@ func TestModuleOwnership(t *testing.T) {
 		Title:       "Test Course",
 		Slug:        "test-course",
 		Description: "A test course",
-		InstitutionID: uuid.New(),
+		InstitutionID: uuidPtr(uuid.New()),
 		EducatorID:  educatorID,
 		Status:      domain.CourseStatusDraft,
 		Level:       domain.CourseLevelBeginner,
@@ -1604,7 +1884,7 @@ func TestSubmitCourseForReview(t *testing.T) {
 	// Helper to create a valid course with module and lesson
 	createValidCourse := func(educatorID uuid.UUID, status string) (*domain.Course, *domain.CourseModule, *domain.Lesson) {
 		course := newTestCourse(educatorID)
-		course.InstitutionID = institutionID
+		course.InstitutionID = &institutionID
 		categoryID := uuid.New()
 		course.CategoryID = &categoryID
 		course.Status = status
@@ -1644,7 +1924,7 @@ func TestSubmitCourseForReview(t *testing.T) {
 	// --- Case 4: Cannot submit course without category ---
 	noCategoryCourse := newTestCourse(educatorID)
 	noCategoryCourse.ID = uuid.New()
-	noCategoryCourse.InstitutionID = institutionID
+	noCategoryCourse.InstitutionID = &institutionID
 	noCategoryCourse.CategoryID = nil
 	repo.CreateCourse(ctx, noCategoryCourse)
 	repo.CreateModule(ctx, newTestModule(noCategoryCourse.ID))
@@ -1667,7 +1947,7 @@ func TestSubmitCourseForReview(t *testing.T) {
 	// --- Case 5: Cannot submit course without modules ---
 	noModuleCourse := newTestCourse(educatorID)
 	noModuleCourse.ID = uuid.New()
-	noModuleCourse.InstitutionID = institutionID
+	noModuleCourse.InstitutionID = &institutionID
 	catID := uuid.New()
 	noModuleCourse.CategoryID = &catID
 	repo.CreateCourse(ctx, noModuleCourse)
@@ -1686,7 +1966,7 @@ func TestSubmitCourseForReview(t *testing.T) {
 	// --- Case 6: Cannot submit course with module but no lessons ---
 	noLessonCourse := newTestCourse(educatorID)
 	noLessonCourse.ID = uuid.New()
-	noLessonCourse.InstitutionID = institutionID
+	noLessonCourse.InstitutionID = &institutionID
 	catID2 := uuid.New()
 	noLessonCourse.CategoryID = &catID2
 	repo.CreateCourse(ctx, noLessonCourse)
@@ -1941,7 +2221,7 @@ func TestReviewWorkflowStatusTransitions(t *testing.T) {
 	// Create a valid course
 	course := newTestCourse(educatorID)
 	course.ID = uuid.New()
-	course.InstitutionID = institutionID
+	course.InstitutionID = &institutionID
 	categoryID := uuid.New()
 	course.CategoryID = &categoryID
 
@@ -1973,7 +2253,7 @@ func TestReviewWorkflowStatusTransitions(t *testing.T) {
 	// Create another course for rejection path
 	course2 := newTestCourse(educatorID)
 	course2.ID = uuid.New()
-	course2.InstitutionID = institutionID
+	course2.InstitutionID = &institutionID
 	catID2 := uuid.New()
 	course2.CategoryID = &catID2
 	repo.CreateCourse(ctx, course2)
@@ -2466,7 +2746,7 @@ func TestGetCourseRepAndAdminAccess(t *testing.T) {
 	svc := service.NewService(repo)
 
 	course := newTestCourse(educatorID)
-	course.InstitutionID = institutionID
+	course.InstitutionID = &institutionID
 	course.Status = domain.CourseStatusDraft
 	repo.CreateCourse(ctx, course)
 	module := newTestModule(course.ID)
@@ -3471,7 +3751,7 @@ func TestCoursePreviewAuthorization(t *testing.T) {
 			svc := service.NewService(repo)
 
 			course := newTestCourse(educatorID)
-			course.InstitutionID = institutionID
+			course.InstitutionID = &institutionID
 			course.Status = status
 			repo.CreateCourse(ctx, course)
 			module := newTestModule(course.ID)
@@ -3631,5 +3911,418 @@ func TestCoursePreviewAuthorization(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+/* ---------- P1–P4: independent educators, versions, single-active enrollment, uploads ---------- */
+
+func TestCreateIndependentCourseSkipsInstitution(t *testing.T) {
+	ctx := context.Background()
+	educatorID := uuid.New()
+	repo := newMockCourseRepo()
+	svc := service.NewService(repo)
+
+	course, err := svc.CreateCourse(ctx, educatorID, service.CreateCourseInput{
+		Title:              "Independent Skills Course",
+		Slug:               "independent-skills",
+		Description:        "A course with no institution",
+		ProviderType:       domain.ProviderTypeIndependent,
+		SkillsStage:        domain.SkillsStage2,
+		LearningObjectives: []string{"Learn to code", "Build a project"},
+		Level:              domain.CourseLevelBeginner,
+		Currency:           "USD",
+	})
+	if err != nil {
+		t.Fatalf("independent creation should succeed without any institution membership, got %v", err)
+	}
+	if course.InstitutionID != nil {
+		t.Errorf("independent course must have nil institution_id, got %v", course.InstitutionID)
+	}
+	if course.ProviderType != domain.ProviderTypeIndependent {
+		t.Errorf("provider_type = %q, want independent", course.ProviderType)
+	}
+	if course.CurrentVersionID == nil {
+		t.Fatal("created course must have a v1 draft version (CurrentVersionID)")
+	}
+	version, err := repo.GetCourseVersionByID(ctx, *course.CurrentVersionID)
+	if err != nil || version == nil {
+		t.Fatalf("v1 version missing: %v", err)
+	}
+	if version.VersionNumber != 1 || version.Status != domain.VersionStatusDraft {
+		t.Errorf("v1 = number %d status %q, want 1/draft", version.VersionNumber, version.Status)
+	}
+	// Independent courses skip institution review: submit goes straight to
+	// pending_review (platform review). Use a submittable course shape.
+	course.CategoryID = func() *uuid.UUID { id := uuid.New(); return &id }()
+	_ = repo.UpdateCourse(ctx, course)
+	module := newTestModule(course.ID)
+	_ = repo.CreateModule(ctx, module)
+	_ = repo.CreateLesson(ctx, newTestLesson(module.ID))
+	submitted, err := svc.SubmitCourseForReview(ctx, educatorID, course.ID)
+	if err != nil {
+		t.Fatalf("independent submit for review failed: %v", err)
+	}
+	if submitted.Status != domain.CourseStatusPendingReview {
+		t.Errorf("independent submit status = %q, want pending_review", submitted.Status)
+	}
+}
+
+func TestCreateCourseRejectsDuplicateSlugGlobally(t *testing.T) {
+	ctx := context.Background()
+	educatorID := uuid.New()
+	instA := uuid.New()
+	instB := uuid.New()
+	repo := newMockCourseRepo()
+	repo.memberships[instA] = map[uuid.UUID]bool{educatorID: true}
+	repo.memberships[instB] = map[uuid.UUID]bool{educatorID: true}
+	svc := service.NewService(repo)
+
+	mk := func(inst uuid.UUID) service.CreateCourseInput {
+		return service.CreateCourseInput{
+			Title: "Same Slug", Slug: "same-slug", Description: "desc",
+			InstitutionID: uuidPtr(inst), Level: domain.CourseLevelBeginner, Currency: "USD",
+		}
+	}
+	if _, err := svc.CreateCourse(ctx, educatorID, mk(instA)); err != nil {
+		t.Fatalf("first course failed: %v", err)
+	}
+	// Same slug under a DIFFERENT institution must still conflict:
+	// slugs are globally unique across providers (000023).
+	if _, err := svc.CreateCourse(ctx, educatorID, mk(instB)); !errors.Is(err, service.ErrDuplicateSlug) {
+		t.Errorf("expected ErrDuplicateSlug across institutions, got %v", err)
+	}
+}
+
+func TestCreateCourseRejectsInvalidLearningObjectives(t *testing.T) {
+	ctx := context.Background()
+	educatorID := uuid.New()
+	repo := newMockCourseRepo()
+	svc := service.NewService(repo)
+	_, err := svc.CreateCourse(ctx, educatorID, service.CreateCourseInput{
+		Title: "Too Many Objectives", Slug: "too-many", Description: "desc",
+		ProviderType: domain.ProviderTypeIndependent,
+		LearningObjectives: []string{"a", "b", "c", "d", "e", "f", "g", "h", "i"},
+		Level: domain.CourseLevelBeginner, Currency: "USD",
+	})
+	if !errors.Is(err, service.ErrInvalidLearningObjectives) {
+		t.Errorf("expected ErrInvalidLearningObjectives for 9 objectives, got %v", err)
+	}
+}
+
+func TestEnrollWithdrawFreesSlot(t *testing.T) {
+	ctx := context.Background()
+	educatorID := uuid.New()
+	learnerID := uuid.New()
+	repo := newMockCourseRepo()
+	svc := service.NewService(repo)
+	course := newTestCourse(educatorID)
+	course.Status = domain.CourseStatusPublished
+	if err := repo.CreateCourse(ctx, course); err != nil {
+		t.Fatalf("create course: %v", err)
+	}
+	enrollment, err := svc.EnrollInCourse(ctx, learnerID, course.ID)
+	if err != nil {
+		t.Fatalf("first enroll: %v", err)
+	}
+	// Active duplicate must fail with the P4 sentinel (409).
+	if _, err := svc.EnrollInCourse(ctx, learnerID, course.ID); !errors.Is(err, service.ErrAlreadyActivelyEnrolled) {
+		t.Errorf("expected ErrAlreadyActivelyEnrolled, got %v", err)
+	}
+	// Withdraw frees the slot: re-enrollment succeeds.
+	withdrawn, err := svc.WithdrawEnrollment(ctx, learnerID, enrollment.ID)
+	if err != nil {
+		t.Fatalf("withdraw: %v", err)
+	}
+	if withdrawn.Status != domain.EnrollmentStatusWithdrawn {
+		t.Errorf("withdrawn status = %q, want withdrawn", withdrawn.Status)
+	}
+	if _, err := svc.EnrollInCourse(ctx, learnerID, course.ID); err != nil {
+		t.Errorf("re-enroll after withdrawal should succeed, got %v", err)
+	}
+	// Withdrawing a non-active enrollment fails.
+	if _, err := svc.WithdrawEnrollment(ctx, learnerID, enrollment.ID); !errors.Is(err, service.ErrEnrollmentNotActive) {
+		t.Errorf("expected ErrEnrollmentNotActive for already-withdrawn enrollment, got %v", err)
+	}
+}
+
+func TestCompletionDerivedFromLessonsNotCertificate(t *testing.T) {
+	ctx := context.Background()
+	educatorID := uuid.New()
+	learnerID := uuid.New()
+	repo := newMockCourseRepo()
+	svc := service.NewService(repo)
+	course := newTestCourse(educatorID)
+	course.Status = domain.CourseStatusPublished
+	_ = repo.CreateCourse(ctx, course)
+	module := newTestModule(course.ID)
+	_ = repo.CreateModule(ctx, module)
+	lesson := newTestLesson(module.ID)
+	_ = repo.CreateLesson(ctx, lesson)
+	enrollment, err := svc.EnrollInCourse(ctx, learnerID, course.ID)
+	if err != nil {
+		t.Fatalf("enroll: %v", err)
+	}
+	// Complete the only lesson: enrollment must become completed even
+	// though no certificate was ever issued.
+	if _, err := svc.UpdateLessonProgress(ctx, learnerID, enrollment.ID, lesson.ID, true); err != nil {
+		t.Fatalf("progress update: %v", err)
+	}
+	updated, err := repo.GetEnrollmentByID(ctx, enrollment.ID)
+	if err != nil {
+		t.Fatalf("get enrollment: %v", err)
+	}
+	if updated.Status != domain.EnrollmentStatusCompleted {
+		t.Errorf("status = %q, want completed after all required lessons", updated.Status)
+	}
+	if updated.CompletedAt == nil {
+		t.Error("completed enrollment must have CompletedAt set")
+	}
+	if _, err := repo.GetCertificateByEnrollment(ctx, enrollment.ID); err == nil {
+		t.Error("no certificate should exist: completion is independent of certificate issuance")
+	}
+	// Completed also frees the slot.
+	if _, err := svc.EnrollInCourse(ctx, learnerID, course.ID); err != nil {
+		t.Errorf("re-enroll after completion should succeed, got %v", err)
+	}
+}
+
+func TestCreateNewDraftVersionFromRejected(t *testing.T) {
+	ctx := context.Background()
+	educatorID := uuid.New()
+	repo := newMockCourseRepo()
+	svc := service.NewService(repo)
+	course, err := svc.CreateCourse(ctx, educatorID, service.CreateCourseInput{
+		Title: "Rejected Course", Slug: "rejected-course", Description: "desc",
+		ProviderType: domain.ProviderTypeIndependent, Level: domain.CourseLevelBeginner, Currency: "USD",
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	// Simulate a rejected v1.
+	course.Status = domain.CourseStatusRejected
+	_ = repo.UpdateCourse(ctx, course)
+	version, _ := repo.GetCourseVersionByID(ctx, *course.CurrentVersionID)
+	version.Status = domain.VersionStatusRejected
+	_ = repo.UpdateCourseVersion(ctx, version)
+
+	newVersion, err := svc.CreateNewDraftVersion(ctx, educatorID, course.ID)
+	if err != nil {
+		t.Fatalf("new draft from rejected: %v", err)
+	}
+	if newVersion.VersionNumber != 2 || newVersion.Status != domain.VersionStatusDraft {
+		t.Errorf("new version = %d/%q, want 2/draft", newVersion.VersionNumber, newVersion.Status)
+	}
+	// The rejected version stays immutable.
+	old, _ := repo.GetCourseVersionByID(ctx, version.ID)
+	if old.Status != domain.VersionStatusRejected {
+		t.Errorf("rejected version status changed to %q, must stay rejected", old.Status)
+	}
+	updated, _ := repo.GetCourseByID(ctx, course.ID)
+	if updated.Status != domain.CourseStatusDraft {
+		t.Errorf("course status = %q, want draft after new version", updated.Status)
+	}
+	if updated.CurrentVersionID == nil || *updated.CurrentVersionID != newVersion.ID {
+		t.Error("course CurrentVersionID must point at the new draft version")
+	}
+}
+
+func TestListDuplicateActiveEnrollments(t *testing.T) {
+	ctx := context.Background()
+	adminID := uuid.New()
+	learnerID := uuid.New()
+	educatorID := uuid.New()
+	repo := newMockCourseRepo()
+	repo.admins[adminID] = true
+	svc := service.NewService(repo)
+	course := newTestCourse(educatorID)
+	course.Status = domain.CourseStatusPublished
+	_ = repo.CreateCourse(ctx, course)
+	// Seed two active enrollments for the same (course, learner) pair
+	// (the situation migration 000026 cleans up).
+	seedEnrollment(repo, course.ID, learnerID)
+	seedEnrollment(repo, course.ID, learnerID)
+	dups, err := svc.ListDuplicateActiveEnrollments(ctx, adminID)
+	if err != nil {
+		t.Fatalf("list duplicates: %v", err)
+	}
+	if len(dups) != 1 || dups[0].ActiveCount != 2 {
+		t.Fatalf("expected 1 duplicate pair with 2 actives, got %+v", dups)
+	}
+	// Non-admins cannot see the report.
+	if _, err := svc.ListDuplicateActiveEnrollments(ctx, learnerID); !errors.Is(err, service.ErrUnauthorized) {
+		t.Errorf("expected ErrUnauthorized for non-admin, got %v", err)
+	}
+}
+
+func TestCanInspectCourseNilGuard(t *testing.T) {
+	ctx := context.Background()
+	repo := newMockCourseRepo()
+	svc := service.NewService(repo)
+	// Independent course: no institution, no representative audience.
+	// A stranger must get not-found (not a panic) for its review history.
+	educatorID := uuid.New()
+	course, err := svc.CreateCourse(ctx, educatorID, service.CreateCourseInput{
+		Title: "Independent", Slug: "independent-nil-guard", Description: "desc",
+		ProviderType: domain.ProviderTypeIndependent, Level: domain.CourseLevelBeginner, Currency: "USD",
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if _, err := svc.GetCourseReviewHistory(ctx, course.ID, uuid.New()); !errors.Is(err, service.ErrUnauthorized) {
+		t.Errorf("stranger on independent course: expected ErrUnauthorized, got %v", err)
+	}
+}
+
+/* ---------- P2: uploads through the service (LocalDiskStore) ---------- */
+
+func TestUploadCourseCoverAndReplace(t *testing.T) {
+	ctx := context.Background()
+	educatorID := uuid.New()
+	repo := newMockCourseRepo()
+	root := t.TempDir()
+	store := storage.NewLocalDiskStore(root)
+	svc := service.NewServiceWithStorage(repo, store)
+
+	course, err := svc.CreateCourse(ctx, educatorID, service.CreateCourseInput{
+		Title: "Cover Course", Slug: "cover-course", Description: "desc",
+		ProviderType: domain.ProviderTypeIndependent, Level: domain.CourseLevelBeginner, Currency: "USD",
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	// Minimal valid PNG (signature + IHDR): DetectContentType sniffs image/png.
+	png := []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52}
+	updated, err := svc.UploadCourseCover(ctx, educatorID, course.ID, service.UploadFileInput{FileName: "cover.png", Data: png})
+	if err != nil {
+		t.Fatalf("cover upload: %v", err)
+	}
+	if updated.ThumbnailFileType != "image/png" || updated.ThumbnailStorageKey == "" {
+		t.Errorf("cover metadata = type %q key %q", updated.ThumbnailFileType, updated.ThumbnailStorageKey)
+	}
+	if exists, _ := store.Exists(ctx, updated.ThumbnailStorageKey); !exists {
+		t.Error("cover object missing from store after upload")
+	}
+	firstKey := updated.ThumbnailStorageKey
+	// Replacement: second upload deletes the first object.
+	jpeg := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00}
+	updated2, err := svc.UploadCourseCover(ctx, educatorID, course.ID, service.UploadFileInput{FileName: "cover2.jpg", Data: jpeg})
+	if err != nil {
+		t.Fatalf("cover replacement: %v", err)
+	}
+	if updated2.ThumbnailStorageKey == firstKey {
+		t.Error("replacement must store a new key")
+	}
+	if exists, _ := store.Exists(ctx, firstKey); exists {
+		t.Error("old cover object must be deleted on replacement")
+	}
+	if exists, _ := store.Exists(ctx, updated2.ThumbnailStorageKey); !exists {
+		t.Error("new cover object missing after replacement")
+	}
+	// Wrong MIME (sniffed, not client-supplied) is rejected.
+	text := []byte("hello, this is plain text, not an image at all........")
+	if _, err := svc.UploadCourseCover(ctx, educatorID, course.ID, service.UploadFileInput{FileName: "cover.png", Data: text, ContentType: "image/png"}); !errors.Is(err, service.ErrInvalidFileType) {
+		t.Errorf("expected ErrInvalidFileType for sniffed text/plain, got %v", err)
+	}
+	// A stranger cannot upload a cover for someone else's course.
+	if _, err := svc.UploadCourseCover(ctx, uuid.New(), course.ID, service.UploadFileInput{FileName: "x.png", Data: png}); !errors.Is(err, service.ErrCourseNotFound) {
+		t.Errorf("expected ErrCourseNotFound for non-owner cover upload, got %v", err)
+	}
+}
+
+func TestUploadCourseMaterialAndOrphanCleanup(t *testing.T) {
+	ctx := context.Background()
+	educatorID := uuid.New()
+	repo := newMockCourseRepo()
+	root := t.TempDir()
+	store := storage.NewLocalDiskStore(root)
+	svc := service.NewServiceWithStorage(repo, store)
+
+	course, err := svc.CreateCourse(ctx, educatorID, service.CreateCourseInput{
+		Title: "Material Course", Slug: "material-course", Description: "desc",
+		ProviderType: domain.ProviderTypeIndependent, Level: domain.CourseLevelBeginner, Currency: "USD",
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	pdf := []byte("%PDF-1.4 fake pdf bytes for testing purposes........")
+	material, err := svc.UploadCourseMaterialFile(ctx, educatorID, course.ID, service.UploadFileInput{FileName: "notes.pdf", Data: pdf})
+	if err != nil {
+		t.Fatalf("material upload: %v", err)
+	}
+	if material.StorageKey == "" || material.Checksum == "" || material.UploadStatus != domain.UploadStatusConfirmed {
+		t.Errorf("material metadata incomplete: %+v", material)
+	}
+	if !strings.HasPrefix(material.FileURL, "/api/v1/courses/uploads/private/") {
+		t.Errorf("FileURL must be the authorized proxy path, got %q", material.FileURL)
+	}
+	if strings.Contains(material.FileURL, "http") {
+		t.Errorf("FileURL must never be a public URL, got %q", material.FileURL)
+	}
+	if exists, _ := store.Exists(ctx, material.StorageKey); !exists {
+		t.Error("material object missing from store")
+	}
+	// Authorized retrieval through the proxy path (service-level).
+	reader, contentType, err := svc.GetPrivateObject(ctx, educatorID, material.StorageKey)
+	if err != nil {
+		t.Fatalf("GetPrivateObject (owner): %v", err)
+	}
+	_ = reader.Close()
+	if contentType != "application/pdf" {
+		t.Errorf("content type = %q, want application/pdf", contentType)
+	}
+	if _, _, err := svc.GetPrivateObject(ctx, uuid.New(), material.StorageKey); !errors.Is(err, service.ErrUnauthorizedContentAccess) {
+		t.Errorf("stranger GetPrivateObject: expected ErrUnauthorizedContentAccess, got %v", err)
+	}
+
+	// Orphan cleanup: a pending upload older than 24h is removed with
+	// its object; a fresh pending upload is kept.
+	oldKey := "courses/" + course.ID.String() + "/materials/old-orphan.pdf"
+	if _, err := store.Put(ctx, oldKey, pdf, "application/pdf"); err != nil {
+		t.Fatalf("seed orphan object: %v", err)
+	}
+	_ = repo.CreateStorageUpload(ctx, &domain.StorageUpload{
+		StorageKey: oldKey, StorageDriver: "local", OwnerType: "course_material",
+		FileName: "old-orphan.pdf", FileType: "application/pdf", FileSize: int64(len(pdf)),
+		Status: domain.UploadStatusPending, CreatedAt: time.Now().Add(-25 * time.Hour),
+	})
+	freshKey := "courses/" + course.ID.String() + "/materials/fresh-orphan.pdf"
+	if _, err := store.Put(ctx, freshKey, pdf, "application/pdf"); err != nil {
+		t.Fatalf("seed fresh object: %v", err)
+	}
+	_ = repo.CreateStorageUpload(ctx, &domain.StorageUpload{
+		StorageKey: freshKey, StorageDriver: "local", OwnerType: "course_material",
+		FileName: "fresh-orphan.pdf", FileType: "application/pdf", FileSize: int64(len(pdf)),
+		Status: domain.UploadStatusPending, CreatedAt: time.Now(),
+	})
+	removed, err := svc.CleanupOrphanUploads(ctx)
+	if err != nil {
+		t.Fatalf("cleanup: %v", err)
+	}
+	if removed != 1 {
+		t.Errorf("cleanup removed %d, want 1 (only the 25h-old pending upload)", removed)
+	}
+	if exists, _ := store.Exists(ctx, oldKey); exists {
+		t.Error("orphan object must be deleted by the sweeper")
+	}
+	if exists, _ := store.Exists(ctx, freshKey); !exists {
+		t.Error("fresh pending upload must be kept by the sweeper")
+	}
+}
+
+func TestUploadWithoutStoreFailsClearly(t *testing.T) {
+	ctx := context.Background()
+	educatorID := uuid.New()
+	repo := newMockCourseRepo()
+	svc := service.NewService(repo) // no store wired
+	course, err := svc.CreateCourse(ctx, educatorID, service.CreateCourseInput{
+		Title: "No Store", Slug: "no-store", Description: "desc",
+		ProviderType: domain.ProviderTypeIndependent, Level: domain.CourseLevelBeginner, Currency: "USD",
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	png := []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}
+	if _, err := svc.UploadCourseCover(ctx, educatorID, course.ID, service.UploadFileInput{FileName: "c.png", Data: png}); !errors.Is(err, service.ErrStorageNotConfigured) {
+		t.Errorf("expected ErrStorageNotConfigured, got %v", err)
 	}
 }

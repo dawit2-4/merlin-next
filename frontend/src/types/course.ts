@@ -59,6 +59,7 @@ export const ENROLLMENT_STATUS = {
   COMPLETED: "completed",
   CANCELLED: "cancelled",
   REFUNDED: "refunded",
+  WITHDRAWN: "withdrawn",
 } as const;
 
 export type EnrollmentStatus = (typeof ENROLLMENT_STATUS)[keyof typeof ENROLLMENT_STATUS];
@@ -91,8 +92,22 @@ export interface Course {
   description: string;
   short_description?: string;
   category_id?: string;
-  institution_id: string;
+  // Nullable since migration 000023: independent courses have no institution.
+  institution_id?: string;
   educator_id: string;
+  // P1: provider type, Skills stage, learning objectives, cover image.
+  provider_type?: "institution" | "independent";
+  skills_stage?: string;
+  learning_objectives?: string[];
+  thumbnail_storage_key?: string;
+  thumbnail_storage_driver?: string;
+  thumbnail_checksum?: string;
+  thumbnail_file_type?: string;
+  thumbnail_file_size?: number;
+  thumbnail_upload_status?: string;
+  // P3: current (draft) and published version pointers.
+  current_version_id?: string;
+  published_version_id?: string;
   // Populated via joins on backend
   educator_name?: string;
   institution_name?: string;
@@ -142,6 +157,23 @@ export interface Enrollment {
   completed_at?: string;
   progress: number;
   grade?: string;
+  // P3: the version this enrollment is pinned to (never changes).
+  course_version_id?: string;
+  // P4: reason for a withdrawal (learner or migration cleanup).
+  withdrawal_reason?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One version of a course (P3, migration 000025). Published versions are immutable. */
+export interface CourseVersion {
+  id: string;
+  course_id: string;
+  version_number: number;
+  status: "draft" | "pending_review" | "revision_required" | "rejected" | "published" | "archived";
+  created_by?: string;
+  reviewed_by?: string;
+  review_feedback?: string;
   created_at: string;
   updated_at: string;
 }
@@ -184,6 +216,11 @@ export interface CourseMaterial {
   file_url: string;
   file_type: string;
   file_size: number;
+  // P2: object-storage metadata; file_url is the authorized proxy path.
+  storage_key?: string;
+  storage_driver?: string;
+  checksum?: string;
+  upload_status?: string;
   created_at: string;
   updated_at: string;
 }
@@ -195,6 +232,11 @@ export interface LessonMaterial {
   file_url: string;
   file_type: string;
   file_size: number;
+  // P2: object-storage metadata; file_url is the authorized proxy path.
+  storage_key?: string;
+  storage_driver?: string;
+  checksum?: string;
+  upload_status?: string;
   created_at: string;
   updated_at: string;
 }
@@ -226,6 +268,8 @@ export interface CourseReviewHistory {
   actor_role?: string;
   decision?: string;
   feedback?: string;
+  // P3: the version this decision applies to.
+  course_version_id?: string;
   created_at: string;
 }
 
@@ -262,7 +306,11 @@ export interface CreateCourseRequest {
   description: string;
   short_description?: string;
   category_id?: string;
-  institution_id: string;
+  // Required for institution courses; omit for independent courses.
+  institution_id?: string;
+  provider_type?: "institution" | "independent";
+  skills_stage?: string;
+  learning_objectives?: string[];
   price?: number;
   currency?: string;
   level?: CourseLevel;
@@ -274,6 +322,8 @@ export interface UpdateCourseRequest {
   description?: string;
   short_description?: string;
   category_id?: string;
+  skills_stage?: string;
+  learning_objectives?: string[];
   price?: number;
   currency?: string;
   level?: CourseLevel;

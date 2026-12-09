@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -25,7 +26,16 @@ type CourseRepository interface {
 	// Courses
 	CreateCourse(ctx context.Context, course *Course) error
 	GetCourseByID(ctx context.Context, id uuid.UUID) (*Course, error)
-	GetCourseBySlug(ctx context.Context, institutionID uuid.UUID, slug string) (*Course, error)
+	// GetCourseBySlug looks a slug up globally (000023): slugs are unique
+	// across all Skills & Interests providers, not per institution.
+	GetCourseBySlug(ctx context.Context, slug string) (*Course, error)
+	// GetActiveEnrollmentForUpdate locks the learner's active enrollment
+	// row for the course (FOR UPDATE) inside a transaction; used by the
+	// transactional EnrollInCourse so the single-active rule cannot race.
+	GetActiveEnrollmentForUpdate(ctx context.Context, courseID, learnerID uuid.UUID) (*Enrollment, error)
+	// ListDuplicateActiveEnrollments returns (course, learner) pairs with
+	// more than one active enrollment — the pre-000026 report, as data.
+	ListDuplicateActiveEnrollments(ctx context.Context) ([]DuplicateActiveEnrollment, error)
 	UpdateCourse(ctx context.Context, course *Course) error
 	SoftDeleteCourse(ctx context.Context, id uuid.UUID) error
 	ListCourses(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]Course, int64, error)
@@ -123,4 +133,49 @@ type CourseRepository interface {
 	// Institution-level course review workflow
 	HasInstitutionRole(ctx context.Context, institutionID uuid.UUID, userID uuid.UUID, roleSlug string) (bool, error)
 	ListInstitutionPendingReviewCourses(ctx context.Context, institutionID uuid.UUID, offset, limit int) ([]Course, int64, error)
+
+	// Course versions (P3, version-scoped tables)
+	CreateCourseVersion(ctx context.Context, version *CourseVersion) error
+	GetCourseVersionByID(ctx context.Context, id uuid.UUID) (*CourseVersion, error)
+	GetPublishedCourseVersion(ctx context.Context, courseID uuid.UUID) (*CourseVersion, error)
+	GetCurrentCourseVersion(ctx context.Context, courseID uuid.UUID) (*CourseVersion, error)
+	ListCourseVersions(ctx context.Context, courseID uuid.UUID) ([]CourseVersion, error)
+	UpdateCourseVersion(ctx context.Context, version *CourseVersion) error
+	// CloneCourseVersionContent copies a version's modules/lessons/materials
+	// into a new draft version (and into the legacy working-copy tables,
+	// so the draft is editable through the existing module/lesson APIs).
+	// The source version is never modified.
+	CloneCourseVersionContent(ctx context.Context, sourceVersionID, targetVersionID uuid.UUID) error
+	CreateCourseVersionModule(ctx context.Context, module *CourseVersionModule) error
+	CreateCourseVersionLesson(ctx context.Context, lesson *CourseVersionLesson) error
+	CreateCourseVersionMaterial(ctx context.Context, material *CourseVersionMaterial) error
+	CreateCourseVersionLessonMaterial(ctx context.Context, material *CourseVersionLessonMaterial) error
+	ListCourseVersionModules(ctx context.Context, versionID uuid.UUID) ([]CourseVersionModule, error)
+	ListCourseVersionLessons(ctx context.Context, versionModuleID uuid.UUID) ([]CourseVersionLesson, error)
+	// SnapshotCourseContent copies the legacy working-copy content of a
+	// course into a version (used when a version is first created / published).
+	SnapshotCourseContent(ctx context.Context, courseID, versionID uuid.UUID) error
+	// ReplaceCourseVersionContent deletes a version's existing content and
+	// re-snapshots it from the legacy working copy (used at submit time,
+	// so the version under review is exactly the content the educator
+	// edited — the version row itself is never recreated).
+	ReplaceCourseVersionContent(ctx context.Context, courseID, versionID uuid.UUID) error
+
+	// Storage uploads (P2 orphan-cleanup ledger)
+	CreateStorageUpload(ctx context.Context, upload *StorageUpload) error
+	GetStorageUploadByKey(ctx context.Context, storageKey string) (*StorageUpload, error)
+	UpdateStorageUpload(ctx context.Context, upload *StorageUpload) error
+	ListPendingStorageUploadsOlderThan(ctx context.Context, olderThan time.Time) ([]StorageUpload, error)
+	DeleteStorageUpload(ctx context.Context, id uuid.UUID) error
+}
+
+// DuplicateActiveEnrollment is one (course, learner) pair with more than
+// one active enrollment — the rows migration 000026 cleans up.
+type DuplicateActiveEnrollment struct {
+	CourseID   uuid.UUID
+	LearnerID  uuid.UUID
+	ActiveCount int
+	// EnrollmentIDs lists the active enrollment IDs, oldest first; the
+	// first is retained by the migration, the rest are withdrawn.
+	EnrollmentIDs []uuid.UUID
 }

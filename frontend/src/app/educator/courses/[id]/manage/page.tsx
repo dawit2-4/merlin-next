@@ -57,6 +57,7 @@ import type {
   CourseModule,
   CourseReview,
   CourseReviewHistory,
+  CourseVersion,
   Lesson,
   LessonMaterial,
 } from "@/types/course";
@@ -130,6 +131,9 @@ export default function EducatorCourseManagePage() {
   const [showDeleteCourseModal, setShowDeleteCourseModal] = useState(false);
   const [showArchiveCourseModal, setShowArchiveCourseModal] = useState(false);
 
+  // Course versions (GET /courses/:id/versions, P3).
+  const [versions, setVersions] = useState<CourseVersion[]>([]);
+
   // Review history (GET /courses/:id/review-history) — the full
   // append-only timeline, fetched when the History tab is opened.
   const [reviewHistory, setReviewHistory] = useState<CourseReviewHistory[]>([]);
@@ -159,13 +163,15 @@ export default function EducatorCourseManagePage() {
       setLoading(true);
       setError(null);
 
-      const [courseData, moduleList, reviewList] = await Promise.all([
+      const [courseData, moduleList, reviewList, versionList] = await Promise.all([
         courseService.getCourse(id),
         courseService.listCourseModules(id),
         courseService.listCourseReviews(id).catch(() => [] as CourseReview[]),
+        courseService.listCourseVersions(id).catch(() => [] as CourseVersion[]),
       ]);
 
       setCourse(courseData);
+      setVersions(versionList || []);
       setCourseStatus(courseData.status);
       setReviewFeedback(courseData.review_feedback || "");
       setReviews(reviewList || []);
@@ -459,7 +465,44 @@ export default function EducatorCourseManagePage() {
   }, [modules, id, isAuthenticated, activeRole]);
 
   // --------------------------------------------------
-  // Submit for institution review
+  // Create a new draft version (P3)
+  // --------------------------------------------------
+  // Published and rejected courses are locked, but a new draft version
+  // can be cloned from the published (or rejected) version, edited,
+  // and submitted for review again. The source version is never
+  // modified and learners stay pinned to their enrolled version.
+
+  const handleCreateNewDraftVersion = async () => {
+    setSubmitting(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const version = await courseService.createNewDraftVersion(id);
+      const refreshed = await courseService.getCourse(id);
+      const refreshedVersions = await courseService
+        .listCourseVersions(id)
+        .catch(() => [] as CourseVersion[]);
+      setCourse(refreshed);
+      setVersions(refreshedVersions);
+      setCourseStatus(refreshed.status);
+      setSuccess(
+        `Draft version ${version.version_number} created. Edit it, then submit it for review — the published version is unchanged until the new version is approved.`,
+      );
+      setActiveTab("curriculum");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to create a new draft version.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // --------------------------------------------------
+  // Submit for review (institution first, or platform directly
+  // for independent courses)
   // --------------------------------------------------
 
   const handleSubmitForInstitutionReview = () => {
@@ -468,7 +511,12 @@ export default function EducatorCourseManagePage() {
 
   const handleSubmitConfirm = async () => {
     const isResubmission = courseStatus === "revision_required";
-    const action = isResubmission ? "resubmit for review" : "submit for institution review";
+    const isIndependent = course?.provider_type === "independent";
+    const action = isResubmission
+      ? "resubmit for review"
+      : isIndependent
+        ? "submit for platform review"
+        : "submit for institution review";
 
     setShowSubmitModal(false);
     setSubmitting(true);
@@ -476,7 +524,9 @@ export default function EducatorCourseManagePage() {
     setSuccess(null);
 
     try {
-      const submittedCourse = await courseService.submitCourseForInstitutionReview(id);
+      const submittedCourse = isIndependent
+        ? await courseService.submitCourseForReview(id)
+        : await courseService.submitCourseForInstitutionReview(id);
 
       setCourse(submittedCourse);
       setCourseStatus(submittedCourse.status);
@@ -488,8 +538,12 @@ export default function EducatorCourseManagePage() {
 
       setSuccess(
         isResubmission
-          ? "Your course has been resubmitted for institution review."
-          : "Your course has been submitted for institution review.",
+          ? isIndependent
+            ? "Your course has been resubmitted for platform review."
+            : "Your course has been resubmitted for institution review."
+          : isIndependent
+            ? "Your course has been submitted for platform review."
+            : "Your course has been submitted for institution review.",
       );
       setActiveTab("review");
     } catch (err) {
@@ -647,6 +701,41 @@ export default function EducatorCourseManagePage() {
       setSuccess("Material added successfully.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to add material.");
+      throw err;
+    }
+  };
+
+  // --------------------------------------------------
+  // Upload lesson material file (P2)
+  // --------------------------------------------------
+
+  const handleUploadMaterial = async (file: File, title: string) => {
+    if (!selectedLesson) return;
+
+    setError(null);
+    setSuccess(null);
+
+    try {
+      const createdMaterial = await courseService.uploadLessonMaterialFile(
+        selectedLesson.courseId,
+        selectedLesson.moduleId,
+        selectedLesson.lessonId,
+        file,
+      );
+
+      setMaterialsByLesson((prev) => {
+        const next = new Map(prev);
+        const existing = next.get(selectedLesson.lessonId) || [];
+
+        next.set(selectedLesson.lessonId, [...existing, createdMaterial]);
+
+        return next;
+      });
+
+      setSelectedLesson(null);
+      setSuccess(`"${title || createdMaterial.title}" uploaded successfully.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to upload material.");
       throw err;
     }
   };
@@ -1039,9 +1128,9 @@ export default function EducatorCourseManagePage() {
 
                   <div className="flex flex-col gap-2 sm:flex-row">
                     {courseStatus === "draft" &&
-                      submitButton("Submit for Institution Review", <Send size={16} />)}
+                      submitButton(course?.provider_type === "independent" ? "Submit for Platform Review" : "Submit for Institution Review", <Send size={16} />)}
                     {courseStatus === "revision_required" &&
-                      submitButton("Resubmit for Institution Review", <RefreshCw size={16} />)}
+                      submitButton(course?.provider_type === "independent" ? "Resubmit for Platform Review" : "Resubmit for Institution Review", <RefreshCw size={16} />)}
                     {isUnderReview && (
                       <>
                         <div className="inline-flex items-center gap-2 rounded-[12px] border border-[#D97706]/30 bg-[#D97706]/5 px-4 py-2.5 text-sm font-semibold text-[#D97706]">
@@ -1299,7 +1388,7 @@ export default function EducatorCourseManagePage() {
                 <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
                   <div className="rounded-[12px] bg-[#F8FAFC] p-4 ring-1 ring-[#E2E8F0]">
                     <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#64748B]">
-                      <Users size={13} /> Students
+                      <Users size={13} /> Learners
                     </p>
                     {/* The backend never populates students_count (no
                         code sets it), so the real value is always 0.
@@ -1440,7 +1529,54 @@ export default function EducatorCourseManagePage() {
               </section>
             )}
 
-            {/* Readiness summary */}
+            {/* How reapproval works (all_changes policy) — changes to
+                approved content are never applied silently: the backend
+                has no course versioning, so a published course cannot
+                be edited at all, and a draft / revision-required course
+                is reviewed again in full when resubmitted. */}
+            <section className="rounded-[12px] border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6">
+              <h3 className="text-[18px] leading-[26px] font-bold text-[#1E293B]">
+                How editing &amp; reapproval work
+              </h3>
+              <ul className="mt-3 space-y-2 text-sm leading-6 text-[#475569]">
+                <li className="flex items-start gap-2">
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FF7A00]" />
+                  <span>
+                    <strong className="font-semibold text-[#1E293B]">Draft or revision-required:</strong>{" "}
+                    edit freely — course details, modules, lessons and
+                    materials. Resubmitting sends the whole course back
+                    through institution review, then platform approval.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FF7A00]" />
+                  <span>
+                    <strong className="font-semibold text-[#1E293B]">Awaiting review:</strong>{" "}
+                    editing is locked. Withdraw the course to edit it, then
+                    resubmit.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FF7A00]" />
+                  <span>
+                    <strong className="font-semibold text-[#1E293B]">Published:</strong>{" "}
+                    editing is locked and the published version never changes
+                    silently. Create a new draft version to edit it — the new
+                    version needs approval before it replaces the published one,
+                    and learners stay on the version they enrolled in.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FF7A00]" />
+                  <span>
+                    <strong className="font-semibold text-[#1E293B]">Rejected:</strong>{" "}
+                    cannot be edited or resubmitted directly. Create a new
+                    draft version from the rejected version and submit it again.
+                  </span>
+                </li>
+              </ul>
+            </section>
+
             {(courseStatus === "draft" || courseStatus === "revision_required") && (
               <section className="rounded-[12px] border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6">
                 <ReadinessChecklist checks={readinessChecks} courseId={id} />
@@ -1464,6 +1600,37 @@ export default function EducatorCourseManagePage() {
                 >
                   Go to Review
                   <ChevronRight size={14} />
+                </button>
+              </section>
+            )}
+
+            {(courseStatus === "published" || courseStatus === "rejected") && (
+              <section className="rounded-[12px] border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6">
+                <h3 className="text-[18px] leading-[26px] font-bold text-[#1E293B]">
+                  {courseStatus === "published"
+                    ? "Edit this course"
+                    : "Start over from the rejected version"}
+                </h3>
+                <p className="mt-1 text-sm leading-6 text-[#475569]">
+                  {courseStatus === "published"
+                    ? "This version is published and immutable. A new draft version is cloned from it; your learners keep learning the published version until the new one is approved."
+                    : "The rejected version is immutable. A new draft version is cloned from it so you can fix the feedback and submit again."}
+                </p>
+                {versions.length > 0 && (
+                  <p className="mt-2 text-sm text-[#475569]">
+                    Versions:{" "}
+                    {versions
+                      .map((v) => `v${v.version_number} (${v.status})`)
+                      .join(" · ")}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={handleCreateNewDraftVersion}
+                  disabled={submitting}
+                  className={`${STITCH.primary} mt-4`}
+                >
+                  Create a new draft version
                 </button>
               </section>
             )}
@@ -1512,6 +1679,7 @@ export default function EducatorCourseManagePage() {
               selectedLesson={selectedLesson}
               setSelectedLesson={setSelectedLesson}
               handleCreateMaterial={handleCreateMaterial}
+              handleUploadMaterial={handleUploadMaterial}
               handleRemoveMaterial={handleRemoveMaterial}
             />
           </div>
@@ -1544,9 +1712,9 @@ export default function EducatorCourseManagePage() {
                 <ReadinessChecklist checks={readinessChecks} courseId={id} />
                 <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
                   {courseStatus === "draft" &&
-                    submitButton("Submit for Institution Review", <Send size={16} />)}
+                    submitButton(course?.provider_type === "independent" ? "Submit for Platform Review" : "Submit for Institution Review", <Send size={16} />)}
                   {courseStatus === "revision_required" &&
-                    submitButton("Resubmit for Institution Review", <RefreshCw size={16} />)}
+                    submitButton(course?.provider_type === "independent" ? "Resubmit for Platform Review" : "Resubmit for Institution Review", <RefreshCw size={16} />)}
                   {!readinessMet && (
                     <p className="text-sm text-[#DC2626]">
                       Submit is disabled until all {readinessChecks.length}{" "}
@@ -1593,12 +1761,22 @@ export default function EducatorCourseManagePage() {
                     </Link>
                   </div>
                   {courseStatus === "rejected" && (
-                    <p className="mt-4 text-sm leading-6 text-[#475569]">
-                      Rejected courses cannot be edited or resubmitted — there
-                      is no clone or appeal action in the backend. The actions
-                      available are deleting or archiving the course from the
-                      overview above.
-                    </p>
+                    <>
+                      <p className="mt-4 text-sm leading-6 text-[#475569]">
+                        Rejected courses cannot be edited directly. Create a
+                        new draft version from the rejected version — the
+                        rejected version stays immutable — edit it, and submit
+                        it for review again.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleCreateNewDraftVersion}
+                        disabled={submitting}
+                        className={`${STITCH.primary} mt-4`}
+                      >
+                        Create a new draft version
+                      </button>
+                    </>
                   )}
                 </section>
               )}
@@ -1607,7 +1785,9 @@ export default function EducatorCourseManagePage() {
               <section className="rounded-[12px] border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6">
                 <p className="text-sm leading-6 text-[#475569]">
                   {courseStatus === "pending_review"
-                    ? "Your course has been approved by your institution and is awaiting platform approval. Editing is disabled until the review is complete."
+                    ? course?.provider_type === "independent"
+                      ? "Your course is awaiting platform approval. Editing is disabled until the review is complete."
+                      : "Your course has been approved by your institution and is awaiting platform approval. Editing is disabled until the review is complete."
                     : "Your course is awaiting institution review. Editing is disabled until the review is complete."}
                 </p>
               </section>
