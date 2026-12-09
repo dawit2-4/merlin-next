@@ -692,14 +692,26 @@ export const CourseForm: React.FC<CourseFormProps> = ({
             />
             <div className="flex items-center justify-between gap-3 bg-white px-4 py-2.5">
               <p className="min-w-0 truncate text-sm text-[#475569]">{coverFileName}</p>
-              <button
-                type="button"
-                onClick={clearCover}
-                disabled={loading}
-                className="shrink-0 text-sm font-bold text-[#DC2626] hover:underline disabled:opacity-50"
-              >
-                Remove
-              </button>
+              <div className="flex shrink-0 items-center gap-3">
+                <label className="cursor-pointer text-sm font-bold text-[#C2410C] hover:underline">
+                  Replace
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    disabled={loading}
+                    onChange={(e) => handleCoverChange(e.target.files?.[0])}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={clearCover}
+                  disabled={loading}
+                  className="shrink-0 text-sm font-bold text-[#DC2626] hover:underline disabled:opacity-50"
+                >
+                  Remove
+                </button>
+              </div>
             </div>
           </div>
         ) : (
@@ -1161,6 +1173,14 @@ export const CourseForm: React.FC<CourseFormProps> = ({
                     if (wizardStep.id < step) setStep(wizardStep.id);
                   }}
                   disabled={wizardStep.id > step}
+                  aria-current={isCurrent ? "step" : undefined}
+                  title={
+                    isDone
+                      ? `Go back to ${wizardStep.label}`
+                      : isCurrent
+                        ? `Current step: ${wizardStep.label}`
+                        : `${wizardStep.label} (complete the current step first)`
+                  }
                   className="flex items-center gap-2 disabled:cursor-default"
                 >
                   <span
@@ -1229,7 +1249,11 @@ export const CourseForm: React.FC<CourseFormProps> = ({
         {useWizard && step === 2 && curriculumFields}
         {useWizard && step === 3 && reviewFields}
 
-        <div className="flex flex-wrap items-center gap-3 pt-4">
+        {/* Persistent navigation — sticky to the bottom of the card so
+            Back / Continue / Save stay reachable on long steps instead
+            of only existing at the very end of the form. */}
+        <div className="sticky bottom-0 -mx-6 -mb-6 rounded-b-[12px] border-t border-[#E2E8F0] bg-white/95 px-6 py-4 backdrop-blur sm:-mx-8 sm:-mb-8 sm:px-8">
+          <div className="flex flex-wrap items-center gap-3">
           {useWizard && step > 1 && (
             <button
               type="button"
@@ -1294,6 +1318,7 @@ export const CourseForm: React.FC<CourseFormProps> = ({
                   : "Create Course"}
             </button>
           )}
+          </div>
         </div>
       </form>
     </div>

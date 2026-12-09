@@ -133,8 +133,15 @@ export const CourseCard: React.FC<CourseCardProps> = ({
     };
   }, [isDropdownOpen]);
 
-  // Stable visual fallback based on the course title.
-  const titleSeed = course.title?.charCodeAt(0) || 0;
+  // Stable visual fallback based on the full course title (hashing the
+  // whole title spreads courses across the tints; the first character
+  // alone clustered almost everything into a few tints). Still an
+  // honest placeholder: no cover-image URL exists in the API, so no
+  // real imagery is faked here.
+  const titleSeed = Array.from(course.title ?? "").reduce(
+    (acc, ch) => (acc * 31 + ch.charCodeAt(0)) >>> 0,
+    7,
+  );
 
   const fallbackThemes = [
     {

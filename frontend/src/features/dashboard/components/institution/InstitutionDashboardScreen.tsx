@@ -64,10 +64,10 @@ export const InstitutionDashboardScreen: React.FC = () => {
   // Publish this screen's navigation to the shared AppShell. The shell
   // renders the sidebar; this screen keeps owning its view state.
   const activeNavLabel =
-    DASHBOARD_VIEW_NAV.institution.find((item) => item.key === activeNav)
+    DASHBOARD_VIEW_NAV.institution!.find((item) => item.key === activeNav)
       ?.label ?? "Dashboard";
   useDashboardNav({
-    items: DASHBOARD_VIEW_NAV.institution,
+    items: DASHBOARD_VIEW_NAV.institution!,
     activeKey: activeNav,
     onSelect: (key) => setActiveNav(key as InstitutionNavKey),
     title: activeNavLabel,

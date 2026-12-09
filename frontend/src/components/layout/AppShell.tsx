@@ -62,10 +62,13 @@ function displayNameForUser(
  * Shared Stitch app shell: 264px Dark Slate sidebar (collapsible to a 72px
  * icon rail), sticky white top bar (breadcrumb, global search, language
  * switcher, notifications, profile), mobile drawer under 768px, and a
- * 1200px content column. Navigation is role-aware: the signed-in screen
- * registers its in-screen views, otherwise the shell falls back to the
- * role's real routes. The admin area is not part of this shell — it keeps
- * its own separate login and pages.
+ * 1200px content column. Navigation is role-aware: a signed-in screen may
+ * register its in-screen views (student/parent/institution dashboards do);
+ * pages that don't register — including every educator page, whose sidebar
+ * is the single route nav in ROLE_ROUTE_NAV — fall back to the role's real
+ * routes, with the active item resolved by exact match, else longest
+ * opt-in prefix match for nested detail routes. The admin area is not
+ * part of this shell — it keeps its own separate login and pages.
  */
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -140,10 +143,24 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
 
   const activeKey: string | null = useMemo(() => {
     if (registeredNav) return registeredNav.activeKey;
-    const match = fallbackGroups
-      .flatMap((group) => group.items)
-      .find((item) => item.href === pathname);
-    return match ? match.key : null;
+    const items = fallbackGroups.flatMap((group) => group.items);
+    // Exact match wins. Otherwise the longest href that is a path prefix
+    // of the current route wins — but only for items that opt in with
+    // matchPrefix, so a nested detail page highlights its list hub
+    // (My Courses on /educator/courses/[id]/manage) while a different
+    // section under a dashboard root (institution course-review detail)
+    // keeps no highlight instead of falsely highlighting Dashboard.
+    const exact = items.find((item) => item.href === pathname);
+    if (exact) return exact.key;
+    const prefix = items
+      .filter(
+        (item) =>
+          item.matchPrefix &&
+          item.href &&
+          pathname.startsWith(`${item.href}/`),
+      )
+      .sort((a, b) => (b.href?.length ?? 0) - (a.href?.length ?? 0))[0];
+    return prefix ? prefix.key : null;
   }, [registeredNav, fallbackGroups, pathname]);
 
   const handleSelect = (item: NavItem) => {
@@ -212,8 +229,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
                     className={cn(
                       "flex min-h-[44px] w-full items-center gap-3 rounded-lg border-s-[3px] px-3 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary",
                       isActive
-                        ? "border-primary bg-chrome-active text-on-chrome"
-                        : "border-transparent text-chrome-muted hover:bg-chrome-active hover:text-on-chrome",
+                        ? "border-primary bg-primary/15 text-on-chrome shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                        : "border-transparent text-chrome-muted hover:bg-white/[0.06] hover:text-on-chrome",
                       collapsed && "justify-center px-0",
                     )}
                   >
@@ -254,8 +271,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
                         className={cn(
                           "flex min-h-[44px] w-full items-center gap-3 rounded-lg border-s-[3px] px-3 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary",
                           isActive
-                            ? "border-primary bg-chrome-active text-on-chrome"
-                            : "border-transparent text-chrome-muted hover:bg-chrome-active hover:text-on-chrome",
+                            ? "border-primary bg-primary/15 text-on-chrome shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                            : "border-transparent text-chrome-muted hover:bg-white/[0.06] hover:text-on-chrome",
                           collapsed && "justify-center px-0",
                         )}
                       >
@@ -289,13 +306,13 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
                 {profileLabel || "Guest"}
               </p>
             </div>
-            <span className="inline-flex shrink-0 items-center rounded-full bg-indigo-tint px-2.5 py-1 text-xs font-medium text-on-indigo-tint">
+            <span className="inline-flex shrink-0 items-center rounded-full bg-[#FF7A00]/15 px-2.5 py-1 text-xs font-medium text-[#FFB366]">
               {ROLE_LABELS[role]}
             </span>
           </div>
         ) : (
           <span
-            className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-indigo-tint text-xs font-semibold text-on-indigo-tint"
+            className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-[#FF7A00]/15 text-xs font-semibold text-[#FFB366]"
             title={ROLE_LABELS[role]}
           >
             {ROLE_LABELS[role].slice(0, 1)}
@@ -438,7 +455,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
                   aria-label="Profile menu"
                   className="flex items-center gap-2 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-tint text-sm font-semibold text-on-indigo-tint">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FF7A00]/15 text-sm font-semibold text-[#FFB366]">
                     {getInitials(profileLabel)}
                   </span>
                   <span className="hidden text-start xl:block">

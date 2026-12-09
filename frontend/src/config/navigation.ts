@@ -12,6 +12,7 @@ import {
   LayoutGrid,
   Mail,
   Play,
+  Plus,
   ShieldCheck,
   TrendingUp,
   UserCheck,
@@ -38,6 +39,16 @@ export interface NavItem {
    * owning dashboard screen handles itself (its tab state is unchanged).
    */
   href?: string;
+  /**
+   * When true, the AppShell fallback matcher also highlights this item
+   * on nested routes below its href (longest-prefix match). Opt-in per
+   * item, deliberately: a blanket prefix match would falsely highlight
+   * the institution "Dashboard" on the course-review detail page
+   * (/dashboard/institution/course-review/[id]), which is a different
+   * section, not a nested dashboard view. Only list hubs whose nested
+   * routes are detail views of the same list opt in.
+   */
+  matchPrefix?: boolean;
 }
 
 export interface NavGroup {
@@ -49,8 +60,13 @@ export interface NavGroup {
  * In-screen view navigation for each role's dashboard screen. These are the
  * exact tab keys the screens already switch on — the shell only renders
  * them; the screens keep owning their view state.
+ *
+ * Only roles whose dashboard screen owns in-screen tabs are listed here:
+ * the educator screen has a single view (its classes grid) and uses the
+ * route nav below, so there is no educator entry — the sidebar is the one
+ * source of truth for educator navigation.
  */
-export const DASHBOARD_VIEW_NAV: Record<ActiveRole, NavItem[]> = {
+export const DASHBOARD_VIEW_NAV: Partial<Record<ActiveRole, NavItem[]>> = {
   /**
    * Student sidebar (Priority 2). Two pillars, one unified account.
    * Only "dashboard" is an in-screen view (Overview); every other item
@@ -125,29 +141,6 @@ export const DASHBOARD_VIEW_NAV: Record<ActiveRole, NavItem[]> = {
    * (only views with real content are listed).
    */
   parent: [{ key: "overview", label: "Overview", icon: Users }],
-  /**
-   * Educator dashboard views. Only views with real content are listed:
-   * "Assignments & Grading", "Class Analytics", "Timetable & Calendar",
-   * "Parent & Student Chat" and "Settings" have no backend and no
-   * content on the educator dashboard, so they are not nav items at all
-   * (no dead tabs, no "coming soon"). "Curriculum & Lessons" is a real
-   * route — My Courses, where the curriculum is managed — not a second
-   * in-screen view, so it carries an href and the dashboard screen
-   * routes to it instead of switching tabs.
-   *
-   * Learner keys: StudentDashboardScreen renders only the "dashboard"
-   * (Overview) view; every other student nav item is a real route, so
-   * none of them is a dead tab.
-   */
-  educator: [
-    { key: "classes", label: "My Classes", icon: Users },
-    {
-      key: "curriculum",
-      label: "Curriculum & Lessons",
-      icon: BookOpen,
-      href: ROUTES.EDUCATOR_COURSES,
-    },
-  ],
   institution: [
     { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
     { key: "invitations", label: "Invitations", icon: Mail },
@@ -189,7 +182,7 @@ export const ROLE_ROUTE_NAV: Record<ActiveRole, NavGroup[]> = {
       label: "Skills & Interests",
       items: [
         { key: "explore-courses", label: "Explore Courses", icon: Compass, href: ROUTES.COURSES },
-        { key: "enrollments", label: "My Enrollments", icon: FileCheck, href: ROUTES.STUDENT_ENROLLMENTS },
+        { key: "enrollments", label: "My Enrollments", icon: FileCheck, href: ROUTES.STUDENT_ENROLLMENTS, matchPrefix: true },
         { key: "continue-learning", label: "Continue Learning", icon: Play, href: ROUTES.STUDENT_CONTINUE_LEARNING },
         { key: "certificates", label: "Certificates", icon: Award, href: ROUTES.STUDENT_CERTIFICATES },
       ],
@@ -209,13 +202,40 @@ export const ROLE_ROUTE_NAV: Record<ActiveRole, NavGroup[]> = {
       ],
     },
   ],
+  /**
+   * Educator navigation — the single source of truth. The educator
+   * dashboard screen does NOT register its own nav (it has one view),
+   * so the shell always renders this route nav on every educator page,
+   * including /dashboard/educator and all /educator/courses/** pages.
+   *
+   * No "Curriculum" item: there is no standalone curriculum route —
+   * curriculum lives as a tab in the manage page and as the module
+   * page, and "My Courses" is the curriculum hub (each course card →
+   * Manage → Curriculum tab). A second item pointing at the same
+   * /educator/courses destination would be a duplicate label, so it
+   * is deliberately omitted (Dawit to rule on whether a distinct
+   * curriculum destination should exist).
+   *
+   * No "My Profile" item: no educator profile route exists.
+   *
+   * "Earnings & Analytics" lands on an honest unavailable-state shell
+   * (/dashboard/educator/analytics): no earnings/analytics endpoint
+   * exists in the backend (only analytics *permission* rows in the
+   * seeder), so the page states that plainly instead of faking data.
+   */
   educator: [
     {
       label: "Main",
       items: [
-        { key: "dashboard", label: "Dashboard", icon: LayoutGrid, href: ROUTES.DASHBOARD_EDUCATOR },
-        { key: "courses", label: "My Courses", icon: BookOpen, href: ROUTES.EDUCATOR_COURSES },
-        { key: "create", label: "Create Course", icon: FileCheck, href: ROUTES.EDUCATOR_COURSE_CREATE },
+        { key: "dashboard", label: "Overview", icon: LayoutGrid, href: ROUTES.DASHBOARD_EDUCATOR },
+        { key: "courses", label: "My Courses", icon: BookOpen, href: ROUTES.EDUCATOR_COURSES, matchPrefix: true },
+        { key: "create", label: "Create Course", icon: Plus, href: ROUTES.EDUCATOR_COURSE_CREATE },
+      ],
+    },
+    {
+      label: "Insights",
+      items: [
+        { key: "analytics", label: "Earnings & Analytics", icon: BarChart3, href: ROUTES.EDUCATOR_ANALYTICS },
       ],
     },
   ],

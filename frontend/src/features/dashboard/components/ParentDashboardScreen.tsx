@@ -12,10 +12,10 @@ export const ParentDashboardScreen: React.FC = () => {
   // Publish this screen's navigation to the shared AppShell. The shell
   // renders the sidebar; this screen keeps owning its view state.
   const activeTabLabel =
-    DASHBOARD_VIEW_NAV.parent.find((item) => item.key === activeTab)?.label ??
+    DASHBOARD_VIEW_NAV.parent!.find((item) => item.key === activeTab)?.label ??
     "Overview";
   useDashboardNav({
-    items: DASHBOARD_VIEW_NAV.parent,
+    items: DASHBOARD_VIEW_NAV.parent!,
     activeKey: activeTab,
     onSelect: (key) => setActiveTab(key),
     title: activeTabLabel,

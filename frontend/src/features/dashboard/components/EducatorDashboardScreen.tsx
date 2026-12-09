@@ -9,46 +9,32 @@ import {
   ArrowRight,
   RefreshCw,
   Eye,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Layers,
+  BookOpen,
 } from "lucide-react";
 import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services/courseService";
 import { StatusBadge } from "@/features/course/components/StatusBadge";
 import { EmptyState } from "@/features/course/components/EmptyState";
 import { STITCH } from "@/features/course/components/stitch";
+import { formatPrice } from "@/utils/formatters";
 import type { Course } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
-import { DASHBOARD_VIEW_NAV } from "@/config/navigation";
-import { useDashboardNav } from "@/components/layout/DashboardNavContext";
 import { cn } from "@/utils/cn";
 
 export const EducatorDashboardScreen: React.FC = () => {
   const router = useRouter();
   const { user, activeRole, isAuthenticated } = useAuth();
 
-  const [activeTab, setActiveTab] = useState("classes");
-
-  // Publish this screen's navigation to the shared AppShell. The shell
-  // renders the sidebar; this screen keeps owning its view state.
-  // "Curriculum & Lessons" is a real route (My Courses, where the
-  // curriculum is managed) rather than a second in-screen view — the
-  // screen has only one view, the classes grid, so a second tab that
-  // only changed the highlight would be a dead tab.
-  const activeTabLabel =
-    DASHBOARD_VIEW_NAV.educator.find((item) => item.key === activeTab)
-      ?.label ?? "My Classes";
-  useDashboardNav({
-    items: DASHBOARD_VIEW_NAV.educator,
-    activeKey: activeTab,
-    onSelect: (key) => {
-      const item = DASHBOARD_VIEW_NAV.educator.find((i) => i.key === key);
-      if (item?.href) {
-        router.push(item.href);
-        return;
-      }
-      setActiveTab(key);
-    },
-    title: activeTabLabel,
-  });
+  // Navigation is NOT registered here: the educator sidebar is the single
+  // route nav in ROLE_ROUTE_NAV.educator (config/navigation.ts), rendered
+  // by the AppShell on every educator page. Registering the old two-item
+  // in-screen nav ("My Classes" / "Curriculum & Lessons") made the
+  // sidebar contents change by page; with no registration the shell
+  // always falls back to the unified route nav.
 
   // Real educator courses
   const [courses, setCourses] = useState<Course[]>([]);
@@ -120,41 +106,77 @@ export const EducatorDashboardScreen: React.FC = () => {
   const metricCards = [
     {
       label: "Courses Published",
-      value: `${stats.published} ${stats.published === 1 ? "Course" : "Courses"}`,
+      value: stats.published,
       sub: "Live for learners",
-      subClass: "text-[#059669]",
+      icon: CheckCircle2,
+      chip: "bg-[#059669]/10 text-[#059669]",
+      href: null as string | null,
     },
     {
       label: "Awaiting Institution Review",
-      value: `${stats.awaitingInstitution} ${stats.awaitingInstitution === 1 ? "Course" : "Courses"}`,
+      value: stats.awaitingInstitution,
       sub: "With your institution",
-      subClass: "text-[#D97706]",
+      icon: Clock,
+      chip: "bg-[#D97706]/10 text-[#D97706]",
+      href: ROUTES.EDUCATOR_COURSES,
     },
     {
       label: "Awaiting Platform Approval",
-      value: `${stats.awaitingPlatform} ${stats.awaitingPlatform === 1 ? "Course" : "Courses"}`,
+      value: stats.awaitingPlatform,
       sub: "With the platform admin",
-      subClass: "text-[#D97706]",
+      icon: Clock,
+      chip: "bg-[#D97706]/10 text-[#D97706]",
+      href: ROUTES.EDUCATOR_COURSES,
     },
     {
       label: "Draft Courses",
-      value: `${stats.draft} ${stats.draft === 1 ? "Course" : "Courses"}`,
+      value: stats.draft,
       sub: "Not yet submitted",
-      subClass: "text-[#4F46E5]",
+      icon: FileText,
+      chip: "bg-[#4F46E5]/10 text-[#4F46E5]",
+      href: null as string | null,
     },
     {
       label: "Total Courses",
-      value: `${stats.total} ${stats.total === 1 ? "Course" : "Courses"}`,
+      value: stats.total,
       sub: "Across all statuses",
-      subClass: "text-[#059669]",
+      icon: Layers,
+      chip: "bg-[#FF7A00]/10 text-[#C2410C]",
+      href: ROUTES.EDUCATOR_COURSES,
     },
   ];
+
+  // Greeting uses the educator's real display name, never a placeholder.
+  const displayName =
+    user?.educator_profile?.display_name ||
+    user?.learner_profile?.first_name ||
+    user?.email?.split("@")[0] ||
+    "Educator";
+
+  // Honest cover band for course cards: there is no cover-image URL in
+  // the API (only POST /courses/:id/cover + storage metadata), so cards
+  // use the same deterministic soft-tint treatment as CourseCard's
+  // placeholder — a tint picked from the course title, never a fake
+  // image and never a stock photo pretending to be the course cover.
+  const coverThemes = [
+    "from-orange-500/25 via-orange-400/10 to-amber-500/25",
+    "from-blue-500/25 via-blue-400/10 to-cyan-500/25",
+    "from-emerald-500/25 via-emerald-400/10 to-teal-500/25",
+    "from-purple-500/25 via-purple-400/10 to-violet-500/25",
+    "from-rose-500/25 via-rose-400/10 to-pink-500/25",
+    "from-indigo-500/25 via-indigo-400/10 to-blue-500/25",
+  ];
+  const coverThemeFor = (title: string) => {
+    const seed = title ? title.charCodeAt(0) : 0;
+    return coverThemes[seed % coverThemes.length];
+  };
 
   return (
     <>
       <div className="space-y-6 sm:space-y-7">
           {/* Educator Welcome Banner — Stitch light card (screen 1) */}
-          <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-6 shadow-sm sm:p-8">
+          <div className="relative overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white p-6 shadow-sm sm:p-8">
+            <div className="absolute inset-y-0 left-0 w-1 bg-[#FF7A00]" aria-hidden="true" />
             <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
               <div>
                 <span className="mb-3 inline-flex items-center gap-1 rounded-full bg-[#FFF7ED] px-2.5 py-1 text-[11px] font-semibold text-[#C2410C] ring-1 ring-[#FF7A00]/30">
@@ -162,7 +184,7 @@ export const EducatorDashboardScreen: React.FC = () => {
                   Educator Workspace
                 </span>
                 <h1 className="text-2xl font-bold tracking-tight text-[#1E293B] sm:text-3xl">
-                  Welcome, Educator!
+                  Welcome, {displayName}!
                 </h1>
                 <p className="mt-1 text-xs text-[#475569] sm:text-sm">
                   Manage your courses and track their review progress.
@@ -186,22 +208,48 @@ export const EducatorDashboardScreen: React.FC = () => {
                 </button>
               </div>
             </div>
+          </div>
 
-            {/* Quick Metrics — real counts from the educator's courses */}
-            <div className="mt-6 grid grid-cols-2 gap-3 border-t border-[#E2E8F0] pt-6 sm:grid-cols-3 lg:grid-cols-5">
-              {metricCards.map((metric) => (
+          {/* Quick Metrics — real counts from the educator's courses.
+              The two review-stage cards link to My Courses, where the
+              educator can see exactly which courses are waiting. */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {metricCards.map((metric) => {
+              const Icon = metric.icon;
+              const card = (
                 <div
-                  key={metric.label}
-                  className="rounded-[12px] bg-[#F8FAFC] p-3 ring-1 ring-[#E2E8F0]"
+                  className={cn(
+                    "h-full rounded-[12px] border border-[#E2E8F0] bg-white p-4 shadow-sm transition-all",
+                    metric.href && "hover:-translate-y-0.5 hover:border-[#FF7A00]/40 hover:shadow-md",
+                  )}
                 >
-                  <p className="text-[10px] font-medium text-[#64748B]">{metric.label}</p>
-                  <p className="mt-0.5 text-base font-bold text-[#1E293B] sm:text-lg">
-                    {metric.value}
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={cn(
+                        "flex h-9 w-9 items-center justify-center rounded-[10px]",
+                        metric.chip,
+                      )}
+                    >
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <span className="text-2xl font-bold tracking-tight text-[#1E293B]">
+                      {metric.value}
+                    </span>
+                  </div>
+                  <p className="mt-3 text-xs font-bold leading-tight text-[#1E293B]">
+                    {metric.label}
                   </p>
-                  <p className={cn("mt-0.5 text-[10px]", metric.subClass)}>{metric.sub}</p>
+                  <p className="mt-0.5 text-[11px] text-[#64748B]">{metric.sub}</p>
                 </div>
-              ))}
-            </div>
+              );
+              return metric.href ? (
+                <Link key={metric.label} href={metric.href} aria-label={`${metric.label}: ${metric.value}`}>
+                  {card}
+                </Link>
+              ) : (
+                <div key={metric.label}>{card}</div>
+              );
+            })}
           </div>
 
           {/* Active Classes Grid */}
@@ -233,44 +281,70 @@ export const EducatorDashboardScreen: React.FC = () => {
             {coursesLoading ? (
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
                 {[1, 2, 3].map((i) => (
-                  <div key={i} className="animate-pulse rounded-[12px] border border-[#E2E8F0] bg-white p-6 shadow-sm">
-                    <h3 className="text-base font-bold text-[#E2E8F0]">Loading course…</h3>
+                  <div key={i} className="animate-pulse overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white shadow-sm">
+                    <div className="h-28 bg-[#E2E8F0]/60" />
+                    <div className="space-y-3 p-5">
+                      <div className="h-4 w-3/4 rounded bg-[#E2E8F0]" />
+                      <div className="h-3 w-full rounded bg-[#F1F5F9]" />
+                      <div className="h-3 w-1/2 rounded bg-[#F1F5F9]" />
+                    </div>
                   </div>
                 ))}
               </div>
             ) : courses.length === 0 ? (
               <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-12 text-center shadow-sm">
-                <p className="text-sm text-[#475569]">No courses found.</p>
+                <p className="text-sm font-semibold text-[#1E293B]">No courses yet</p>
                 <p className="mt-1 text-xs text-[#64748B]">
                   Create your first course to get started.
                 </p>
+                <Link
+                  href={ROUTES.EDUCATOR_COURSE_CREATE}
+                  className={cn(STITCH.primary, "mt-5")}
+                >
+                  <Plus className="h-4 w-4" />
+                  Create Course
+                </Link>
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
                 {courses.map((course) => (
                   <div
                     key={course.id}
-                    className="rounded-[12px] border border-[#E2E8F0] bg-white p-6 shadow-sm transition-shadow hover:shadow-md"
+                    className="group overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
                   >
-                    <div className="mb-3 flex items-center justify-between">
-                      <span className="rounded-full bg-[#F8FAFC] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#475569] ring-1 ring-[#E2E8F0]">
-                        {course.level}
+                    {/* Cover band — deterministic tint placeholder (no cover
+                        URL exists in the API); status + price overlaid. */}
+                    <div
+                      className={cn(
+                        "relative flex h-28 items-center justify-center bg-gradient-to-br",
+                        coverThemeFor(course.title),
+                      )}
+                    >
+                      <BookOpen className="h-10 w-10 text-white/70" aria-hidden="true" />
+                      <div className="absolute left-3 top-3">
+                        <StatusBadge status={course.status} size="sm" />
+                      </div>
+                      <span className="absolute bottom-3 right-3 inline-flex items-center rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-slate-900 shadow-sm">
+                        {formatPrice(course.price, course.currency)}
                       </span>
-                      <StatusBadge status={course.status} size="sm" />
                     </div>
-                    <h3 className="text-base font-bold text-[#1E293B]">{course.title}</h3>
-                    <p className="mt-1 text-xs text-[#64748B]">
-                      Created {new Date(course.created_at).toLocaleDateString()}
-                    </p>
-
-                    <div className="mt-5 flex items-center justify-between gap-2 border-t border-[#E2E8F0] pt-4">
-                      <div className="min-w-0 text-xs">
-                        <span className="text-[#64748B]">Course ID: </span>
-                        <span className="truncate font-mono text-xs font-bold text-[#1E293B]">
-                          {course.id.slice(0, 8)}…
+                    <div className="p-5">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-full bg-[#F8FAFC] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#475569] ring-1 ring-[#E2E8F0]">
+                          {course.level}
+                        </span>
+                        <span className="text-xs text-[#64748B]">
+                          Created {new Date(course.created_at).toLocaleDateString()}
                         </span>
                       </div>
-                      <div className="flex shrink-0 items-center gap-3">
+                      <h3 className="mt-2 line-clamp-1 text-base font-bold text-[#1E293B]">
+                        {course.title}
+                      </h3>
+                      <p className="mt-1 line-clamp-2 min-h-[2.25rem] text-sm leading-6 text-[#475569]">
+                        {course.short_description || course.description || "No description provided."}
+                      </p>
+
+                      <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#E2E8F0] pt-4">
                         <Link
                           href={
                             course.status === "published"

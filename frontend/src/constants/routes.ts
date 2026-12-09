@@ -35,6 +35,9 @@ export const ROUTES = {
   EDUCATOR_COURSE_EDIT: (id: string) => `/educator/courses/${id}/edit`,
   EDUCATOR_COURSE_MODULE: (courseId: string, moduleId: string) =>
     `/educator/courses/${courseId}/modules/${moduleId}`,
+  // Honest unavailable-state shell: no earnings/analytics backend exists
+  // yet, so this route renders an empty state, never fake figures.
+  EDUCATOR_ANALYTICS: "/dashboard/educator/analytics",
   STUDENT_ENROLLMENTS: "/student/enrollments",
   STUDENT_CONTINUE_LEARNING: "/student/continue-learning",
   STUDENT_PROFILE: "/dashboard/student/profile",
