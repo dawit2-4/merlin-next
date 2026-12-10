@@ -303,7 +303,7 @@ export const CurriculumBuilder: React.FC<{
               return (
                 <article
                   key={module.id}
-                  className="overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white transition-all duration-200 hover:border-[#CBD5E1] hover:shadow-md"
+                  className="overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white transition-all duration-200 hover:-translate-y-0.5 hover:border-[#CBD5E1] hover:shadow-md"
                 >
                   {/* Module header */}
                   <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
@@ -473,7 +473,7 @@ export const CurriculumBuilder: React.FC<{
                           return (
                             <div
                               key={lesson.id}
-                              className="rounded-[12px] border border-[#E2E8F0] bg-white p-4 transition-colors hover:border-[#CBD5E1]"
+                              className="rounded-[12px] border border-[#E2E8F0] bg-white p-4 transition-all duration-200 hover:border-[#CBD5E1] hover:shadow-sm"
                             >
                               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                                 <div className="flex min-w-0 items-start gap-3">

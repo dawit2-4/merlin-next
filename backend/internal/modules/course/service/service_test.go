@@ -2092,6 +2092,93 @@ func TestApproveCourse(t *testing.T) {
 	}
 }
 
+// TestApproveCourseV2DemotesV1 is the regression test for the v2-publish
+// blocker: approving a second version used to fail silently on real
+// PostgreSQL — v1 was never demoted, so v2 hit the partial unique index
+// uq_course_versions_one_published and the error was swallowed while the
+// API returned success and v2 stayed pending_review. Approving v2 must
+// now demote v1 to archived, publish v2, pin the course to v2, and leave
+// learners enrolled on v1 pinned to v1.
+func TestApproveCourseV2DemotesV1(t *testing.T) {
+	ctx := context.Background()
+	adminID := uuid.New()
+	educatorID := uuid.New()
+	learnerID := uuid.New()
+
+	repo := newMockCourseRepo()
+	repo.admins[adminID] = true
+	svc := service.NewService(repo)
+
+	course, err := svc.CreateCourse(ctx, educatorID, service.CreateCourseInput{
+		Title: "Versioned Course", Slug: "versioned-course", Description: "desc",
+		ProviderType: domain.ProviderTypeIndependent, Level: domain.CourseLevelBeginner, Currency: "USD",
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	course.CategoryID = func() *uuid.UUID { id := uuid.New(); return &id }()
+	_ = repo.UpdateCourse(ctx, course)
+	module := newTestModule(course.ID)
+	_ = repo.CreateModule(ctx, module)
+	_ = repo.CreateLesson(ctx, newTestLesson(module.ID))
+
+	// v1: submit and approve.
+	if _, err := svc.SubmitCourseForReview(ctx, educatorID, course.ID); err != nil {
+		t.Fatalf("submit v1: %v", err)
+	}
+	v1ID := *course.CurrentVersionID
+	if _, err := svc.ApproveCourse(ctx, adminID, course.ID); err != nil {
+		t.Fatalf("approve v1: %v", err)
+	}
+	v1, _ := repo.GetCourseVersionByID(ctx, v1ID)
+	if v1.Status != domain.VersionStatusPublished {
+		t.Fatalf("v1 status = %q, want published", v1.Status)
+	}
+
+	// A learner enrolls on v1 and must stay pinned to it.
+	enrollment, err := svc.EnrollInCourse(ctx, learnerID, course.ID)
+	if err != nil {
+		t.Fatalf("enroll on v1: %v", err)
+	}
+	if enrollment.CourseVersionID == nil || *enrollment.CourseVersionID != v1ID {
+		t.Fatalf("enrollment pinned to %v, want v1 %v", enrollment.CourseVersionID, v1ID)
+	}
+
+	// v2: new draft from published v1, submit, approve.
+	v2, err := svc.CreateNewDraftVersion(ctx, educatorID, course.ID)
+	if err != nil {
+		t.Fatalf("new draft v2: %v", err)
+	}
+	if v2.VersionNumber != 2 || v2.Status != domain.VersionStatusDraft {
+		t.Fatalf("v2 = %d/%q, want 2/draft", v2.VersionNumber, v2.Status)
+	}
+	if _, err := svc.SubmitCourseForReview(ctx, educatorID, course.ID); err != nil {
+		t.Fatalf("submit v2: %v", err)
+	}
+	approved, err := svc.ApproveCourse(ctx, adminID, course.ID)
+	if err != nil {
+		t.Fatalf("approve v2 must succeed, got %v", err)
+	}
+	if approved.Status != domain.CourseStatusPublished {
+		t.Errorf("course status = %q, want published", approved.Status)
+	}
+	if approved.PublishedVersionID == nil || *approved.PublishedVersionID != v2.ID {
+		t.Errorf("course pinned to %v, want v2 %v", approved.PublishedVersionID, v2.ID)
+	}
+	v2After, _ := repo.GetCourseVersionByID(ctx, v2.ID)
+	if v2After.Status != domain.VersionStatusPublished {
+		t.Errorf("v2 status = %q, want published (was silently left pending_review)", v2After.Status)
+	}
+	v1After, _ := repo.GetCourseVersionByID(ctx, v1ID)
+	if v1After.Status != domain.VersionStatusArchived {
+		t.Errorf("v1 status = %q, want archived after v2 publish", v1After.Status)
+	}
+	pinned, _ := repo.GetEnrollmentByID(ctx, enrollment.ID)
+	if pinned.CourseVersionID == nil || *pinned.CourseVersionID != v1ID {
+		t.Errorf("enrollment moved to %v, must stay pinned to v1 %v", pinned.CourseVersionID, v1ID)
+	}
+}
+
 // TestIndependentCourseInAdminPendingReviewAndApprove covers Issue 3 at
 // the service layer: an independent educator's course (provider_type
 // 'independent', NULL institution_id) must appear in the admin

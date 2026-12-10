@@ -96,7 +96,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
     editorProps: {
       attributes: {
         class:
-          "rich-text-content min-h-[220px] px-4 py-3 text-sm leading-7 text-[#1E293B] outline-none",
+          "rich-text-content min-h-[260px] px-4 py-3 text-sm leading-7 text-[#1E293B] outline-none",
         "aria-label": label ?? "Lesson content",
       },
     },
@@ -170,9 +170,12 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
 
   return (
     <div className="overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white shadow-sm focus-within:border-[#FF7A00]/50 focus-within:ring-2 focus-within:ring-[#FF7A00]/15">
-      {/* Toolbar */}
+      {/* Toolbar — sticks below the shell top bar (h-16) while the
+          editor is scrolled through a long lesson, so formatting stays
+          in reach. The outer card's overflow-hidden bounds the sticky
+          range to this editor. */}
       <div
-        className="flex flex-wrap items-center gap-0.5 border-b border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1.5"
+        className="sticky top-16 z-10 flex flex-wrap items-center gap-0.5 border-b border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1.5"
         role="toolbar"
         aria-label="Formatting"
       >

@@ -178,7 +178,8 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
                   setPickedFile(null);
                   setPickedFileError(null);
                 }}
-                className="shrink-0 rounded-[8px] p-1.5 text-[#64748B] transition hover:text-[#DC2626]"
+                disabled={submitting}
+                className="shrink-0 rounded-[8px] p-1.5 text-[#64748B] transition hover:text-[#DC2626] disabled:opacity-50"
                 aria-label="Remove picked file"
               >
                 <X className="h-4 w-4" />
@@ -317,6 +318,23 @@ export const CourseMaterialForm: React.FC<CourseMaterialFormProps> = ({
                 : "Create Material"}
           </button>
         </div>
+
+        {/* Upload feedback: the upload goes through fetch, which
+            exposes no byte progress, so this is an honest indeterminate
+            state — never a fake percentage. */}
+        {submitting && pickedFile && (
+          <div role="status" aria-live="polite">
+            <p className="text-xs font-semibold text-[#1E293B]">
+              Uploading {pickedFile.name}…
+            </p>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#F1F5F9]">
+              <div className="h-full w-1/3 animate-pulse rounded-full bg-[#FF7A00]" />
+            </div>
+            <p className="mt-1.5 text-xs text-[#64748B]">
+              Keep this window open until the upload finishes.
+            </p>
+          </div>
+        )}
       </form>
     </div>
   );

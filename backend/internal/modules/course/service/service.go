@@ -2230,26 +2230,65 @@ func (s *courseService) ListPendingReviewCourses(ctx context.Context, adminID uu
 }
 
 // ApproveCourse approves a pending review course.
+//
+// Blocker fix (v2 publish): the whole approval runs in one transaction.
+// Publishing v2 used to fail silently on real PostgreSQL — the old
+// published v1 was never demoted, so v2 hit the partial unique index
+// uq_course_versions_one_published, and the error was swallowed
+// (`_ = UpdateCourseVersion`) while the API still returned success and
+// the course status already said "published". Now the previous published
+// version (if any, and different from the one being approved) is demoted
+// to archived in the same transaction before the new version is
+// published, and every version-update error aborts the approval instead
+// of being swallowed — the course stays pending_review and the admin
+// sees the failure. Learner enrollments are untouched, so learners
+// already enrolled stay pinned to the version they enrolled in.
 func (s *courseService) ApproveCourse(ctx context.Context, adminID uuid.UUID, courseID uuid.UUID) (*domain.Course, error) {
-	course, err := s.repo.UpdateCourseStatusWithReview(ctx, courseID, domain.CourseStatusPendingReview, domain.CourseStatusPublished, adminID, "approved", "")
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrCourseNotPendingReview
+	var course *domain.Course
+	if err := s.repo.WithTransaction(ctx, func(txCtx context.Context) error {
+		approved, err := s.repo.UpdateCourseStatusWithReview(txCtx, courseID, domain.CourseStatusPendingReview, domain.CourseStatusPublished, adminID, "approved", "")
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrCourseNotPendingReview
+			}
+			return err
 		}
-		return nil, err
-	}
+		course = approved
 
-	// P3: publish the current version (immutable from here on) and pin
-	// the course to it. The partial unique index guarantees at most one
-	// published version per course.
-	if course.CurrentVersionID != nil {
-		if version, err := s.repo.GetCourseVersionByID(ctx, *course.CurrentVersionID); err == nil && version != nil {
-			version.Status = domain.VersionStatusPublished
-			version.ReviewedBy = &adminID
-			_ = s.repo.UpdateCourseVersion(ctx, version)
-			course.PublishedVersionID = &version.ID
-			_ = s.repo.UpdateCourse(ctx, course)
+		// P3: publish the current version (immutable from here on) and pin
+		// the course to it. The partial unique index guarantees at most one
+		// published version per course.
+		if course.CurrentVersionID == nil {
+			return nil
 		}
+		version, err := s.repo.GetCourseVersionByID(txCtx, *course.CurrentVersionID)
+		if err != nil || version == nil {
+			return fmt.Errorf("failed to load current course version: %w", err)
+		}
+		// Demote the previously published version first, so the unique
+		// index never sees two published versions for this course.
+		// A superseded version becomes archived, never deleted; its
+		// learners stay pinned to it through their enrollments.
+		if old, err := s.repo.GetPublishedCourseVersion(txCtx, courseID); err == nil && old != nil && old.ID != version.ID {
+			old.Status = domain.VersionStatusArchived
+			if err := s.repo.UpdateCourseVersion(txCtx, old); err != nil {
+				return fmt.Errorf("failed to demote previous published version: %w", err)
+			}
+		} else if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("failed to check previous published version: %w", err)
+		}
+		version.Status = domain.VersionStatusPublished
+		version.ReviewedBy = &adminID
+		if err := s.repo.UpdateCourseVersion(txCtx, version); err != nil {
+			return fmt.Errorf("failed to publish course version: %w", err)
+		}
+		course.PublishedVersionID = &version.ID
+		if err := s.repo.UpdateCourse(txCtx, course); err != nil {
+			return fmt.Errorf("failed to pin published course version: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 
 	// Notify educator

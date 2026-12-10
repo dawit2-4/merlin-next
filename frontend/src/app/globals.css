@@ -73,6 +73,53 @@ h1, h2, h3, h4, h5, h6, .font-heading {
   .animate-slide-up {
     animation: slide-up 200ms ease-out;
   }
+
+  /* Mobile drawer panel: slides in from the inline-start edge
+     (left in LTR, right in RTL). */
+  @keyframes drawer-in {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes drawer-in-rtl {
+    from {
+      transform: translateX(100%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
+
+  [dir="ltr"] .animate-drawer-in {
+    animation: drawer-in 200ms ease-out;
+  }
+
+  [dir="rtl"] .animate-drawer-in {
+    animation: drawer-in-rtl 200ms ease-out;
+  }
+
+  /* Thin, unobtrusive scrollbar for the sidebar's own nav area. */
+  .app-sidebar-nav {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  }
+
+  .app-sidebar-nav::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .app-sidebar-nav::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 999px;
+  }
+
+  .app-sidebar-nav::-webkit-scrollbar-track {
+    background: transparent;
+  }
 }
 
 /* Rich-text lesson content (TipTap editor + learner-facing render).

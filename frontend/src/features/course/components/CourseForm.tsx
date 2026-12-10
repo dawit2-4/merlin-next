@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Check, ChevronLeft, ChevronRight, Plus, X, XCircle, ImagePlus, Building2, User } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Plus, X, XCircle, ImagePlus, Building2, User, Save, AlertCircle, BookOpen } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { STITCH } from "./stitch";
 import {
@@ -124,6 +124,17 @@ const WIZARD_STEPS = [
   { id: 2, label: "Curriculum Tree" },
   { id: 3, label: "Readiness Review" },
 ] as const;
+
+/** Human-readable labels for the validation error summary banner. */
+const FIELD_LABELS: Record<string, string> = {
+  title: "Course title",
+  slug: "Slug",
+  description: "Description",
+  institution_id: "Institution",
+  skills_stage: "Skills stage",
+  objectives: "Learning objectives",
+  price: "Price",
+};
 
 const newLocalId = () =>
   `planned-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -430,13 +441,18 @@ export const CourseForm: React.FC<CourseFormProps> = ({
   const basicFields = (
     <>
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        <FormField label="Course Title" required error={errors.title}>
+        <FormField
+          label="Course Title"
+          required
+          error={errors.title}
+          helperText="Learners see this first — keep it clear and specific."
+        >
           <input
             type="text"
             value={data.title}
             onChange={(e) => setField("title", e.target.value)}
             placeholder="e.g. Introduction to Web Development"
-            className={inputClass}
+            className={cn(inputClass, "py-3 text-base font-semibold")}
             disabled={loading}
           />
         </FormField>
@@ -453,7 +469,12 @@ export const CourseForm: React.FC<CourseFormProps> = ({
         </FormField>
       </div>
 
-      <FormField label="Description" required error={errors.description}>
+      <FormField
+        label="Description"
+        required
+        error={errors.description}
+        helperText="What will learners be able to do after this course? One or two sentences is enough."
+      >
         <textarea
           value={data.description}
           onChange={(e) => setField("description", e.target.value)}
@@ -464,7 +485,10 @@ export const CourseForm: React.FC<CourseFormProps> = ({
         />
       </FormField>
 
-      <FormField label="Short Description">
+      <FormField
+        label="Short Description"
+        helperText="One line shown on course cards. Leave empty to use the first line of the description."
+      >
         <textarea
           value={data.short_description}
           onChange={(e) => setField("short_description", e.target.value)}
@@ -694,12 +718,17 @@ export const CourseForm: React.FC<CourseFormProps> = ({
         </p>
         {coverPreviewUrl ? (
           <div className="overflow-hidden rounded-[12px] border border-[#E2E8F0]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={coverPreviewUrl}
-              alt="Course cover preview"
-              className="h-40 w-full object-cover"
-            />
+            <div className="relative">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={coverPreviewUrl}
+                alt="Course cover preview"
+                className="h-48 w-full object-cover"
+              />
+              <span className="absolute left-3 top-3 rounded-full bg-[#1E293B]/80 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-sm">
+                Cover preview
+              </span>
+            </div>
             <div className="flex items-center justify-between gap-3 bg-white px-4 py-2.5">
               <p className="min-w-0 truncate text-sm text-[#475569]">{coverFileName}</p>
               <div className="flex shrink-0 items-center gap-3">
@@ -861,6 +890,18 @@ export const CourseForm: React.FC<CourseFormProps> = ({
         management page.
       </p>
 
+      {plannedModules.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-sm">
+          <BookOpen className="h-4 w-4 text-[#C2410C]" />
+          <span className="font-bold text-[#1E293B]">
+            {plannedModules.length} module{plannedModules.length !== 1 ? "s" : ""} · {plannedLessonCount} lesson{plannedLessonCount !== 1 ? "s" : ""} planned
+          </span>
+          <span className="text-[#64748B]">
+            Lesson content is added on the module page after the course is created.
+          </span>
+        </div>
+      )}
+
       {plannedModules.length === 0 ? (
         <div className="rounded-[12px] border-2 border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-8 text-center">
           <p className="text-sm font-semibold text-[#1E293B]">
@@ -877,7 +918,7 @@ export const CourseForm: React.FC<CourseFormProps> = ({
           {plannedModules.map((module, moduleIndex) => (
             <li
               key={module.id}
-              className="overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white"
+              className="overflow-hidden rounded-[12px] border border-[#E2E8F0] border-l-4 border-l-[#FF7A00]/70 bg-white transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
             >
               <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC]/70 p-4">
                 <div className="flex min-w-0 items-start gap-3">
@@ -1030,7 +1071,14 @@ export const CourseForm: React.FC<CourseFormProps> = ({
         Educators cannot self-publish — submitting sends the course to
         {providerType === "independent"
           ? " AdadiNext platform review."
-          : " your institution for review."}
+          : " your institution for review."}{" "}
+        <button
+          type="button"
+          onClick={() => setStep(1)}
+          className="font-bold text-[#C2410C] hover:underline"
+        >
+          Edit course details
+        </button>
       </p>
       <dl className="divide-y divide-[#E2E8F0] overflow-hidden rounded-[12px] border border-[#E2E8F0]">
         {[
@@ -1174,7 +1222,17 @@ export const CourseForm: React.FC<CourseFormProps> = ({
       </h2>
 
       {useWizard && (
-        <ol className="mt-6 flex items-center gap-2" aria-label="Creation steps">
+        <>
+        <p className="mt-6 text-sm font-bold text-[#1E293B] sm:hidden" aria-live="polite">
+          Step {step} of 3 — {WIZARD_STEPS[step - 1].label}
+        </p>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#F1F5F9] sm:mt-6" aria-hidden="true">
+          <div
+            className="h-full rounded-full bg-[#FF7A00] transition-all duration-300"
+            style={{ width: `${(step / 3) * 100}%` }}
+          />
+        </div>
+        <ol className="mt-4 flex items-center gap-2" aria-label="Creation steps">
           {WIZARD_STEPS.map((wizardStep, index) => {
             const isCurrent = step === wizardStep.id;
             const isDone = step > wizardStep.id;
@@ -1233,13 +1291,44 @@ export const CourseForm: React.FC<CourseFormProps> = ({
             );
           })}
         </ol>
+        </>
       )}
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+        {Object.values(errors).some(Boolean) && (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-[12px] border border-[#DC2626]/25 bg-[#DC2626]/[0.03] p-4"
+          >
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#DC2626]" />
+            <div>
+              <p className="text-sm font-bold text-[#1E293B]">
+                Please fix {Object.values(errors).filter(Boolean).length} field
+                {Object.values(errors).filter(Boolean).length !== 1 ? "s" : ""} below
+              </p>
+              <p className="mt-1 text-sm leading-6 text-[#475569]">
+                {Object.entries(errors)
+                  .filter(([, value]) => value)
+                  .map(([key]) => FIELD_LABELS[key] ?? key)
+                  .join(" · ")}
+              </p>
+            </div>
+          </div>
+        )}
         {!useWizard && (
           <>
-            {basicFields}
-            {pricingFields}
+            <div>
+              <h3 className="mb-4 text-[18px] leading-[26px] font-bold text-[#1E293B]">
+                Course details
+              </h3>
+              {basicFields}
+            </div>
+            <div className="border-t border-[#E2E8F0] pt-5">
+              <h3 className="mb-4 text-[18px] leading-[26px] font-bold text-[#1E293B]">
+                Access &amp; Pricing
+              </h3>
+              {pricingFields}
+            </div>
           </>
         )}
         {useWizard && step === 1 && (
@@ -1276,6 +1365,20 @@ export const CourseForm: React.FC<CourseFormProps> = ({
             >
               <ChevronLeft className="h-4 w-4" />
               Back
+            </button>
+          )}
+          {useWizard && step < 3 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (validateStep(1)) submitPayload(false);
+              }}
+              disabled={loading}
+              title="Save what you have entered so far as a draft — you can finish it from My Courses"
+              className={STITCH.secondary}
+            >
+              <Save className="h-4 w-4" />
+              Save draft
             </button>
           )}
           {useWizard && step < 3 && (

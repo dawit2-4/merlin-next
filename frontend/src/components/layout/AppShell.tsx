@@ -69,6 +69,17 @@ function displayNameForUser(
  * routes, with the active item resolved by exact match, else longest
  * opt-in prefix match for nested detail routes. The admin area is not
  * part of this shell — it keeps its own separate login and pages.
+ *
+ * Sticky sidebar: on desktop the sidebar is `lg:sticky lg:top-0
+ * lg:h-screen` inside the root flex row — it stays pinned to the
+ * viewport while the main column scrolls. It used to be `lg:static`,
+ * so as a flex item it stretched to the full page height and scrolled
+ * away with long content. The sidebar's own nav area (`flex-1
+ * overflow-y-auto`) scrolls internally when items exceed the viewport;
+ * the brand header and account footer are shrink-0 and never move.
+ * No ancestor sets overflow other than visible (body only hides
+ * horizontal overflow), so sticky is not clipped. Mobile keeps the
+ * separate fixed drawer — nothing is forced fixed on small screens.
  */
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -209,10 +220,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
         </button>
       </div>
 
-      {/* Navigation */}
+      {/* Navigation — the only scrollable region in the sidebar: the
+          header (logo) and footer (account) are shrink-0, so this nav
+          scrolls internally when items exceed the viewport height. */}
       <nav
         aria-label="Primary Navigation"
-        className="flex-1 overflow-y-auto px-2 py-4"
+        className="app-sidebar-nav min-h-0 flex-1 overflow-y-auto px-2 py-4"
       >
         {registeredNav ? (
           <ul className="flex flex-col gap-1">
@@ -227,9 +240,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
                     title={collapsed ? item.label : undefined}
                     aria-current={isActive ? "page" : undefined}
                     className={cn(
-                      "flex min-h-[44px] w-full items-center gap-3 rounded-lg border-s-[3px] px-3 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary",
+                      "flex min-h-[44px] w-full items-center gap-3 rounded-lg border-s-[3px] px-3 py-2 text-sm font-semibold transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary",
                       isActive
-                        ? "border-primary bg-primary/15 text-on-chrome shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                        ? "border-primary bg-primary/15 text-on-chrome shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_2px_8px_rgba(0,0,0,0.25)]"
                         : "border-transparent text-chrome-muted hover:bg-white/[0.06] hover:text-on-chrome",
                       collapsed && "justify-center px-0",
                     )}
@@ -253,7 +266,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
           fallbackGroups.map((group) => (
             <div key={group.label} className="mb-6">
               {!collapsed && (
-                <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-[0.96px] text-chrome-muted">
+                <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-[0.96px] text-chrome-muted">
                   {group.label}
                 </p>
               )}
@@ -269,9 +282,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
                         title={collapsed ? item.label : undefined}
                         aria-current={isActive ? "page" : undefined}
                         className={cn(
-                          "flex min-h-[44px] w-full items-center gap-3 rounded-lg border-s-[3px] px-3 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary",
+                          "flex min-h-[44px] w-full items-center gap-3 rounded-lg border-s-[3px] px-3 py-2 text-sm font-semibold transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary",
                           isActive
-                            ? "border-primary bg-primary/15 text-on-chrome shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                            ? "border-primary bg-primary/15 text-on-chrome shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_2px_8px_rgba(0,0,0,0.25)]"
                             : "border-transparent text-chrome-muted hover:bg-white/[0.06] hover:text-on-chrome",
                           collapsed && "justify-center px-0",
                         )}
@@ -328,7 +341,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
       <aside
         aria-label="Primary Navigation"
         className={cn(
-          "fixed inset-y-0 start-0 z-40 hidden shrink-0 bg-chrome text-on-chrome transition-all duration-200 lg:static lg:block",
+          "fixed inset-y-0 start-0 z-40 hidden shrink-0 bg-chrome text-on-chrome transition-all duration-200 lg:sticky lg:top-0 lg:h-screen lg:max-h-screen lg:block",
           collapsed ? "lg:w-[72px]" : "lg:w-[264px]",
         )}
       >
@@ -339,13 +352,13 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-deep/50"
+            className="fixed inset-0 bg-slate-deep/50 animate-fade-in"
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
           <aside
             aria-label="Primary Navigation"
-            className="fixed inset-y-0 start-0 z-50 w-[264px] bg-chrome text-on-chrome shadow-modal"
+            className="fixed inset-y-0 start-0 z-50 w-[264px] bg-chrome text-on-chrome shadow-modal animate-drawer-in"
           >
             {sidebarContent}
           </aside>
