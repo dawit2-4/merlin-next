@@ -131,7 +131,7 @@ const FIELD_LABELS: Record<string, string> = {
   slug: "Slug",
   description: "Description",
   institution_id: "Institution",
-  skills_stage: "Skills stage",
+  skills_stage: "Age range",
   objectives: "Learning objectives",
   price: "Price",
 };
@@ -322,13 +322,13 @@ export const CourseForm: React.FC<CourseFormProps> = ({
       if (providerType === "institution" && !data.institution_id) {
         newErrors.institution_id = "Institution is required";
       }
-      // A Skills stage is required when creating a course: the backend
-      // rejects an empty stage at the database check constraint, and
-      // without this check the wizard submitted it and the API answered
-      // with a 500. Edit mode is exempt — older courses may legitimately
-      // have no stage stored yet.
+      // An age range (Skills stage) is required when creating a course:
+      // the backend rejects an empty stage at the database check
+      // constraint, and without this check the wizard submitted it and
+      // the API answered with a 500. Edit mode is exempt — older courses
+      // may legitimately have no stage stored yet.
       if (useWizard && !skillsStageId) {
-        newErrors.skills_stage = "Please choose a Skills stage for this course";
+        newErrors.skills_stage = "Please choose an age range for this course";
       }
       const objectivesError = validateLearningObjectives(objectives);
       if (objectivesError) newErrors.objectives = objectivesError;
@@ -618,12 +618,12 @@ export const CourseForm: React.FC<CourseFormProps> = ({
         )}
       </div>
 
-      {/* Skills & Interests stage (age-based, handoff §4.2). */}
+      {/* Age range — the Skills stage (age-based, handoff §4.2). */}
       <FormField
-        label="Skills Stage"
+        label="Age range (Skills stage)"
         required={useWizard}
         error={errors.skills_stage}
-        helperText="Skills & Interests placement is by age, not grade. Choose the stage this course is for."
+        helperText="Skills & Interests placement is by age, not grade. Choose the age range this course is for."
       >
         <select
           value={skillsStageId}
@@ -631,10 +631,10 @@ export const CourseForm: React.FC<CourseFormProps> = ({
           className={inputClass}
           disabled={loading}
         >
-          <option value="">No stage selected</option>
+          <option value="">No age range selected</option>
           {SKILLS_STAGES.map((stage) => (
             <option key={stage.id} value={stage.id}>
-              {stage.label} — {stage.ageRange}
+              {stage.ageRange} — {stage.label}
             </option>
           ))}
         </select>
@@ -1088,7 +1088,7 @@ export const CourseForm: React.FC<CourseFormProps> = ({
           ["Provider", providerType === "independent" ? "Independent educator" : `Institution — ${institutionName}`],
           ["Institution", providerType === "institution" ? institutionName : "—"],
           ["Category", categoryName],
-          ["Skills stage", getSkillsStageLabel(skillsStageId || null)],
+          ["Age range", getSkillsStageLabel(skillsStageId || null)],
           [
             "Learning objectives",
             draftExtras.learningObjectives.length === 0
@@ -1148,7 +1148,7 @@ export const CourseForm: React.FC<CourseFormProps> = ({
             Saved with the course
           </p>
           <p className="mt-1 text-sm leading-6 text-[#475569]">
-            Skills stage, learning objectives and the cover image are
+            Age range, learning objectives and the cover image are
             saved with the course — the cover uploads right after the
             course is created.
           </p>

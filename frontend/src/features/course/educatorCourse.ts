@@ -41,6 +41,26 @@ export function getSkillsStageLabel(id: string | null | undefined): string {
   return stage ? `${stage.label} (${stage.ageRange})` : "Not set";
 }
 
+/** Age range only, for course cards and the Explore Courses filter
+    ("Ages 9–16"). Returns null when the course has no stage — the card
+    then shows no chip rather than inventing one. */
+export function getSkillsStageAgeRange(
+  id: string | null | undefined,
+): string | null {
+  const stage = SKILLS_STAGES.find((s) => s.id === id);
+  return stage ? stage.ageRange : null;
+}
+
+/** Provider label for course cards and the Explore Courses filter.
+    Returns null for an unknown/missing value — no chip is shown. */
+export function getProviderTypeLabel(
+  providerType: string | null | undefined,
+): string | null {
+  if (providerType === "institution") return "Institution";
+  if (providerType === "independent") return "Independent educator";
+  return null;
+}
+
 /**
  * Why an independent educator cannot submit yet. Since migration
  * 000023 the backend supports independent courses, so there is no
