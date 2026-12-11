@@ -14,3 +14,4 @@
 *.exe
 *.out
 node_modules/
+.vscode/

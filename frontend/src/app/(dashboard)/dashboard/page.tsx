@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { StudentDashboardScreen } from "@/features/dashboard/components/StudentDashboardScreen";
 import { ParentDashboardScreen } from "@/features/dashboard/components/ParentDashboardScreen";
 import { EducatorDashboardScreen } from "@/features/dashboard/components/EducatorDashboardScreen";
-import { InstitutionDashboardScreen } from "@/features/dashboard/components/institution";
+import { InstitutionPortalDashboard } from "@/features/institution/components/InstitutionPortalDashboard";
 
 export default function DashboardPage() {
   const [role, setRole] = useState<string>("student");
@@ -33,7 +33,7 @@ export default function DashboardPage() {
   }
 
   if (role === "institution") {
-    return <InstitutionDashboardScreen />;
+    return <InstitutionPortalDashboard />;
   }
 
   if (role === "parent") {

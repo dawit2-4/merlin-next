@@ -1,4 +1,4 @@
-import type { Config } from "tailwindcss";
+﻿import type { Config } from "tailwindcss";
 
 /**
  * AdadiNEXT design tokens — Stitch design system (adadinext_design_system.md).
@@ -26,7 +26,19 @@ const config: Config = {
           "Noto Sans Arabic",
           "sans-serif",
         ],
-        mono: ["var(--font-mono)", "JetBrains Mono", "monospace"],
+        portal: [
+          "var(--font-plus-jakarta)",
+          "var(--font-ethiopic)",
+          "var(--font-arabic)",
+          "system-ui",
+          "sans-serif",
+        ],
+        mono: [
+          "var(--font-mono)",
+          "var(--font-jetbrains-mono)",
+          "var(--font-geist-mono)",
+          "monospace",
+        ],
       },
       fontSize: {
         "display-lg": [
@@ -57,7 +69,6 @@ const config: Config = {
         "mono-md": ["13px", { lineHeight: "20px", fontWeight: "500" }],
       },
       colors: {
-        // Stitch primary — Brand Orange. Text on primary fills is Dark Slate.
         primary: {
           DEFAULT: "#FF7A00",
           hover: "#C2410C",
@@ -67,7 +78,6 @@ const config: Config = {
         "on-primary": "#1E293B",
         "on-primary-hover": "#FFFFFF",
         "on-primary-tint": "#9A3412",
-        // Stitch chrome — Dark Slate navigation surfaces.
         chrome: {
           DEFAULT: "#1E293B",
           muted: "#CBD5E1",
@@ -76,14 +86,12 @@ const config: Config = {
         "on-chrome": "#F8FAFC",
         "slate-deep": "#0F172A",
         "on-slate-deep": "#F8FAFC",
-        // Stitch role identity — Indigo.
         indigo: {
           accent: "#4F46E5",
           tint: "#EEF2FF",
         },
         "on-indigo-accent": "#FFFFFF",
         "on-indigo-tint": "#4F46E5",
-        // Stitch status colors.
         success: {
           DEFAULT: "#059669",
           solid: "#047857",
@@ -102,7 +110,6 @@ const config: Config = {
         },
         "on-error": "#FFFFFF",
         "on-error-tint": "#991B1B",
-        // Stitch light surfaces.
         light: {
           canvas: "#F8FAFC",
           surface: "#FFFFFF",
@@ -114,8 +121,6 @@ const config: Config = {
           border: "#E2E8F0",
           "border-strong": "#CBD5E1",
         },
-        // Legacy `brand` palette, remapped to the Stitch tokens so existing
-        // `brand-*` classes keep working with the new values.
         brand: {
           orange: "#FF7A00",
           "orange-hover": "#C2410C",
@@ -137,7 +142,6 @@ const config: Config = {
         full: "9999px",
       },
       boxShadow: {
-        // Stitch elevation: flat cards by default; hover and modal shadows.
         soft: "0 2px 8px rgba(15, 23, 42, 0.08)",
         card: "0 2px 8px rgba(15, 23, 42, 0.08)",
         modal: "0 12px 32px rgba(15, 23, 42, 0.18)",
@@ -147,4 +151,5 @@ const config: Config = {
   },
   plugins: [],
 };
+
 export default config;
