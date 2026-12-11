@@ -28,10 +28,16 @@ import {
   AlertCircle,
   Loader2,
   Sparkles,
+  Users,
+  Building2,
 } from "lucide-react";
 
 import { cn } from "@/utils/cn";
 import { courseService } from "@/features/course/services";
+import {
+  SKILLS_STAGES,
+  type SkillsStageId,
+} from "@/features/course/educatorCourse";
 
 import {
   CourseCard,
@@ -69,6 +75,24 @@ const ACCESS_TYPE_OPTIONS: {
 }[] = [
   { value: "free", label: "Free" },
   { value: "premium", label: "Premium" },
+];
+
+// Age range = Skills stage (handoff §4.2): the four stages ARE the age
+// ranges, so no custom min/max age field is needed.
+const AGE_RANGE_OPTIONS: {
+  value: SkillsStageId;
+  label: string;
+}[] = SKILLS_STAGES.map((stage) => ({
+  value: stage.id,
+  label: `${stage.ageRange} — ${stage.label}`,
+}));
+
+const PROVIDER_OPTIONS: {
+  value: "institution" | "independent";
+  label: string;
+}[] = [
+  { value: "institution", label: "Institution" },
+  { value: "independent", label: "Independent educator" },
 ];
 
 const SORT_OPTIONS = [
@@ -198,6 +222,10 @@ function CoursesPageContent() {
 
   const [level, setLevel] = useState<CourseLevel | "all">("all");
   const [accessType, setAccessType] = useState<CourseAccessType | "all">("all");
+  const [skillsStage, setSkillsStage] = useState<SkillsStageId | "all">("all");
+  const [providerType, setProviderType] = useState<
+    "institution" | "independent" | "all"
+  >("all");
 
   const [sortBy, setSortBy] = useState<SortOption>("newest");
 
@@ -298,6 +326,12 @@ function CoursesPageContent() {
         page,
         limit: PAGE_SIZE,
         category_id: categoryId === "all" ? undefined : categoryId,
+        // Age range, price and provider filter server-side, so the
+        // result count and pagination cover every matching course —
+        // not just the ones on this page.
+        access_type: accessType === "all" ? undefined : accessType,
+        skills_stage: skillsStage === "all" ? undefined : skillsStage,
+        provider_type: providerType === "all" ? undefined : providerType,
       };
 
       const result = await courseService.listCourses(filters);
@@ -325,7 +359,7 @@ function CoursesPageContent() {
         setLoading(false);
       }
     }
-  }, [debouncedSearch, page, categoryId]);
+  }, [debouncedSearch, page, categoryId, accessType, skillsStage, providerType]);
 
   useEffect(() => {
     fetchCourses();
@@ -334,14 +368,13 @@ function CoursesPageContent() {
   // --------------------------------------------------
   // Client-side filtering and sorting
   // --------------------------------------------------
+  // Only the level filter is still client-side: the catalogue API has
+  // no level query parameter. Age range, price and provider filter
+  // server-side (see fetchCourses), so they are correct across pages.
 
   const filteredAndSortedCourses = useMemo(() => {
     const result = courses.filter((course) => {
       if (level !== "all" && course.level !== level) {
-        return false;
-      }
-
-      if (accessType !== "all" && course.access_type !== accessType) {
         return false;
       }
 
@@ -378,7 +411,7 @@ function CoursesPageContent() {
     });
 
     return result;
-  }, [courses, level, accessType, sortBy]);
+  }, [courses, level, sortBy]);
 
   // --------------------------------------------------
   // Filter state
@@ -387,19 +420,25 @@ function CoursesPageContent() {
   const activeFilterCount = [
     level !== "all",
     accessType !== "all",
+    skillsStage !== "all",
+    providerType !== "all",
     categoryId !== "all",
     search.trim().length > 0,
   ].filter(Boolean).length;
 
   const hasActiveFilters = activeFilterCount > 0;
 
-  const hasLocalFilters = level !== "all" || accessType !== "all";
+  // Only the level filter is still per-page (see above); the server-side
+  // filters are reflected in `total`.
+  const hasLocalFilters = level !== "all";
 
   const clearFilters = () => {
     setSearch("");
     setDebouncedSearch("");
     setLevel("all");
     setAccessType("all");
+    setSkillsStage("all");
+    setProviderType("all");
     setCategoryId("all");
     setSortBy("newest");
     setPage(1);
@@ -423,6 +462,16 @@ function CoursesPageContent() {
 
   const handleAccessTypeChange = (value: string) => {
     setAccessType(value as CourseAccessType | "all");
+    setPage(1);
+  };
+
+  const handleSkillsStageChange = (value: string) => {
+    setSkillsStage(value as SkillsStageId | "all");
+    setPage(1);
+  };
+
+  const handleProviderTypeChange = (value: string) => {
+    setProviderType(value as "institution" | "independent" | "all");
     setPage(1);
   };
 
@@ -561,7 +610,7 @@ function CoursesPageContent() {
           {/* Filters */}
           <div
             className={cn(
-              "mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5",
+              "mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4",
               !showFilters && "hidden sm:grid",
             )}
           >
@@ -586,6 +635,15 @@ function CoursesPageContent() {
               options={LEVEL_OPTIONS}
             />
 
+            {/* Age range (Skills stage) */}
+            <FilterSelect
+              icon={<Users size={16} />}
+              value={skillsStage}
+              onChange={handleSkillsStageChange}
+              placeholder="All Age Ranges"
+              options={AGE_RANGE_OPTIONS}
+            />
+
             {/* Access */}
             <FilterSelect
               icon={<ShieldCheck size={16} />}
@@ -593,6 +651,15 @@ function CoursesPageContent() {
               onChange={handleAccessTypeChange}
               placeholder="All Access Types"
               options={ACCESS_TYPE_OPTIONS}
+            />
+
+            {/* Provider */}
+            <FilterSelect
+              icon={<Building2 size={16} />}
+              value={providerType}
+              onChange={handleProviderTypeChange}
+              placeholder="All Providers"
+              options={PROVIDER_OPTIONS}
             />
 
             {/* Sort */}
@@ -703,6 +770,35 @@ function CoursesPageContent() {
                 </button>
               </span>
             )}
+
+            {skillsStage !== "all" && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                {AGE_RANGE_OPTIONS.find((option) => option.value === skillsStage)
+                  ?.label}
+                <button
+                  type="button"
+                  onClick={() => handleSkillsStageChange("all")}
+                  aria-label="Remove age range filter"
+                >
+                  <X size={13} />
+                </button>
+              </span>
+            )}
+
+            {providerType !== "all" && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                {PROVIDER_OPTIONS.find(
+                  (option) => option.value === providerType,
+                )?.label}
+                <button
+                  type="button"
+                  onClick={() => handleProviderTypeChange("all")}
+                  aria-label="Remove provider filter"
+                >
+                  <X size={13} />
+                </button>
+              </span>
+            )}
           </div>
         )}
       </section>
@@ -718,7 +814,7 @@ function CoursesPageContent() {
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
               {loading ? (
                 "Updating courses..."
-              ) : (
+              ) : hasLocalFilters ? (
                 <>
                   <span className="font-semibold text-slate-900 dark:text-white">
                     {filteredAndSortedCourses.length}
@@ -726,6 +822,13 @@ function CoursesPageContent() {
                   matching courses on this page
                   <span className="mx-1.5">·</span>
                   {formatNumber(total)} published courses total
+                </>
+              ) : (
+                <>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {formatNumber(total)}
+                  </span>{" "}
+                  matching courses
                 </>
               )}
             </p>
@@ -739,11 +842,11 @@ function CoursesPageContent() {
           )}
         </div>
 
-        {/* Note about local filters */}
+        {/* Note about the local level filter */}
         {hasLocalFilters && total > PAGE_SIZE && (
           <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2.5 text-xs leading-5 text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
-            Level and access type filters currently apply to the courses on this
-            page only. To find more matches, navigate through the pages.
+            The level filter currently applies to the courses on this page
+            only. To find more matches, navigate through the pages.
           </div>
         )}
       </section>

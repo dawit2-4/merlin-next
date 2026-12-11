@@ -43,6 +43,13 @@ export const courseService = {
       params.set("educator_id", filters.educator_id);
     }
     if (filters?.search) params.set("search", filters.search);
+    if (filters?.access_type) params.set("access_type", filters.access_type);
+    if (filters?.skills_stage) {
+      params.set("skills_stage", filters.skills_stage);
+    }
+    if (filters?.provider_type) {
+      params.set("provider_type", filters.provider_type);
+    }
     if (filters?.page) params.set("page", String(filters.page));
     if (filters?.limit) params.set("limit", String(filters.limit));
 

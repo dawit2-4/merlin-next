@@ -400,6 +400,9 @@ export interface CourseFilters {
   page?: number;
   limit?: number;
   access_type?: CourseAccessType;
+  /** Age range filter — the Skills stage id (stage-1..stage-4). */
+  skills_stage?: string;
+  provider_type?: "institution" | "independent";
 }
 
 /** ---------- Helper types ---------- */

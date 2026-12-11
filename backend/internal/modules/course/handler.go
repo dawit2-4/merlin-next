@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/adadiko-org/NEXT/backend/internal/infrastructure/response"
+	"github.com/adadiko-org/NEXT/backend/internal/modules/course/domain"
 	"github.com/adadiko-org/NEXT/backend/internal/modules/course/service"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -936,19 +937,15 @@ func (h *Handler) GetLesson(c *gin.Context) {
 
 // -------- List handlers --------
 
-func (h *Handler) ListCourses(c *gin.Context) {
-	offset, limit := paginate(c)
-
-	var userID uuid.UUID
-	isAuthenticated := false
-	if val, exists := c.Get("userID"); exists {
-		if id, ok := val.(uuid.UUID); ok {
-			userID = id
-			isAuthenticated = true
-		}
-	}
-
-	// Parse query parameters for filtering
+// parseCourseListFilters reads the public list query parameters into the
+// filter map the service/repository understand. Unknown or invalid values
+// are ignored (never an error): the catalogue must stay browsable even
+// with a mistyped query string, and the repository only applies generic
+// equality filters for these keys, so an allowlist is all the validation
+// needed here. access_type is already supported by the handler and the
+// repository; skills_stage and provider_type were added for the Explore
+// Courses filters (age range = Skills stage, provider type).
+func parseCourseListFilters(c *gin.Context) map[string]interface{} {
 	filters := map[string]interface{}{}
 
 	if status := c.Query("status"); status != "" {
@@ -975,6 +972,35 @@ func (h *Handler) ListCourses(c *gin.Context) {
 	if accessType := c.Query("access_type"); accessType != "" {
 		filters["access_type"] = accessType
 	}
+	if stage := c.Query("skills_stage"); stage != "" {
+		switch stage {
+		case domain.SkillsStage1, domain.SkillsStage2, domain.SkillsStage3, domain.SkillsStage4:
+			filters["skills_stage"] = stage
+		}
+	}
+	if providerType := c.Query("provider_type"); providerType != "" {
+		switch providerType {
+		case domain.ProviderTypeInstitution, domain.ProviderTypeIndependent:
+			filters["provider_type"] = providerType
+		}
+	}
+
+	return filters
+}
+
+func (h *Handler) ListCourses(c *gin.Context) {
+	offset, limit := paginate(c)
+
+	var userID uuid.UUID
+	isAuthenticated := false
+	if val, exists := c.Get("userID"); exists {
+		if id, ok := val.(uuid.UUID); ok {
+			userID = id
+			isAuthenticated = true
+		}
+	}
+
+	filters := parseCourseListFilters(c)
 
 	courses, total, err := h.service.ListCourses(c.Request.Context(), userID, isAuthenticated, offset, limit, filters)
 	if err != nil {

@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --test src/types/courseStatusLabels.test.ts src/utils/sanitizeHtml.test.ts src/features/course/educatorCourse.test.ts"
+    "test": "node --test src/types/courseStatusLabels.test.ts src/utils/sanitizeHtml.test.ts src/features/course/educatorCourse.test.ts src/features/course/courseCoverImages.test.ts"
   },
   "dependencies": {
     "@tiptap/extension-image": "2.11.7",

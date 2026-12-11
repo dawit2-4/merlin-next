@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   getIndependentCreationBlocker,
   getSkillsStageLabel,
+  getSkillsStageAgeRange,
+  getProviderTypeLabel,
   validateLearningObjectives,
   validateMaterialFile,
   validateCoverFile,
@@ -19,6 +21,26 @@ test("skills stage labels", () => {
   assert.equal(getSkillsStageLabel("stage-4"), "Stage IV (Ages 25+)");
   assert.equal(getSkillsStageLabel(null), "Not set");
   assert.equal(getSkillsStageLabel("bogus"), "Not set");
+});
+
+test("skills stage age range: just the range, null when unset", () => {
+  assert.equal(getSkillsStageAgeRange("stage-1"), "Ages 0–8");
+  assert.equal(getSkillsStageAgeRange("stage-2"), "Ages 9–16");
+  assert.equal(getSkillsStageAgeRange("stage-3"), "Ages 17–24");
+  assert.equal(getSkillsStageAgeRange("stage-4"), "Ages 25+");
+  assert.equal(getSkillsStageAgeRange(null), null);
+  assert.equal(getSkillsStageAgeRange(undefined), null);
+  assert.equal(getSkillsStageAgeRange("bogus"), null);
+});
+
+test("provider type labels", () => {
+  assert.equal(getProviderTypeLabel("institution"), "Institution");
+  assert.equal(
+    getProviderTypeLabel("independent"),
+    "Independent educator",
+  );
+  assert.equal(getProviderTypeLabel(null), null);
+  assert.equal(getProviderTypeLabel("bogus"), null);
 });
 
 test("learning objectives: optional, capped at 8, no duplicates, length limits", () => {

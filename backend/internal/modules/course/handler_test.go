@@ -251,3 +251,52 @@ func TestGetLessonHandlerMapsUnauthorizedTo403(t *testing.T) {
 		t.Errorf("expected 403, got %d (%s)", w.Code, w.Body.String())
 	}
 }
+
+// TestParseCourseListFilters pins the Explore Courses query parameters:
+// skills_stage (age range = Skills stage) and provider_type are passed
+// through only when they are valid values; access_type, search and the
+// ID filters keep working; unknown values are ignored, never an error.
+func TestParseCourseListFilters(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	parse := func(query string) map[string]interface{} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/courses?"+query, nil)
+		return parseCourseListFilters(c)
+	}
+
+	filters := parse("skills_stage=stage-2&provider_type=independent&access_type=premium&search=go")
+	if filters["skills_stage"] != "stage-2" {
+		t.Errorf("expected skills_stage stage-2, got %v", filters["skills_stage"])
+	}
+	if filters["provider_type"] != "independent" {
+		t.Errorf("expected provider_type independent, got %v", filters["provider_type"])
+	}
+	if filters["access_type"] != "premium" {
+		t.Errorf("expected access_type premium, got %v", filters["access_type"])
+	}
+	if filters["search"] != "go" {
+		t.Errorf("expected search go, got %v", filters["search"])
+	}
+
+	// Invalid stage / provider values are dropped, valid ones survive.
+	filters = parse("skills_stage=stage-9&provider_type=school&skills_stage=stage-1")
+	if _, ok := filters["skills_stage"]; ok {
+		t.Errorf("expected invalid skills_stage to be dropped, got %v", filters["skills_stage"])
+	}
+	if _, ok := filters["provider_type"]; ok {
+		t.Errorf("expected invalid provider_type to be dropped, got %v", filters["provider_type"])
+	}
+
+	for _, stage := range []string{"stage-1", "stage-2", "stage-3", "stage-4"} {
+		filters = parse("skills_stage=" + stage)
+		if filters["skills_stage"] != stage {
+			t.Errorf("expected skills_stage %s, got %v", stage, filters["skills_stage"])
+		}
+	}
+	filters = parse("provider_type=institution")
+	if filters["provider_type"] != "institution" {
+		t.Errorf("expected provider_type institution, got %v", filters["provider_type"])
+	}
+}

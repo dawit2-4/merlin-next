@@ -25,6 +25,11 @@ import {
   isCourseEditable,
   isCourseUnderReview,
 } from "@/types/course";
+import { getCourseCoverImage } from "../courseCoverImages";
+import {
+  getProviderTypeLabel,
+  getSkillsStageAgeRange,
+} from "../educatorCourse";
 import { ROUTES } from "@/constants/routes";
 import { StatusBadge, StatusDot } from "./StatusBadge";
 import { LevelBadge } from "./LevelBadge";
@@ -97,6 +102,21 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   const description = course.short_description || course.description || "";
   const educatorInitials = getInitials(educatorName || "Educator");
   const updatedAgo = formatDistanceToNow(course.updated_at);
+
+  // Cover image: a real uploaded cover (thumbnailUrl) always wins;
+  // otherwise a deterministic AI cover is chosen by keyword, then by
+  // Skills stage. When the image fails to load, the honest tint
+  // placeholder below shows instead — no broken image is ever rendered.
+  const [coverFailed, setCoverFailed] = useState(false);
+  const aiCoverImage = getCourseCoverImage(course);
+  const coverImage = coverFailed
+    ? undefined
+    : (thumbnailUrl ?? aiCoverImage ?? undefined);
+
+  // Age range and provider chips — shown only when the course actually
+  // carries the value; a missing stage or provider shows no chip.
+  const ageRangeLabel = getSkillsStageAgeRange(course.skills_stage);
+  const providerLabel = getProviderTypeLabel(course.provider_type);
 
   // Published courses use the public detail page. Unpublished courses
   // 404 on the public detail route (server-rendered, no auth token), so
@@ -189,12 +209,13 @@ export const CourseCard: React.FC<CourseCardProps> = ({
         heightClass,
       )}
     >
-      {thumbnailUrl ? (
+      {coverImage ? (
         <Image
-          src={thumbnailUrl}
+          src={coverImage}
           alt={`${course.title} course thumbnail`}
           fill
           className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+          onError={() => setCoverFailed(true)}
           sizes={
             imageSizes ||
             "(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
@@ -223,7 +244,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
       )}
 
       {/* Image contrast overlay */}
-      {thumbnailUrl && (
+      {coverImage && (
         <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-black/10 pointer-events-none" />
       )}
 
@@ -385,6 +406,28 @@ export const CourseCard: React.FC<CourseCardProps> = ({
       {!compact && <Rating compact />}
     </div>
   );
+
+  // Age range (from the Skills stage) and provider chips. Shown only
+  // when the course carries the value; nothing is invented here.
+  const CourseChips = () => {
+    if (!ageRangeLabel && !providerLabel) return null;
+
+    return (
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        {ageRangeLabel && (
+          <span className="inline-flex items-center rounded-full bg-[#FFEDD5] px-2.5 py-0.5 text-[11px] font-semibold text-[#9A3412] dark:bg-orange-950/40 dark:text-orange-300">
+            {ageRangeLabel}
+          </span>
+        )}
+
+        {providerLabel && (
+          <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            {providerLabel}
+          </span>
+        )}
+      </div>
+    );
+  };
 
   const ShareButton = ({ size = "h-9 w-9" }: { size?: string }) => {
     const handleShare = async (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -577,13 +620,14 @@ export const CourseCard: React.FC<CourseCardProps> = ({
           className="flex min-w-0 flex-1 items-center gap-3 p-3 sm:gap-4 sm:p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-500"
         >
           <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl sm:h-24 sm:w-24">
-            {thumbnailUrl ? (
+            {coverImage ? (
               <Image
-                src={thumbnailUrl}
+                src={coverImage}
                 alt=""
                 fill
                 sizes="96px"
                 className="object-cover transition-transform duration-300 group-hover:scale-105"
+                onError={() => setCoverFailed(true)}
               />
             ) : (
               <div
@@ -617,6 +661,12 @@ export const CourseCard: React.FC<CourseCardProps> = ({
             </p>
 
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              {ageRangeLabel && (
+                <span className="text-xs font-semibold text-[#9A3412] dark:text-orange-300">
+                  {ageRangeLabel}
+                </span>
+              )}
+
               {modulesCount > 0 && (
                 <MetaItem icon={BookOpen}>
                   {modulesCount} {modulesCount === 1 ? "module" : "modules"}
@@ -684,6 +734,8 @@ export const CourseCard: React.FC<CourseCardProps> = ({
             {description}
           </p>
 
+          <CourseChips />
+
           <CourseMeta />
 
           <div className="my-5 border-t border-slate-100 dark:border-slate-800" />
@@ -749,6 +801,8 @@ export const CourseCard: React.FC<CourseCardProps> = ({
         <p className="mb-4 line-clamp-2 min-h-[2.5rem] text-sm leading-relaxed text-slate-500 dark:text-slate-400">
           {description}
         </p>
+
+        <CourseChips />
 
         {/* Course information */}
         <CourseMeta compact />
