@@ -157,7 +157,7 @@ function AcceptInvitationContent() {
     : "";
 
   return (
-    <div className="min-h-screen w-full flex flex-col justify-between bg-gradient-to-b from-slate-50 via-white to-orange-50/30 selection:bg-[#FF6000] selection:text-white font-sans text-slate-800">
+    <div className="min-h-screen w-full flex flex-col justify-between bg-gradient-to-b from-slate-50 via-white to-orange-50/30 selection:bg-primary selection:text-on-primary font-sans text-slate-800">
       {/* Header */}
       <header className="w-full px-6 py-6 sm:px-12 flex items-center justify-between border-b border-slate-200/60 bg-white/80 backdrop-blur-md sticky top-0 z-20">
         <Logo size="md" />
@@ -177,7 +177,7 @@ function AcceptInvitationContent() {
           {/* 1. Loading State */}
           {loading && (
             <div className="bg-white rounded-3xl p-10 border border-slate-200/80 shadow-card text-center space-y-4">
-              <div className="w-14 h-14 mx-auto rounded-2xl bg-orange-50 border border-orange-200 flex items-center justify-center text-brand-orange animate-pulse">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-orange-50 border border-orange-200 flex items-center justify-center text-primary-hover animate-pulse">
                 <Loader2 className="w-7 h-7 animate-spin" />
               </div>
               <h2 className="font-heading font-bold text-xl text-slate-900">
@@ -212,7 +212,7 @@ function AcceptInvitationContent() {
                 </Link>
                 <Link
                   href="/login"
-                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-brand-orange hover:bg-brand-orange-hover text-white text-xs font-semibold shadow-button transition-all"
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-brand-orange hover:bg-brand-orange-hover hover:text-on-primary-hover text-on-primary text-xs font-semibold shadow-button transition-all"
                 >
                   Sign In to AdadiNext
                 </Link>
@@ -354,7 +354,7 @@ function AcceptInvitationContent() {
                 </div>
                 <div className="flex items-center justify-between text-slate-600">
                   <span>Assigned Role</span>
-                  <span className="font-semibold text-brand-orange">
+                  <span className="font-semibold text-primary-hover">
                     {validationData?.role_name || "Institution Educator"}
                   </span>
                 </div>
@@ -369,7 +369,7 @@ function AcceptInvitationContent() {
               <div className="pt-2">
                 <Link
                   href="/dashboard/educator"
-                  className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-brand-orange hover:bg-brand-orange-hover text-white text-sm font-bold shadow-button transition-all cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-brand-orange hover:bg-brand-orange-hover hover:text-on-primary-hover text-on-primary text-sm font-bold shadow-button transition-all cursor-pointer"
                 >
                   <span>Go to Educator Dashboard</span>
                   <ArrowRight className="w-4 h-4" />
@@ -389,11 +389,11 @@ function AcceptInvitationContent() {
               <div className="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200/80 shadow-card space-y-6">
                 {/* Institution Banner */}
                 <div className="flex items-center gap-4 pb-6 border-b border-slate-100">
-                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center text-white shadow-xs flex-shrink-0">
+                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center text-on-primary shadow-xs flex-shrink-0">
                     <Building2 className="w-7 h-7" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-orange uppercase tracking-wider">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-primary-hover uppercase tracking-wider">
                       <ShieldCheck className="w-3.5 h-3.5" />
                       Educator Invitation
                     </span>
@@ -459,7 +459,7 @@ function AcceptInvitationContent() {
                         href={`/login?redirect=${encodeURIComponent(
                           `/invitations/accept?token=${token}`
                         )}`}
-                        className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-brand-orange hover:bg-brand-orange-hover text-white text-xs sm:text-sm font-bold shadow-button transition-all cursor-pointer"
+                        className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-brand-orange hover:bg-brand-orange-hover hover:text-on-primary-hover text-on-primary text-xs sm:text-sm font-bold shadow-button transition-all cursor-pointer"
                       >
                         <span>Sign In to Accept</span>
                         <ArrowRight className="w-4 h-4" />
@@ -529,7 +529,7 @@ function AcceptInvitationContent() {
                         type="button"
                         onClick={handleAccept}
                         disabled={isSubmitting}
-                        className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-brand-orange hover:bg-brand-orange-hover text-white text-xs sm:text-sm font-bold shadow-button transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                        className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-brand-orange hover:bg-brand-orange-hover hover:text-on-primary-hover text-on-primary text-xs sm:text-sm font-bold shadow-button transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                       >
                         {isSubmitting ? (
                           <>

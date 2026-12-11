@@ -22,7 +22,7 @@ const variantIcons = {
 
 const variantColors = {
   default: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
-  search: "bg-orange-50 text-[#FF6000] dark:bg-orange-900/30 dark:text-orange-400",
+  search: "bg-orange-50 text-primary-hover dark:bg-orange-900/30 dark:text-orange-400",
   filter: "bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400",
   create: "bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400",
 };
@@ -74,7 +74,7 @@ export const CourseEmptyState: React.FC<{
       action: onClearFilters && (
         <button
           onClick={onClearFilters}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-sm font-bold shadow-md shadow-orange-500/25 transition-all active:scale-[0.98]"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-on-primary text-sm font-bold shadow-md shadow-orange-500/25 transition-all active:scale-[0.98]"
         >
           <ArrowRight className="w-4 h-4" />
           Clear Search
@@ -87,7 +87,7 @@ export const CourseEmptyState: React.FC<{
       action: onClearFilters && (
         <button
           onClick={onClearFilters}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-sm font-bold shadow-md shadow-orange-500/25 transition-all active:scale-[0.98]"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-on-primary text-sm font-bold shadow-md shadow-orange-500/25 transition-all active:scale-[0.98]"
         >
           <Filter className="w-4 h-4" />
           Clear Filters

@@ -2,6 +2,9 @@
 
 import React, { useState } from "react";
 import { cn } from "@/utils/cn";
+import { STITCH } from "./stitch";
+import { RichTextEditor } from "./RichTextEditor";
+import { validateVideoUrl } from "@/features/course/educatorCourse";
 import type { CreateLessonRequest, UpdateLessonRequest } from "@/types/course";
 
 interface FormFieldProps {
@@ -20,16 +23,16 @@ const FormField: React.FC<FormFieldProps> = ({
   helper,
 }) => (
   <div className="mb-4">
-    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-      {label}{required && <span className="text-red-500 ml-1">*</span>}
+    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#1E293B] mb-1.5">
+      {label}{required && <span className="text-[#DC2626] ml-1">*</span>}
     </label>
     <div className="relative">{children}</div>
     {helper && (
-      <p className="mt-1 text-xs text-slate-500">{helper}</p>
+      <p className="mt-1 text-xs text-[#64748B]">{helper}</p>
     )}
     {error && (
-      <p className="mt-1 text-xs text-red-600 flex items-center gap-1">
-        <span className="text-slate-400">{error}</span>
+      <p className="mt-1 text-xs text-[#DC2626] flex items-center gap-1">
+        {error}
       </p>
     )}
   </div>
@@ -75,6 +78,9 @@ export const LessonForm: React.FC<LessonFormProps> = ({
 
     if (!data.title.trim()) newErrors.title = "Title is required";
 
+    const videoError = validateVideoUrl(data.video_url || "");
+    if (videoError) newErrors.video_url = videoError;
+
     setErrors(newErrors);
     if (Object.keys(newErrors).length > 0) return;
 
@@ -91,8 +97,8 @@ export const LessonForm: React.FC<LessonFormProps> = ({
   };
 
   return (
-    <div className={cn("bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 sm:p-8", className)}>
-      <h2 className="text-lg font-bold text-slate-900 mb-6">
+    <div className={cn("bg-white rounded-[12px] border border-[#E2E8F0] shadow-sm p-6 sm:p-8", className)}>
+      <h2 className="text-lg font-bold text-[#1E293B] mb-6">
         {mode === "edit" ? "Edit Lesson" : "Add New Lesson"}
       </h2>
 
@@ -103,30 +109,39 @@ export const LessonForm: React.FC<LessonFormProps> = ({
             value={data.title}
             onChange={(e) => setField("title", e.target.value)}
             placeholder="e.g. Introduction to Variables"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+            className={STITCH.input}
             disabled={loading}
           />
-          {errors.title && <span className="text-xs text-red-600">{errors.title}</span>}
+          {errors.title && <span className="text-xs text-[#DC2626]">{errors.title}</span>}
         </FormField>
 
-        <FormField label="Content (HTML/Text)">
-          <textarea
-            value={data.content}
-            onChange={(e) => setField("content", e.target.value)}
-            rows={6}
-            placeholder="Full lesson content..."
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+        {/* Lesson content — rich text (TipTap). The backend stores the
+            resulting HTML in Lesson.content; LessonPlayer sanitizes it
+            before rendering to learners. */}
+        <FormField
+          label="Lesson Content"
+          helper="Headings, bold/italic/underline, lists, links, images and embedded videos. Content is saved as structured text."
+        >
+          <RichTextEditor
+            value={data.content || ""}
+            onChange={(html) => setField("content", html)}
             disabled={loading}
+            label="Lesson content"
           />
         </FormField>
 
-        <FormField label="Video URL">
+        {/* Video is a URL only — no video upload or streaming exists. */}
+        <FormField
+          label="Video URL"
+          helper="Paste a link to a video — file upload is not available yet."
+          error={errors.video_url}
+        >
           <input
             type="url"
             value={data.video_url}
             onChange={(e) => setField("video_url", e.target.value)}
             placeholder="https://example.com/video.mp4"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+            className={STITCH.input}
             disabled={loading}
           />
         </FormField>
@@ -138,7 +153,7 @@ export const LessonForm: React.FC<LessonFormProps> = ({
               min="0"
               value={String(data.duration_min ?? 0)}
               onChange={(e) => setField("duration_min", Number(e.target.value) || 0)}
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+              className={STITCH.input}
               disabled={loading}
             />
           </FormField>
@@ -149,7 +164,7 @@ export const LessonForm: React.FC<LessonFormProps> = ({
               min="0"
               value={String(data.order_index ?? 0)}
               onChange={(e) => setField("order_index", Number(e.target.value) || 0)}
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#FF6000]/50 focus:border-[#FF6000] outline-none transition-all disabled:bg-slate-50"
+              className={STITCH.input}
               disabled={loading}
             />
           </FormField>
@@ -160,10 +175,10 @@ export const LessonForm: React.FC<LessonFormProps> = ({
             type="checkbox"
             checked={data.is_preview ?? false}
             onChange={(e) => setField("is_preview", e.target.checked)}
-            className="w-4 h-4 text-[#FF6000] border-slate-200 rounded focus:ring-[#FF6000] disabled:bg-slate-50"
+            className="w-4 h-4 accent-[#FF7A00] rounded focus:ring-[#FF7A00] disabled:bg-[#F8FAFC]"
             disabled={loading}
           />
-          <label className="text-sm text-slate-700 cursor-pointer disabled:opacity-50">
+          <label className="text-sm text-[#475569] cursor-pointer disabled:opacity-50">
             Preview lesson (visible to non-enrolled users)
           </label>
         </div>
@@ -174,7 +189,7 @@ export const LessonForm: React.FC<LessonFormProps> = ({
               type="button"
               onClick={onCancel}
               disabled={loading}
-              className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 transition-colors"
+              className={cn(STITCH.secondary, "px-5")}
             >
               Cancel
             </button>
@@ -182,7 +197,7 @@ export const LessonForm: React.FC<LessonFormProps> = ({
           <button
             type="submit"
             disabled={loading}
-            className="flex-1 px-5 py-2.5 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-sm font-bold shadow-md shadow-orange-500/20 transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
+            className={cn(STITCH.primary, "flex-1 px-5")}
           >
             {loading ? "Saving..." : mode === "edit" ? "Update Lesson" : "Add Lesson"}
           </button>

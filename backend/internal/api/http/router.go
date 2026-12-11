@@ -1,6 +1,8 @@
 package http
 
 import (
+	"log"
+
 	adminDelivery "github.com/adadiko-org/NEXT/backend/internal/api/http/admin"
 	authDelivery "github.com/adadiko-org/NEXT/backend/internal/api/http/auth"
 	healthDelivery "github.com/adadiko-org/NEXT/backend/internal/api/http/health"
@@ -18,6 +20,7 @@ import (
 	courseHandler "github.com/adadiko-org/NEXT/backend/internal/modules/course"
 	courseRepo "github.com/adadiko-org/NEXT/backend/internal/modules/course/repository"
 	courseService "github.com/adadiko-org/NEXT/backend/internal/modules/course/service"
+	"github.com/adadiko-org/NEXT/backend/internal/modules/course/storage"
 	healthService "github.com/adadiko-org/NEXT/backend/internal/modules/health/service"
 	instRepo "github.com/adadiko-org/NEXT/backend/internal/modules/institution/repository"
 	instService "github.com/adadiko-org/NEXT/backend/internal/modules/institution/service"
@@ -106,8 +109,16 @@ func NewRouter(cfg *config.Config, db *database.Database) *gin.Engine {
 			// Course module delivery.
 			cRepo := courseRepo.NewGormCourseRepository(db.DB)
 			notifRepo := notifRepo.NewGormNotificationRepository(db.DB)
-			cSvc := courseService.NewService(cRepo, notifRepo)
+			// P2: object store from env-only config (fail fast on bad S3 config).
+			cStore, err := storage.NewStore(cfg.Storage)
+			if err != nil {
+				log.Fatalf("Object storage configuration failed: %v", err)
+			}
+			cSvc := courseService.NewServiceWithStorage(cRepo, cStore, notifRepo)
 			cHandler := courseHandler.NewHandler(cSvc)
+			if cfg.Storage.Driver == "s3" {
+				cHandler.EnableStoreFallback()
+			}
 
 			// Institution course review endpoints (protected by Authenticate)
 			institutionCourseReviewGroup := instGroup.Group("/institutions/:institution_id/courses")
@@ -132,7 +143,10 @@ func NewRouter(cfg *config.Config, db *database.Database) *gin.Engine {
 			courseAuth.Use(middleware.Authenticate(jwtManager))
 			courseAuth.POST("", cHandler.CreateCourse)
 			courseAuth.PUT("/:id", cHandler.UpdateCourse)
+			courseAuth.DELETE("/:id", cHandler.DeleteCourse)
 			courseAuth.POST("/:id/archive", cHandler.ArchiveCourse)
+			courseAuth.POST("/:id/withdraw", cHandler.WithdrawCourse)
+			courseAuth.GET("/:id/review-history", cHandler.ListCourseReviewHistory)
 			courseAuth.POST("/:id/submit-review", cHandler.SubmitCourseForReview)
 			courseAuth.POST("/:id/submit-institution-review", cHandler.SubmitCourseForInstitutionReview)
 			courseAuth.POST("/:id/modules", cHandler.CreateCourseModule)
@@ -150,18 +164,34 @@ func NewRouter(cfg *config.Config, db *database.Database) *gin.Engine {
 			courseAuth.PUT("/reviews/:reviewId", cHandler.UpdateReview)
 			courseAuth.POST("/:id/materials", cHandler.CreateCourseMaterial)
 			courseAuth.DELETE("/:id/materials/:materialId", cHandler.DeleteCourseMaterial)
+			courseAuth.POST("/:id/materials/upload", cHandler.UploadCourseMaterialFile)
+			courseAuth.POST("/:id/cover", cHandler.UploadCourseCover)
+			courseAuth.GET("/:id/versions", cHandler.ListCourseVersions)
+			courseAuth.GET("/:id/versions/:versionId", cHandler.GetCourseVersion)
+			courseAuth.POST("/:id/versions", cHandler.CreateNewDraftVersion)
 			courseAuth.POST("/:id/modules/:moduleId/lessons/:lessonId/materials", cHandler.CreateLessonMaterial)
 			courseAuth.DELETE("/:id/modules/:moduleId/lessons/:lessonId/materials/:materialId", cHandler.DeleteLessonMaterial)
+			courseAuth.POST("/:id/modules/:moduleId/lessons/:lessonId/materials/upload", cHandler.UploadLessonMaterialFile)
 
 			// Private file serving (authenticated, with course access control)
 			courseAuth.GET("/uploads/private/*filepath", cHandler.ServePrivateFile)
 
-			// Admin course review endpoints (protected by Authenticate + RequireAdmin)
-			courseAdmin := adminGroup.Group("/courses")
+			// Admin course review endpoints (protected by Authenticate + RequireAdmin).
+			// NOTE: these must live under /admin/courses — the frontend
+			// (courseService listPendingReviewCourses / approveCourse /
+			// requestCourseRevisions / rejectCourse / entitlements) and the
+			// Swagger @Router annotations all call /admin/courses/*. The
+			// previous registration under /courses left /admin/courses/*
+			// unregistered, so Gin answered those calls with plain-text
+			// "404 page not found" and the frontend reported "Failed to
+			// parse response from server" with an empty admin queue.
+			courseAdmin := adminGroup.Group("/admin/courses")
 			courseAdmin.GET("/pending-review", cHandler.ListPendingReviewCourses)
 			courseAdmin.POST("/:id/approve", cHandler.ApproveCourse)
 			courseAdmin.POST("/:id/request-revisions", cHandler.RequestCourseRevisions)
 			courseAdmin.POST("/:id/reject", cHandler.RejectCourse)
+			courseAdmin.GET("/duplicate-enrollments", cHandler.ListDuplicateActiveEnrollments)
+			courseAdmin.POST("/storage/cleanup", cHandler.CleanupOrphanUploads)
 
 			// Admin course entitlement endpoints (protected by Authenticate + RequireAdmin)
 			courseAdmin.POST("/:id/entitlements", cHandler.GrantEntitlement)
@@ -178,6 +208,7 @@ func NewRouter(cfg *config.Config, db *database.Database) *gin.Engine {
 			enrollmentAuth.GET("/:enrollmentId/lessons/:lessonId/progress", cHandler.GetLessonProgress)
 			enrollmentAuth.POST("/:enrollmentId/certificate", cHandler.IssueCertificate)
 			enrollmentAuth.GET("/:enrollmentId/certificate", cHandler.GetCertificate)
+			enrollmentAuth.POST("/:enrollmentId/withdraw", cHandler.WithdrawEnrollment)
 		}
 	}
 

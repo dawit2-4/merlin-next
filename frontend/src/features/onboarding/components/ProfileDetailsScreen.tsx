@@ -8,6 +8,10 @@ import { authService, CreateLearnerProfilePayload } from "@/features/auth/servic
 import { FlowModalWrapper } from "@/components/ui/FlowModalWrapper";
 import { Logo } from "@/components/shared/Logo";
 import { getRequiredCertificate } from "@/utils/verification";
+import {
+  isValidDateOfBirthString,
+  toDateInputValue,
+} from "@/utils/dateOfBirth";
 
 interface ProfileDetailsScreenProps {
   onSuccess?: (profileData: CreateLearnerProfilePayload) => void;
@@ -42,12 +46,16 @@ const GRADE_LEVELS = [
 
 export const ProfileDetailsScreen: React.FC<ProfileDetailsScreenProps> = ({
   onSuccess,
-  initialName = "Sarah Parker",
-  initialGrade = "Grade 6",
+  initialName = "",
+  initialGrade = "",
   onClose,
 }) => {
   const [fullName, setFullName] = useState(initialName);
   const [gradeLevel, setGradeLevel] = useState(initialGrade);
+  // Date of birth (YYYY-MM-DD). Starts blank — no fake or default date.
+  // It is required: the backend rejects createLearnerProfile without it
+  // (binding:"required"), so submit is blocked until a real date is entered.
+  const [dateOfBirth, setDateOfBirth] = useState("");
   const [selectedInterests, setSelectedInterests] = useState<string[]>([
     "Mathematics",
   ]);
@@ -95,6 +103,46 @@ export const ProfileDetailsScreen: React.FC<ProfileDetailsScreenProps> = ({
         return;
       }
 
+      // Prefill from the signed-in user's real learner profile, if one
+      // exists — never from invented defaults. The refresh only fills
+      // fields that are still empty, so it can never overwrite user input.
+      const storedUser = authService.getStoredSession().user;
+      const storedProfile = storedUser?.learner_profile;
+      if (storedProfile?.first_name || storedProfile?.last_name) {
+        setFullName(
+          [storedProfile.first_name, storedProfile.last_name]
+            .filter(Boolean)
+            .join(" ")
+        );
+      }
+      if (storedProfile?.grade_level) setGradeLevel(storedProfile.grade_level);
+      if (storedProfile?.date_of_birth) {
+        setDateOfBirth(toDateInputValue(storedProfile.date_of_birth));
+      }
+      if (storedUser?.id) {
+        authService
+          .getUser(storedUser.id)
+          .then((refreshed) => {
+            const lp = refreshed?.learner_profile;
+            if (!lp) return;
+            if (lp.first_name || lp.last_name) {
+              const name = [lp.first_name, lp.last_name]
+                .filter(Boolean)
+                .join(" ");
+              setFullName((prev) => prev || name);
+            }
+            if (lp.grade_level) {
+              setGradeLevel((prev) => prev || lp.grade_level || "");
+            }
+            if (lp.date_of_birth) {
+              setDateOfBirth((prev) => prev || toDateInputValue(lp.date_of_birth));
+            }
+          })
+          .catch(() => {
+            // Profile refresh is best-effort; stored values (if any) stand.
+          });
+      }
+
       const savedName = localStorage.getItem("adadinext_student_name");
       const savedGrade = localStorage.getItem("adadinext_student_grade");
       if (savedName) setFullName(savedName);
@@ -124,22 +172,36 @@ export const ProfileDetailsScreen: React.FC<ProfileDetailsScreenProps> = ({
       return;
     }
 
+    if (!dateOfBirth) {
+      setError("Please enter your date of birth.");
+      return;
+    }
+    if (!isValidDateOfBirthString(dateOfBirth)) {
+      setError("Please enter a valid date of birth.");
+      return;
+    }
+
     if (!docUrl) {
       const reqDoc = getRequiredCertificate(gradeLevel).certificateName;
       setError(`Please upload your ${reqDoc} for administrator approval.`);
       return;
     }
 
-    // Split name into first and last name
+    // Split name into first and last name. No invented fallback last
+    // name: a single-word name submits an empty last name, not "Student".
     const parts = fullName.trim().split(" ");
     const firstName = parts[0];
-    const lastName = parts.slice(1).join(" ") || "Student";
+    const lastName = parts.slice(1).join(" ");
 
+    // date_of_birth is required: the backend rejects createLearnerProfile
+    // without it (binding:"required"), and validation above guarantees a
+    // complete, valid date, so the payload satisfies
+    // CreateLearnerProfilePayload with no cast.
     const payload: CreateLearnerProfilePayload = {
       first_name: firstName,
       last_name: lastName,
       grade_level: gradeLevel,
-      date_of_birth: "2012-05-15T00:00:00Z", // sensible default for Grade 6
+      date_of_birth: dateOfBirth,
       interests: selectedInterests,
       verification_document_url: docUrl,
       verification_document_name: docName,
@@ -164,8 +226,15 @@ export const ProfileDetailsScreen: React.FC<ProfileDetailsScreenProps> = ({
       if (session.user?.id) {
         try {
           await authService.createLearnerProfile(session.user.id, payload);
-        } catch {
-          // If profile already exists or backend offline, gracefully proceed
+        } catch (err: unknown) {
+          // A failed save must not look like success: show an honest
+          // error and do not advance.
+          const msg =
+            err instanceof Error
+              ? err.message
+              : "Failed to save your profile. Please try again.";
+          setError(msg);
+          return;
         }
       }
 
@@ -280,12 +349,26 @@ export const ProfileDetailsScreen: React.FC<ProfileDetailsScreenProps> = ({
               </div>
             </div>
 
+            {/* Date of Birth */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-700">
+                Date of birth <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="date"
+                required
+                value={dateOfBirth}
+                onChange={(e) => setDateOfBirth(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6000]/20 focus:border-[#FF6000] transition-all"
+              />
+            </div>
+
             {/* Document Upload for Student Grade Verification */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label className="block text-xs font-semibold text-slate-700">
                   Upload Document:{" "}
-                  <span className="text-[#FF6000] font-bold">
+                  <span className="text-primary-hover font-bold">
                     {getRequiredCertificate(gradeLevel).certificateName}
                   </span>{" "}
                   <span className="text-red-500">*</span>
@@ -313,7 +396,7 @@ export const ProfileDetailsScreen: React.FC<ProfileDetailsScreenProps> = ({
                 />
                 <label
                   htmlFor="profile-cert-upload"
-                  className="px-3 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-[#FF6000] text-xs font-bold cursor-pointer transition-colors"
+                  className="px-3 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-primary-hover text-xs font-bold cursor-pointer transition-colors"
                 >
                   {uploadingDoc ? "Uploading..." : docUrl ? "Change" : "Browse"}
                 </label>
@@ -351,7 +434,7 @@ export const ProfileDetailsScreen: React.FC<ProfileDetailsScreenProps> = ({
                       onClick={() => toggleInterest(interest)}
                       className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all duration-150 cursor-pointer ${
                         isSelected
-                          ? "bg-[#FF6000] text-white shadow-sm font-semibold"
+                          ? "bg-primary text-on-primary shadow-sm font-semibold"
                           : "bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200/60"
                       }`}
                     >
@@ -378,7 +461,7 @@ export const ProfileDetailsScreen: React.FC<ProfileDetailsScreenProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3.5 px-6 rounded-2xl bg-[#FF6000] hover:bg-[#E85500] disabled:bg-orange-300 text-white font-semibold text-sm shadow-button hover:shadow-orange-400/40 transition-all flex items-center justify-center gap-2 active:scale-[0.99] cursor-pointer"
+              className="w-full py-3.5 px-6 rounded-2xl bg-primary hover:bg-primary-hover disabled:bg-orange-300 text-on-primary font-semibold text-sm shadow-button hover:shadow-orange-400/40 transition-all flex items-center justify-center gap-2 active:scale-[0.99] cursor-pointer"
             >
               <span>{loading ? "Saving Profile..." : "Continue"}</span>
               <ArrowRight className="w-4 h-4" />

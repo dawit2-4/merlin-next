@@ -165,7 +165,7 @@ export const InstitutionVerificationTable: React.FC<InstitutionVerificationTable
               {loading && requests.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-12 text-slate-400">
-                    <RefreshCw className="w-6 h-6 animate-spin mx-auto text-[#FF6000] mb-2" />
+                    <RefreshCw className="w-6 h-6 animate-spin mx-auto text-primary-hover mb-2" />
                     <span>Loading institution verification requests...</span>
                   </td>
                 </tr>
@@ -192,7 +192,7 @@ export const InstitutionVerificationTable: React.FC<InstitutionVerificationTable
                     {/* Institution Name & Type */}
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-orange-100 dark:bg-orange-950/40 text-[#FF6000] flex items-center justify-center font-bold flex-shrink-0">
+                        <div className="w-9 h-9 rounded-xl bg-orange-100 dark:bg-orange-950/40 text-primary-hover flex items-center justify-center font-bold flex-shrink-0">
                           <Building2 className="w-4 h-4" />
                         </div>
                         <div>
@@ -255,7 +255,7 @@ export const InstitutionVerificationTable: React.FC<InstitutionVerificationTable
                     <td className="py-3.5 px-4 text-right">
                       <button
                         onClick={() => setSelectedRequestId(item.id)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#FF6000] hover:bg-[#e05500] text-white shadow-2xs transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-primary hover:bg-primary-hover text-on-primary shadow-2xs transition-colors"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>Review</span>

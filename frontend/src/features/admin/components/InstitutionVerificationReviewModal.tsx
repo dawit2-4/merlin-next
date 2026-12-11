@@ -242,7 +242,7 @@ export const InstitutionVerificationReviewModal: React.FC<
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-orange-100 dark:bg-orange-950/50 flex items-center justify-center text-[#FF6000]">
+            <div className="w-10 h-10 rounded-xl bg-orange-100 dark:bg-orange-950/50 flex items-center justify-center text-primary-hover">
               <Building2 className="w-5 h-5" />
             </div>
             <div>
@@ -269,7 +269,7 @@ export const InstitutionVerificationReviewModal: React.FC<
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-20 text-slate-400">
-              <Loader2 className="w-8 h-8 animate-spin text-[#FF6000] mb-3" />
+              <Loader2 className="w-8 h-8 animate-spin text-primary-hover mb-3" />
               <p className="text-sm">Loading verification details...</p>
             </div>
           ) : error && !request ? (
@@ -298,7 +298,7 @@ export const InstitutionVerificationReviewModal: React.FC<
                 {/* Institution Profile Card */}
                 <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-3">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-                    <Building2 className="w-4 h-4 text-[#FF6000]" />
+                    <Building2 className="w-4 h-4 text-primary-hover" />
                     <span>Institution Information</span>
                   </div>
                   <div className="space-y-1.5 text-xs">
@@ -479,7 +479,7 @@ export const InstitutionVerificationReviewModal: React.FC<
                               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors disabled:opacity-50"
                             >
                               {previewLoadingDocId === doc.id ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#FF6000]" />
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-primary-hover" />
                               ) : (
                                 <Eye className="w-3.5 h-3.5 text-blue-500" />
                               )}
@@ -493,7 +493,7 @@ export const InstitutionVerificationReviewModal: React.FC<
                               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors disabled:opacity-50"
                             >
                               {downloadingDocId === doc.id ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#FF6000]" />
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-primary-hover" />
                               ) : (
                                 <Download className="w-3.5 h-3.5 text-emerald-500" />
                               )}
@@ -574,7 +574,7 @@ export const InstitutionVerificationReviewModal: React.FC<
               {request.status !== "approved" && request.status !== "rejected" ? (
                 <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-4">
                   <div className="flex items-center gap-2">
-                    <ShieldCheck className="w-5 h-5 text-[#FF6000]" />
+                    <ShieldCheck className="w-5 h-5 text-primary-hover" />
                     <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                       Final Verification Decision
                     </h3>
@@ -780,7 +780,7 @@ export const InstitutionVerificationReviewModal: React.FC<
                 <a
                   href={previewDoc.url}
                   download={previewDoc.name}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#FF6000] text-white hover:bg-orange-600 transition-colors shadow-xs"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-primary text-on-primary hover:bg-primary-hover transition-colors shadow-xs"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Download</span>

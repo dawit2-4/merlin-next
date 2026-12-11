@@ -301,7 +301,7 @@ export const EducatorDetailModal: React.FC<EducatorDetailModalProps> = ({
             {isRepresentative && (
               <span
                 title="Primary Institution Representative"
-                className="absolute -bottom-1 -right-1 bg-amber-500 text-white p-1 rounded-full shadow-xs"
+                className="absolute -bottom-1 -right-1 bg-amber-500 text-on-primary p-1 rounded-full shadow-xs"
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
               </span>
@@ -325,7 +325,7 @@ export const EducatorDetailModal: React.FC<EducatorDetailModalProps> = ({
               {currentMember.email}
             </p>
             {currentMember.headline && (
-              <p className="text-xs text-brand-orange font-semibold mt-1">
+              <p className="text-xs text-primary-hover font-semibold mt-1">
                 {currentMember.headline}
               </p>
             )}
@@ -360,7 +360,7 @@ export const EducatorDetailModal: React.FC<EducatorDetailModalProps> = ({
         <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* Institution Role */}
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex items-start gap-3">
-            <div className="p-2 rounded-xl bg-orange-100/60 text-brand-orange">
+            <div className="p-2 rounded-xl bg-orange-100/60 text-primary-hover">
               <Award className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
@@ -376,7 +376,7 @@ export const EducatorDetailModal: React.FC<EducatorDetailModalProps> = ({
                       setSelectedRoleId(educatorRole?.id || "");
                       setRoleError(null);
                     }}
-                    className="text-[11px] font-bold text-brand-orange hover:text-[#e05500] hover:underline cursor-pointer"
+                    className="text-[11px] font-bold text-primary-hover hover:text-[#e05500] hover:underline cursor-pointer"
                   >
                     {isChangingRole ? "Cancel" : "Change Role"}
                   </button>
@@ -430,7 +430,7 @@ export const EducatorDetailModal: React.FC<EducatorDetailModalProps> = ({
                       type="button"
                       onClick={handleAssignRole}
                       disabled={isSubmittingRole || !selectedRoleId}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-brand-orange hover:bg-[#e05500] text-white text-xs font-bold transition-all disabled:opacity-50 cursor-pointer shadow-2xs"
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-brand-orange hover:bg-primary-hover text-on-primary text-xs font-bold transition-all disabled:opacity-50 cursor-pointer shadow-2xs"
                     >
                       {isSubmittingRole && <Loader2 className="w-3 h-3 animate-spin" />}
                       <span>Save Role</span>
@@ -545,7 +545,7 @@ export const EducatorDetailModal: React.FC<EducatorDetailModalProps> = ({
             {currentMember.qualification_summary && (
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100">
                 <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold">
-                  <FileText className="w-4 h-4 text-brand-orange" />
+                  <FileText className="w-4 h-4 text-primary-hover" />
                   <span>Qualification Summary</span>
                 </div>
                 <p className="text-xs text-slate-700 mt-1 leading-relaxed whitespace-pre-line">
@@ -557,7 +557,7 @@ export const EducatorDetailModal: React.FC<EducatorDetailModalProps> = ({
             {currentMember.bio && (
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100">
                 <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold">
-                  <FileText className="w-4 h-4 text-brand-orange" />
+                  <FileText className="w-4 h-4 text-primary-hover" />
                   <span>Educator Bio</span>
                 </div>
                 <p className="text-xs text-slate-700 mt-1 leading-relaxed whitespace-pre-line">
@@ -671,7 +671,7 @@ export const EducatorDetailModal: React.FC<EducatorDetailModalProps> = ({
                     type="button"
                     onClick={() => handleExecuteStatusChange("suspended")}
                     disabled={isSubmitting}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-warning-tint text-on-warning-tint border border-warning/40 text-xs font-bold shadow-xs transition-all disabled:opacity-50 cursor-pointer"
                   >
                     {isSubmitting ? (
                       <Loader2 className="w-4 h-4 animate-spin" />

@@ -1,60 +1,39 @@
 "use client";
 
 import React from "react";
-import { BookOpen, Check, Clock, BarChart2, TrendingUp } from "lucide-react";
-import { StudentStats } from "../../types/student";
+import { BookOpen, Check } from "lucide-react";
 
 interface StudentStatsRowProps {
-  stats?: StudentStats;
+  coursesEnrolled?: number;
+  completed?: number;
 }
 
-export const StudentStatsRow: React.FC<StudentStatsRowProps> = ({ stats }) => {
-  const defaultStats: StudentStats = {
-    coursesEnrolled: 14,
-    coursesEnrolledTrend: "+8% this month",
-    completed: 9,
-    completedTrend: "+6% this month",
-    hoursLearned: 120,
-    hoursLearnedTrend: "+6% this month",
-    avgQuizScore: 70,
-    avgQuizScoreTrend: "+3% this month",
-  };
-
-  const data = stats || defaultStats;
-
+export const StudentStatsRow: React.FC<StudentStatsRowProps> = ({
+  coursesEnrolled = 0,
+  completed = 0,
+}) => {
+  // Only two stats have a real source: courseService.listEnrollments()
+  // (length, and the count filtered to status "completed"), passed in
+  // from StudentDashboardScreen. Hours learned, quiz scores, and all
+  // "% this month" trends have no endpoint, so those cards were removed
+  // rather than showing invented numbers.
   const statCards = [
     {
       id: "enrolled",
       label: "Courses Enrolled",
-      value: data.coursesEnrolled.toString(),
-      trend: data.coursesEnrolledTrend,
+      value: coursesEnrolled.toString(),
       icon: BookOpen,
     },
     {
       id: "completed",
       label: "Completed",
-      value: data.completed.toString(),
-      trend: data.completedTrend,
+      value: completed.toString(),
       icon: Check,
-    },
-    {
-      id: "hours",
-      label: "Hours Learned",
-      value: data.hoursLearned.toString(),
-      trend: data.hoursLearnedTrend,
-      icon: Clock,
-    },
-    {
-      id: "quiz",
-      label: "Avg. Quiz Score",
-      value: `${data.avgQuizScore}%`,
-      trend: data.avgQuizScoreTrend,
-      icon: BarChart2,
     },
   ];
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
       {statCards.map((card) => {
         const Icon = card.icon;
         return (
@@ -75,12 +54,6 @@ export const StudentStatsRow: React.FC<StudentStatsRowProps> = ({ stats }) => {
             {/* Metric Label */}
             <div className="text-xs sm:text-sm font-semibold text-slate-600 mt-2">
               {card.label}
-            </div>
-
-            {/* Trend Indicator with Up Arrow */}
-            <div className="flex items-center gap-1 text-[11px] font-semibold text-[#0D7A53] mt-2">
-              <TrendingUp className="w-3 h-3 stroke-[2.5]" />
-              <span>{card.trend}</span>
             </div>
           </div>
         );

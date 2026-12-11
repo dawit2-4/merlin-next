@@ -212,7 +212,7 @@ export const InstitutionInvitationsSection: React.FC<InstitutionInvitationsSecti
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-5 sm:p-6 rounded-3xl border border-slate-200/80 shadow-xs">
         <div>
           <div className="flex items-center gap-2.5 mb-1">
-            <div className="w-8 h-8 rounded-xl bg-orange-100 text-brand-orange flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-orange-100 text-primary-hover flex items-center justify-center">
               <Mail className="w-4 h-4 stroke-[2.2]" />
             </div>
             <h2 className="font-heading font-extrabold text-lg text-slate-900 tracking-tight">
@@ -333,7 +333,7 @@ export const InstitutionInvitationsSection: React.FC<InstitutionInvitationsSecti
             <button
               type="button"
               onClick={handleClearFilters}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-brand-orange hover:text-brand-orange-hover hover:underline py-1 px-1.5 transition-all cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-primary-hover hover:text-primary-hover-hover hover:underline py-1 px-1.5 transition-all cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Reset Filters</span>
@@ -368,7 +368,7 @@ export const InstitutionInvitationsSection: React.FC<InstitutionInvitationsSecti
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
         {isLoading ? (
           <div className="py-20 flex flex-col items-center justify-center gap-3 text-slate-400">
-            <Loader2 className="w-8 h-8 animate-spin text-brand-orange" />
+            <Loader2 className="w-8 h-8 animate-spin text-primary-hover" />
             <p className="text-xs font-medium">Loading invitations...</p>
           </div>
         ) : error ? (
@@ -390,7 +390,7 @@ export const InstitutionInvitationsSection: React.FC<InstitutionInvitationsSecti
           </div>
         ) : invitations.length === 0 ? (
           <div className="py-20 px-4 text-center">
-            <div className="w-14 h-14 rounded-3xl bg-orange-50 text-brand-orange flex items-center justify-center mx-auto mb-3.5">
+            <div className="w-14 h-14 rounded-3xl bg-orange-50 text-primary-hover flex items-center justify-center mx-auto mb-3.5">
               <Mail className="w-7 h-7 stroke-[1.8]" />
             </div>
             <h4 className="font-heading font-extrabold text-base text-slate-900 mb-1">
@@ -448,7 +448,7 @@ export const InstitutionInvitationsSection: React.FC<InstitutionInvitationsSecti
                             {inv.email.slice(0, 2)}
                           </div>
                           <div>
-                            <div className="font-semibold text-slate-900 group-hover:text-brand-orange transition-colors">
+                            <div className="font-semibold text-slate-900 group-hover:text-primary-hover transition-colors">
                               {inv.email}
                             </div>
                             {inv.invited_by_email && (
@@ -507,7 +507,7 @@ export const InstitutionInvitationsSection: React.FC<InstitutionInvitationsSecti
                               type="button"
                               onClick={() => handleResend(inv)}
                               disabled={Boolean(actionLoadingId)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 text-slate-700 hover:text-brand-orange hover:bg-orange-50/50 hover:border-orange-200 text-xs font-semibold transition-all disabled:opacity-50"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 text-slate-700 hover:text-primary-hover hover:bg-orange-50/50 hover:border-orange-200 text-xs font-semibold transition-all disabled:opacity-50"
                               title="Resend invitation email with new token"
                             >
                               {isResending ? (

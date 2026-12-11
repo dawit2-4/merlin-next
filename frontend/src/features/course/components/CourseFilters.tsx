@@ -6,6 +6,7 @@ import { cn } from "@/utils/cn";
 import { StatusBadge } from "./StatusBadge";
 import { LevelBadge } from "./LevelBadge";
 import type { CourseStatus, CourseLevel, CourseAccessType } from "@/types/course";
+import { COURSE_STATUS, COURSE_STATUS_LABELS } from "@/types/course";
 
 interface CourseFiltersProps {
   status?: CourseStatus;
@@ -22,13 +23,26 @@ interface CourseFiltersProps {
   className?: string;
 }
 
+// Labels come from COURSE_STATUS_LABELS, the single source of truth.
+// The two review stages are separate options: institution approval moves
+// a course from one to the other, and the move must be visible.
 const STATUS_OPTIONS: { value: CourseStatus; label: string }[] = [
-  { value: "published", label: "Published" },
-  { value: "draft", label: "Draft" },
-  { value: "archived", label: "Archived" },
-  { value: "pending_review", label: "Pending Review" },
-  { value: "revision_required", label: "Revision Required" },
-  { value: "rejected", label: "Rejected" },
+  { value: COURSE_STATUS.PUBLISHED, label: COURSE_STATUS_LABELS.published },
+  { value: COURSE_STATUS.DRAFT, label: COURSE_STATUS_LABELS.draft },
+  { value: COURSE_STATUS.ARCHIVED, label: COURSE_STATUS_LABELS.archived },
+  {
+    value: COURSE_STATUS.INSTITUTION_PENDING_REVIEW,
+    label: COURSE_STATUS_LABELS.inst_pending_review,
+  },
+  {
+    value: COURSE_STATUS.PENDING_REVIEW,
+    label: COURSE_STATUS_LABELS.pending_review,
+  },
+  {
+    value: COURSE_STATUS.REVISION_REQUIRED,
+    label: COURSE_STATUS_LABELS.revision_required,
+  },
+  { value: COURSE_STATUS.REJECTED, label: COURSE_STATUS_LABELS.rejected },
 ];
 
 const LEVEL_OPTIONS: { value: CourseLevel; label: string }[] = [
@@ -122,7 +136,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
           className={cn(
             "flex items-center gap-2 px-4 py-3 rounded-xl border bg-white dark:bg-slate-800 text-sm font-medium transition-all",
             hasActiveFilters && status
-              ? "border-[#FF6000] text-[#FF6000] bg-orange-50 dark:bg-orange-900/20"
+              ? "border-[#FF6000] text-primary-hover bg-orange-50 dark:bg-orange-900/20"
               : "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600"
           )}
           aria-expanded={isStatusOpen}
@@ -150,7 +164,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
               className={cn(
                 "w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center gap-2",
                 !status
-                  ? "bg-orange-50 dark:bg-orange-900/30 text-[#FF6000] font-bold"
+                  ? "bg-orange-50 dark:bg-orange-900/30 text-primary-hover font-bold"
                   : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
               )}
             >
@@ -168,7 +182,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
                 className={cn(
                   "w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center gap-2",
                   status === opt.value
-                    ? "bg-orange-50 dark:bg-orange-900/30 text-[#FF6000] font-bold"
+                    ? "bg-orange-50 dark:bg-orange-900/30 text-primary-hover font-bold"
                     : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
                 )}
               >
@@ -188,7 +202,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
             className={cn(
               "flex items-center gap-2 px-4 py-3 rounded-xl border bg-white dark:bg-slate-800 text-sm font-medium transition-all",
               hasActiveFilters && categoryId !== "all"
-                ? "border-[#FF6000] text-[#FF6000] bg-orange-50 dark:bg-orange-900/20"
+                ? "border-[#FF6000] text-primary-hover bg-orange-50 dark:bg-orange-900/20"
                 : "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600"
             )}
             aria-expanded={isCategoryOpen}
@@ -214,7 +228,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
                 className={cn(
                   "w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center gap-2",
                   categoryId === "all"
-                    ? "bg-orange-50 dark:bg-orange-900/30 text-[#FF6000] font-bold"
+                    ? "bg-orange-50 dark:bg-orange-900/30 text-primary-hover font-bold"
                     : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
                 )}
               >
@@ -233,7 +247,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
                   className={cn(
                     "w-full text-left px-4 py-2.5 text-sm transition-colors",
                     categoryId === cat.id
-                      ? "bg-orange-50 dark:bg-orange-900/30 text-[#FF6000] font-bold"
+                      ? "bg-orange-50 dark:bg-orange-900/30 text-primary-hover font-bold"
                       : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
                   )}
                 >
@@ -253,7 +267,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
           className={cn(
             "flex items-center gap-2 px-4 py-3 rounded-xl border bg-white dark:bg-slate-800 text-sm font-medium transition-all",
             hasActiveFilters && level !== "all"
-              ? "border-[#FF6000] text-[#FF6000] bg-orange-50 dark:bg-orange-900/20"
+              ? "border-[#FF6000] text-primary-hover bg-orange-50 dark:bg-orange-900/20"
               : "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600"
           )}
           aria-expanded={isLevelOpen}
@@ -281,7 +295,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
               className={cn(
                 "w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center gap-2",
                 level === "all"
-                  ? "bg-orange-50 dark:bg-orange-900/30 text-[#FF6000] font-bold"
+                  ? "bg-orange-50 dark:bg-orange-900/30 text-primary-hover font-bold"
                   : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
               )}
             >
@@ -299,7 +313,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
                 className={cn(
                   "w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center gap-2",
                   level === opt.value
-                    ? "bg-orange-50 dark:bg-orange-900/30 text-[#FF6000] font-bold"
+                    ? "bg-orange-50 dark:bg-orange-900/30 text-primary-hover font-bold"
                     : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
                 )}
               >
@@ -318,7 +332,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
           className={cn(
             "flex items-center gap-2 px-4 py-3 rounded-xl border bg-white dark:bg-slate-800 text-sm font-medium transition-all",
             hasActiveFilters && accessType !== "all"
-              ? "border-[#FF6000] text-[#FF6000] bg-orange-50 dark:bg-orange-900/20"
+              ? "border-[#FF6000] text-primary-hover bg-orange-50 dark:bg-orange-900/20"
               : "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600"
           )}
           aria-expanded={isAccessTypeOpen}
@@ -348,7 +362,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
               className={cn(
                 "w-full text-left px-4 py-2.5 text-sm transition-colors",
                 accessType === "all"
-                  ? "bg-orange-50 dark:bg-orange-900/30 text-[#FF6000] font-bold"
+                  ? "bg-orange-50 dark:bg-orange-900/30 text-primary-hover font-bold"
                   : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
               )}
             >
@@ -365,7 +379,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
                 className={cn(
                   "w-full text-left px-4 py-2.5 text-sm transition-colors",
                   accessType === opt.value
-                    ? "bg-orange-50 dark:bg-orange-900/30 text-[#FF6000] font-bold"
+                    ? "bg-orange-50 dark:bg-orange-900/30 text-primary-hover font-bold"
                     : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
                 )}
               >
@@ -390,7 +404,7 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({
             onAccessTypeChange("all");
             onCategoryChange("all");
           }}
-          className="px-4 py-3 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-[#FF6000] dark:hover:text-[#FF6000] hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5 self-end"
+          className="px-4 py-3 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-primary-hover dark:hover:text-primary-hover hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5 self-end"
         >
           <X className="w-4 h-4" />
           Clear All

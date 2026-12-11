@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+﻿import type { Metadata } from "next";
 import {
   Plus_Jakarta_Sans,
   JetBrains_Mono,
@@ -62,7 +62,9 @@ export default function RootLayout({
       dir="ltr"
       className={`scroll-smooth ${plusJakarta.variable} ${jetbrainsMono.variable} ${notoEthiopic.variable} ${notoArabic.variable}`}
     >
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen bg-white text-brand-dark`}>
+      <body
+        className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen bg-light-canvas text-light-on-canvas`}
+      >
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

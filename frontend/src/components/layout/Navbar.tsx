@@ -33,19 +33,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               Home
             </Link>
-            <Link href="#about" className="hover:text-brand-orange transition-colors">
+            <Link href="#about" className="hover:text-primary-hover transition-colors">
               About
             </Link>
-            <Link href="#features" className="hover:text-brand-orange transition-colors">
+            <Link href="#features" className="hover:text-primary-hover transition-colors">
               Features
             </Link>
-            <Link href="#how-it-works" className="hover:text-brand-orange transition-colors">
+            <Link href="#how-it-works" className="hover:text-primary-hover transition-colors">
               How It Works
             </Link>
-            <Link href="#support" className="hover:text-brand-orange transition-colors">
+            <Link href="#support" className="hover:text-primary-hover transition-colors">
               Support
             </Link>
-            <Link href="/courses" className="hover:text-brand-orange transition-colors">
+            <Link href="/courses" className="hover:text-primary-hover transition-colors">
               Courses
             </Link>
           </nav>
@@ -74,7 +74,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={onCreateAccountClick}
-              className="px-6 py-2.5 rounded-full bg-brand-orange text-white text-sm font-medium hover:bg-brand-orange-hover shadow-button hover:shadow-orange-200 transition-all active:scale-[0.98] cursor-pointer"
+              className="px-6 py-2.5 rounded-full bg-brand-orange text-on-primary text-sm font-medium hover:bg-brand-orange-hover hover:text-on-primary-hover shadow-button hover:shadow-orange-200 transition-all active:scale-[0.98] cursor-pointer"
             >
               Create Account
             </button>
@@ -106,35 +106,35 @@ export const Navbar: React.FC<NavbarProps> = ({
           <Link
             href="#home"
             onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 text-base font-semibold text-brand-orange rounded-md"
+            className="block px-3 py-2 text-base font-semibold text-primary-hover rounded-md"
           >
             Home
           </Link>
           <Link
             href="#about"
             onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 text-base font-medium text-slate-700 hover:text-brand-orange rounded-md"
+            className="block px-3 py-2 text-base font-medium text-slate-700 hover:text-primary-hover rounded-md"
           >
             About
           </Link>
           <Link
             href="#features"
             onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 text-base font-medium text-slate-700 hover:text-brand-orange rounded-md"
+            className="block px-3 py-2 text-base font-medium text-slate-700 hover:text-primary-hover rounded-md"
           >
             Features
           </Link>
           <Link
             href="#how-it-works"
             onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 text-base font-medium text-slate-700 hover:text-brand-orange rounded-md"
+            className="block px-3 py-2 text-base font-medium text-slate-700 hover:text-primary-hover rounded-md"
           >
             How It Works
           </Link>
           <Link
             href="#support"
             onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 text-base font-medium text-slate-700 hover:text-brand-orange rounded-md"
+            className="block px-3 py-2 text-base font-medium text-slate-700 hover:text-primary-hover rounded-md"
           >
             Support
           </Link>
@@ -156,7 +156,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 setMobileMenuOpen(false);
                 onCreateAccountClick?.();
               }}
-              className="w-full text-center py-2.5 rounded-full bg-brand-orange text-white text-sm font-medium hover:bg-brand-orange-hover shadow-button cursor-pointer"
+              className="w-full text-center py-2.5 rounded-full bg-brand-orange text-on-primary text-sm font-medium hover:bg-brand-orange-hover hover:text-on-primary-hover shadow-button cursor-pointer"
             >
               Create Account
             </button>

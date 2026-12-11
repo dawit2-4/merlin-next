@@ -19,7 +19,7 @@ const sizeClasses = {
 };
 
 const colorClasses = {
-  primary: "bg-gradient-to-r from-[#FF6000] to-[#E85500]",
+  primary: "bg-[#FF7A00]",
   emerald: "bg-gradient-to-r from-emerald-500 to-emerald-600",
   blue: "bg-gradient-to-r from-blue-500 to-blue-600",
   purple: "bg-gradient-to-r from-purple-500 to-purple-600",
@@ -106,7 +106,7 @@ export const CircularProgress: React.FC<{
   const offset = circumference - (clamped / 100) * circumference;
 
   const colorMap = {
-    primary: "stroke-[#FF6000]",
+    primary: "stroke-[#FF7A00]",
     emerald: "stroke-emerald-500",
     blue: "stroke-blue-500",
     purple: "stroke-purple-500",
@@ -175,7 +175,7 @@ export const StepProgress: React.FC<{
   color = "primary",
 }) => {
   const colorMap = {
-    primary: "bg-[#FF6000] border-[#FF6000]",
+    primary: "bg-[#FF7A00] border-[#FF7A00]",
     emerald: "bg-emerald-500 border-emerald-500",
     blue: "bg-blue-500 border-blue-500",
     purple: "bg-purple-500 border-purple-500",
@@ -198,7 +198,7 @@ export const StepProgress: React.FC<{
           <React.Fragment key={step}>
             <div className="relative flex items-center">
               <div className={cn(
-                "w-8 h-8 rounded-full border-2 flex items-center justify-center text-white text-xs font-bold transition-all duration-300 z-10",
+                "w-8 h-8 rounded-full border-2 flex items-center justify-center text-[#1E293B] text-xs font-bold transition-all duration-300 z-10",
                 isCompleted || isCurrent ? completedColor : pendingColor
               )}>
                 {isCompleted ? (

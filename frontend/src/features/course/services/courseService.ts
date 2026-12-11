@@ -4,6 +4,7 @@ import type {
   Course,
   CourseListResponse,
   CourseFilters,
+  CourseReviewHistory,
   CreateCourseRequest,
   UpdateCourseRequest,
   CreateModuleRequest,
@@ -22,6 +23,7 @@ import type {
   LessonMaterial,
   CreateMaterialRequest,
   CourseEntitlement,
+  CourseVersion,
 } from "@/types/course";
 
 export const courseService = {
@@ -41,6 +43,13 @@ export const courseService = {
       params.set("educator_id", filters.educator_id);
     }
     if (filters?.search) params.set("search", filters.search);
+    if (filters?.access_type) params.set("access_type", filters.access_type);
+    if (filters?.skills_stage) {
+      params.set("skills_stage", filters.skills_stage);
+    }
+    if (filters?.provider_type) {
+      params.set("provider_type", filters.provider_type);
+    }
     if (filters?.page) params.set("page", String(filters.page));
     if (filters?.limit) params.set("limit", String(filters.limit));
 
@@ -53,9 +62,16 @@ export const courseService = {
     return res.data!;
   },
 
-  async getCourse(courseId: string): Promise<Course> {
+  async getCourse(courseId: string, options?: { authToken?: string }): Promise<Course> {
+    // authToken override: the preview page retries with the dedicated
+    // platform-admin token when the regular user token is not admitted
+    // (e.g. an admin who is also signed in as a learner). apiRequest only
+    // sets Authorization when the caller did not provide one.
     const res = await apiRequest<Course>(`/courses/${courseId}`, {
       method: "GET",
+      ...(options?.authToken
+        ? { headers: { Authorization: `Bearer ${options.authToken}` } }
+        : {}),
     });
 
     return res.data!;
@@ -94,6 +110,97 @@ export const courseService = {
     await apiRequest<null>(`/courses/${courseId}/archive`, {
       method: "POST",
     });
+  },
+
+  async deleteCourse(courseId: string): Promise<void> {
+    await apiRequest<null>(`/courses/${courseId}`, {
+      method: "DELETE",
+    });
+  },
+
+  // -------- Object-storage uploads (P2) --------
+
+  async uploadCourseMaterialFile(
+    courseId: string,
+    file: File,
+  ): Promise<CourseMaterial> {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await apiRequest<CourseMaterial>(
+      `/courses/${courseId}/materials/upload`,
+      { method: "POST", body: form },
+    );
+    return res.data!;
+  },
+
+  async uploadLessonMaterialFile(
+    courseId: string,
+    moduleId: string,
+    lessonId: string,
+    file: File,
+  ): Promise<LessonMaterial> {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await apiRequest<LessonMaterial>(
+      `/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}/materials/upload`,
+      { method: "POST", body: form },
+    );
+    return res.data!;
+  },
+
+  async uploadCourseCover(courseId: string, file: File): Promise<Course> {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await apiRequest<Course>(`/courses/${courseId}/cover`, {
+      method: "POST",
+      body: form,
+    });
+    return res.data!;
+  },
+
+  // -------- Course versions (P3) --------
+
+  async listCourseVersions(courseId: string): Promise<CourseVersion[]> {
+    const res = await apiRequest<CourseVersion[]>(
+      `/courses/${courseId}/versions`,
+      { method: "GET" },
+    );
+    return res.data!;
+  },
+
+  async createNewDraftVersion(courseId: string): Promise<CourseVersion> {
+    const res = await apiRequest<CourseVersion>(
+      `/courses/${courseId}/versions`,
+      { method: "POST" },
+    );
+    return res.data!;
+  },
+
+  // -------- Enrollment withdrawal (P4) --------
+
+  async withdrawEnrollment(enrollmentId: string): Promise<Enrollment> {
+    const res = await apiRequest<Enrollment>(
+      `/enrollments/${enrollmentId}/withdraw`,
+      { method: "POST" },
+    );
+    return res.data!;
+  },
+
+  async withdrawCourse(courseId: string): Promise<Course> {
+    const res = await apiRequest<Course>(`/courses/${courseId}/withdraw`, {
+      method: "POST",
+    });
+
+    return res.data!;
+  },
+
+  async getCourseReviewHistory(courseId: string): Promise<CourseReviewHistory[]> {
+    const res = await apiRequest<CourseReviewHistory[]>(
+      `/courses/${courseId}/review-history`,
+      { method: "GET" },
+    );
+
+    return res.data!;
   },
 
   // -------- Review workflow (educator) --------

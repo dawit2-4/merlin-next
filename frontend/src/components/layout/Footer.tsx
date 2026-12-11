@@ -98,7 +98,7 @@ export const Footer = () => {
       </div>
 
       {/* Decorative Bottom Corner Airplane */}
-      <div className="absolute bottom-4 right-6 text-brand-orange/40 pointer-events-none rotate-45">
+      <div className="absolute bottom-4 right-6 text-primary-hover/40 pointer-events-none rotate-45">
         <Send className="w-6 h-6 stroke-[1.5]" />
       </div>
     </footer>

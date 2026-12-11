@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/adadiko-org/NEXT/backend/internal/modules/course/domain"
+	"github.com/adadiko-org/NEXT/backend/internal/modules/course/storage"
 	notifDomain "github.com/adadiko-org/NEXT/backend/internal/modules/notification/domain"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -17,15 +20,15 @@ import (
 
 // Allowed file types for course/lesson materials.
 var AllowedMaterialFileTypes = map[string]bool{
-	"application/pdf":  true,
-	"image/jpeg":       true,
-	"image/png":        true,
-	"image/gif":        true,
-	"video/mp4":        true,
-	"video/quicktime":  true,
-	"audio/mpeg":       true,
-	"audio/wav":        true,
-	"application/zip":  true,
+	"application/pdf":    true,
+	"image/jpeg":         true,
+	"image/png":          true,
+	"image/gif":          true,
+	"video/mp4":          true,
+	"video/quicktime":    true,
+	"audio/mpeg":         true,
+	"audio/wav":          true,
+	"application/zip":    true,
 	"application/msword": true,
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document": true,
 }
@@ -48,7 +51,7 @@ type Service interface {
 	CreateCourseModule(ctx context.Context, educatorID uuid.UUID, courseID uuid.UUID, input CreateModuleInput) (*domain.CourseModule, error)
 	UpdateCourseModule(ctx context.Context, educatorID uuid.UUID, moduleID uuid.UUID, input UpdateModuleInput) (*domain.CourseModule, error)
 	DeleteCourseModule(ctx context.Context, educatorID uuid.UUID, moduleID uuid.UUID) error
-	ListCourseModules(ctx context.Context, courseID uuid.UUID) ([]domain.CourseModule, error)
+	ListCourseModules(ctx context.Context, courseID uuid.UUID, userID uuid.UUID) ([]domain.CourseModule, error)
 
 	// Lessons
 	CreateLesson(ctx context.Context, educatorID uuid.UUID, moduleID uuid.UUID, input CreateLessonInput) (*domain.Lesson, error)
@@ -59,12 +62,22 @@ type Service interface {
 
 	// Enrollments
 	EnrollInCourse(ctx context.Context, learnerID uuid.UUID, courseID uuid.UUID) (*domain.Enrollment, error)
+	// WithdrawEnrollment withdraws the learner's own ACTIVE enrollment,
+	// freeing the single-active-enrollment slot (P4). Completed
+	// enrollments cannot be withdrawn.
+	WithdrawEnrollment(ctx context.Context, learnerID uuid.UUID, enrollmentID uuid.UUID) (*domain.Enrollment, error)
+	// ListDuplicateActiveEnrollments returns (course, learner) pairs with
+	// more than one active enrollment (pre-000026 report); admin only.
+	ListDuplicateActiveEnrollments(ctx context.Context, adminID uuid.UUID) ([]domain.DuplicateActiveEnrollment, error)
 	GetEnrollment(ctx context.Context, enrollmentID uuid.UUID, userID uuid.UUID) (*domain.Enrollment, error)
 	ListEnrollments(ctx context.Context, learnerID uuid.UUID) ([]domain.Enrollment, error)
 
 	// Lesson progress
 	UpdateLessonProgress(ctx context.Context, userID uuid.UUID, enrollmentID uuid.UUID, lessonID uuid.UUID, completed bool) (*domain.LessonProgress, error)
 	GetLessonProgress(ctx context.Context, userID uuid.UUID, enrollmentID uuid.UUID, lessonID uuid.UUID) (*domain.LessonProgress, error)
+	// GetEnrollmentProgress recalculates and returns the persisted progress
+	// percentage for an enrollment (completed/total lessons * 100).
+	GetEnrollmentProgress(ctx context.Context, userID uuid.UUID, enrollmentID uuid.UUID) (int, error)
 
 	// Certificates
 	IssueCertificate(ctx context.Context, userID uuid.UUID, enrollmentID uuid.UUID) (*domain.CourseCertificate, error)
@@ -102,6 +115,37 @@ type Service interface {
 	RejectCourseByInstitution(ctx context.Context, representativeID uuid.UUID, institutionID uuid.UUID, courseID uuid.UUID, reason string) (*domain.Course, error)
 	// Educator submits course for institution review
 	SubmitCourseForInstitutionReview(ctx context.Context, educatorID uuid.UUID, courseID uuid.UUID) (*domain.Course, error)
+	// WithdrawCourse returns an awaiting-review course to draft (educator owner only).
+	WithdrawCourse(ctx context.Context, educatorID uuid.UUID, courseID uuid.UUID) (*domain.Course, error)
+	// GetCourseReviewHistory returns the append-only review history of a course
+	// (educator owner, institution representative of that institution, or
+	// platform admin only), oldest first.
+	GetCourseReviewHistory(ctx context.Context, courseID uuid.UUID, requesterID uuid.UUID) ([]domain.CourseReviewHistory, error)
+
+	// Course versions (P3)
+	// CreateNewDraftVersion clones the course's published version — or its
+	// rejected version — into a new draft version and returns the course
+	// to draft, so the content can be edited and must be approved again.
+	// The source version is never modified; rejected versions stay immutable.
+	CreateNewDraftVersion(ctx context.Context, educatorID uuid.UUID, courseID uuid.UUID) (*domain.CourseVersion, error)
+	ListCourseVersions(ctx context.Context, courseID uuid.UUID, requesterID uuid.UUID) ([]domain.CourseVersion, error)
+	GetCourseVersion(ctx context.Context, courseID uuid.UUID, versionID uuid.UUID, requesterID uuid.UUID) (*domain.CourseVersion, error)
+
+	// Object-storage uploads (P2). UploadFileInput.Data is the whole file
+	// in memory (covers <= 5 MB, materials <= 50 MB); the service sniffs
+	// the MIME type server-side and never trusts the client-supplied type.
+	UploadCourseMaterialFile(ctx context.Context, educatorID uuid.UUID, courseID uuid.UUID, input UploadFileInput) (*domain.CourseMaterial, error)
+	UploadLessonMaterialFile(ctx context.Context, educatorID uuid.UUID, lessonID uuid.UUID, input UploadFileInput) (*domain.LessonMaterial, error)
+	// UploadCourseCover stores a cover image (JPEG/PNG/WebP, <= 5 MB),
+	// replacing any previous cover object (safe replacement).
+	UploadCourseCover(ctx context.Context, educatorID uuid.UUID, courseID uuid.UUID, input UploadFileInput) (*domain.Course, error)
+	// GetPrivateObject authorizes and opens a stored object for the
+	// ServePrivateFile proxy (no presigned public URLs). Returns the
+	// reader, its content type, and any error.
+	GetPrivateObject(ctx context.Context, userID uuid.UUID, storageKey string) (io.ReadCloser, string, error)
+	// CleanupOrphanUploads deletes pending uploads older than 24h (and
+	// their objects) and returns how many were removed.
+	CleanupOrphanUploads(ctx context.Context) (int, error)
 
 	// Course entitlements (admin)
 	GrantEntitlement(ctx context.Context, adminID uuid.UUID, courseID, learnerID uuid.UUID) (*domain.CourseEntitlement, error)
@@ -113,26 +157,42 @@ type Service interface {
 // Input types
 
 type CreateCourseInput struct {
-	Title            string    `json:"title"`
-	Slug             string    `json:"slug"`
-	Description      string    `json:"description"`
-	ShortDescription string    `json:"short_description"`
+	Title            string     `json:"title"`
+	Slug             string     `json:"slug"`
+	Description      string     `json:"description"`
+	ShortDescription string     `json:"short_description"`
 	CategoryID       *uuid.UUID `json:"category_id"`
-	InstitutionID    uuid.UUID `json:"institution_id"`
-	Price            *float64  `json:"price"`
-	Currency         string    `json:"currency"`
-	Level            string    `json:"level"`
+	// InstitutionID is required for institution courses and must be empty
+	// (uuid.Nil) for independent courses (P1).
+	InstitutionID    *uuid.UUID `json:"institution_id,omitempty"`
+	ProviderType     string     `json:"provider_type"`
+	SkillsStage      string     `json:"skills_stage"`
+	LearningObjectives []string `json:"learning_objectives"`
+	Price            *float64   `json:"price"`
+	Currency         string     `json:"currency"`
+	Level            string     `json:"level"`
 }
 
 type UpdateCourseInput struct {
-	Title            string    `json:"title"`
-	Slug             string    `json:"slug"`
-	Description      string    `json:"description"`
-	ShortDescription string    `json:"short_description"`
+	Title            string     `json:"title"`
+	Slug             string     `json:"slug"`
+	Description      string     `json:"description"`
+	ShortDescription string     `json:"short_description"`
 	CategoryID       *uuid.UUID `json:"category_id"`
-	Price            *float64  `json:"price"`
-	Currency         string    `json:"currency"`
-	Level            string    `json:"level"`
+	SkillsStage      string     `json:"skills_stage"`
+	// LearningObjectives, when non-nil, replaces the objectives list.
+	LearningObjectives []string `json:"learning_objectives"`
+	Price            *float64   `json:"price"`
+	Currency         string     `json:"currency"`
+	Level            string     `json:"level"`
+}
+
+// UploadFileInput is one file upload. ContentType is advisory only — the
+// service sniffs the real MIME type from the bytes.
+type UploadFileInput struct {
+	FileName    string `json:"file_name"`
+	Data        []byte `json:"-"`
+	ContentType string `json:"content_type"`
 }
 
 type CreateModuleInput struct {
@@ -196,35 +256,58 @@ type RejectCourseInput struct {
 
 // Error sentinels.
 var (
-	ErrCourseNotFound          = errors.New("course not found")
-	ErrCourseNotPublished      = errors.New("course is not published")
-	ErrDuplicateEnrollment     = errors.New("duplicate enrollment")
-	ErrNotEnrolled             = errors.New("not enrolled in this course")
-	ErrDuplicateReview         = errors.New("duplicate review")
-	ErrEducatorNotInInstitution = errors.New("educator is not associated with this institution")
-	ErrCertificateAlreadyIssued = errors.New("certificate already issued")
-	ErrLessonNotFound          = errors.New("lesson not found")
-	ErrInvalidProgress         = errors.New("invalid progress value")
-	ErrUnauthorizedContentAccess = errors.New("unauthorized content access")
-	ErrEnrollmentMismatch      = errors.New("lesson does not belong to the enrollment's course")
-	ErrInvalidFileType         = errors.New("invalid file type")
-	ErrInvalidFileSize         = errors.New("invalid file size")
-	ErrInvalidReviewRating     = errors.New("rating must be between 1 and 5")
-	ErrPublishValidation       = errors.New("publish validation failed")
-	ErrUnauthenticated         = errors.New("authentication required")
-	ErrUnauthorized            = errors.New("unauthorized access")
-	ErrInvalidStatusTransition = errors.New("invalid status transition")
-	ErrReviewFeedbackRequired  = errors.New("review feedback is required")
-	ErrCannotReviewOwnCourse   = errors.New("cannot review own course")
-	ErrCourseNotPendingReview  = errors.New("course is not pending review")
-	ErrReviewConflict          = errors.New("concurrent review conflict")
-	ErrEntitlementAlreadyExists = errors.New("entitlement already exists")
-	ErrCourseNotPremium        = errors.New("course is not premium")
-	ErrEntitlementNotFound     = errors.New("entitlement not found")
-	ErrCannotRevokeNonPremium  = errors.New("cannot revoke entitlement for non-premium course")
+	ErrCourseNotFound                    = errors.New("course not found")
+	ErrCourseNotPublished                = errors.New("course is not published")
+	ErrDuplicateEnrollment               = errors.New("duplicate enrollment")
+	// ErrAlreadyActivelyEnrolled is the P4 single-active-enrollment
+	// conflict (409). It wraps ErrDuplicateEnrollment so existing callers
+	// checking for the older sentinel keep working.
+	ErrAlreadyActivelyEnrolled = errors.New("learner already has an active enrollment for this course")
+	ErrDuplicateSlug           = errors.New("course slug is already in use")
+	ErrInvalidProviderType     = errors.New("provider_type must be 'institution' or 'independent'")
+	ErrInvalidSkillsStage      = errors.New("skills_stage must be one of stage-1, stage-2, stage-3, stage-4")
+	ErrInvalidLearningObjectives = errors.New("learning objectives must be 1-8 items of 3-200 characters each, without repeats")
+	ErrStorageNotConfigured    = errors.New("object storage is not configured")
+	ErrVersionNotFound         = errors.New("course version not found")
+	ErrNoVersionToClone        = errors.New("no published or rejected version to create a new draft from")
+	ErrEnrollmentNotActive     = errors.New("enrollment is not active")
+	ErrInvalidUpload           = errors.New("invalid upload")
+	ErrNotEnrolled                       = errors.New("not enrolled in this course")
+	ErrDuplicateReview                   = errors.New("duplicate review")
+	ErrEducatorNotInInstitution          = errors.New("educator is not associated with this institution")
+	ErrCertificateAlreadyIssued          = errors.New("certificate already issued")
+	ErrLessonNotFound                    = errors.New("lesson not found")
+	ErrInvalidProgress                   = errors.New("invalid progress value")
+	ErrUnauthorizedContentAccess         = errors.New("unauthorized content access")
+	ErrEnrollmentMismatch                = errors.New("lesson does not belong to the enrollment's course")
+	ErrInvalidFileType                   = errors.New("invalid file type")
+	ErrInvalidFileSize                   = errors.New("invalid file size")
+	ErrInvalidReviewRating               = errors.New("rating must be between 1 and 5")
+	ErrPublishValidation                 = errors.New("publish validation failed")
+	ErrUnauthenticated                   = errors.New("authentication required")
+	ErrUnauthorized                      = errors.New("unauthorized access")
+	ErrInvalidStatusTransition           = errors.New("invalid status transition")
+	ErrReviewFeedbackRequired            = errors.New("review feedback is required")
+	ErrCannotReviewOwnCourse             = errors.New("cannot review own course")
+	ErrCourseNotPendingReview            = errors.New("course is not pending review")
+	ErrReviewConflict                    = errors.New("concurrent review conflict")
+	ErrEntitlementAlreadyExists          = errors.New("entitlement already exists")
+	ErrCourseNotPremium                  = errors.New("course is not premium")
+	ErrEntitlementNotFound               = errors.New("entitlement not found")
+	ErrCannotRevokeNonPremium            = errors.New("cannot revoke entitlement for non-premium course")
 	ErrInstitutionRepresentativeNotFound = errors.New("institution representative not found")
-	ErrNotInstitutionRepresentative = errors.New("user is not an institution representative")
+	ErrNotInstitutionRepresentative      = errors.New("user is not an institution representative")
 	ErrCourseNotInstitutionPendingReview = errors.New("course is not pending institution review")
+	// ErrPaymentNotAvailable: premium enrollment is blocked until a real
+	// payment provider is integrated; never enroll or grant access before
+	// verified payment.
+	ErrPaymentNotAvailable = errors.New("payment is not available yet: premium enrollment is blocked until a payment provider is integrated")
+	// ErrCourseMustBeWithdrawn: an awaiting-review course must be withdrawn
+	// before it can be deleted.
+	ErrCourseMustBeWithdrawn = errors.New("course must be withdrawn from review before it can be deleted")
+	// ErrCourseMustBeArchived: published or enrolled courses must be archived,
+	// not deleted.
+	ErrCourseMustBeArchived = errors.New("published or enrolled courses must be archived, not deleted")
 )
 
 // PublishValidationError represents detailed validation failures for course publishing.
@@ -266,8 +349,12 @@ func (e *PublishValidationError) HasErrors() bool {
 
 // courseService implements Service.
 type courseService struct {
-	repo     domain.CourseRepository
+	repo      domain.CourseRepository
 	notifRepo notifDomain.NotificationRepository
+	// store is the object store (P2). Nil when the router did not wire one
+	// (e.g. unit tests): upload methods then fail with
+	// ErrStorageNotConfigured instead of silently storing nothing.
+	store storage.Store
 }
 
 // NewService creates a new course Service with optional notification repository.
@@ -279,18 +366,268 @@ func NewService(repo domain.CourseRepository, notifRepo ...notifDomain.Notificat
 	return s
 }
 
+// NewServiceWithStorage is NewService with the object store wired in.
+// The router builds the store from config.Storage (fail fast on bad S3 config).
+func NewServiceWithStorage(repo domain.CourseRepository, store storage.Store, notifRepo ...notifDomain.NotificationRepository) Service {
+	s := NewService(repo, notifRepo...).(*courseService)
+	s.store = store
+	return s
+}
+
+// SetStorage wires (or replaces) the object store after construction.
+func (s *courseService) SetStorage(store storage.Store) { s.store = store }
+
+// MaxCoverFileSize is the cover-image limit (5 MB, decision 6).
+const MaxCoverFileSize = 5 * 1024 * 1024
+
+// AllowedCoverFileTypes: JPEG/PNG/WebP only (decision 6).
+var AllowedCoverFileTypes = map[string]bool{
+	"image/jpeg": true,
+	"image/png":  true,
+	"image/webp": true,
+}
+
+// sniffedMIME returns the server-side MIME type of data (first 512 bytes),
+// ignoring any client-supplied Content-Type.
+func sniffedMIME(data []byte) string {
+	if len(data) > 512 {
+		data = data[:512]
+	}
+	return http.DetectContentType(data)
+}
+
+// isUniqueViolation reports whether err is a Postgres unique-violation
+// (23505), surfaced by GORM/pgx as a "duplicate key" message.
+func isUniqueViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	return strings.Contains(err.Error(), "duplicate key") || strings.Contains(err.Error(), "23505")
+}
+
+// isSkillsStageCheckViolation reports whether err is a PostgreSQL
+// check-constraint failure on courses.skills_stage (e.g. an empty string
+// reaching the DB, which requires NULL or stage-1..stage-4). Matched on
+// the constraint name so other check violations are not misclassified.
+func isSkillsStageCheckViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	return strings.Contains(err.Error(), "courses_skills_stage_check")
+}
+
+// validateLearningObjectives enforces 1–8 items, 3–200 chars each, no repeats.
+func validateLearningObjectives(objectives []string) error {
+	if len(objectives) == 0 {
+		return nil
+	}
+	if len(objectives) > 8 {
+		return ErrInvalidLearningObjectives
+	}
+	seen := map[string]bool{}
+	for _, o := range objectives {
+		trimmed := strings.TrimSpace(o)
+		if len(trimmed) < 3 || len(trimmed) > 200 {
+			return ErrInvalidLearningObjectives
+		}
+		key := strings.ToLower(trimmed)
+		if seen[key] {
+			return ErrInvalidLearningObjectives
+		}
+		seen[key] = true
+	}
+	return nil
+}
+
+func isValidSkillsStage(stage string) bool {
+	switch stage {
+	case "", domain.SkillsStage1, domain.SkillsStage2, domain.SkillsStage3, domain.SkillsStage4:
+		return true
+	default:
+		return false
+	}
+}
+
+func cleanLearningObjectives(objectives []string) []string {
+	out := make([]string, 0, len(objectives))
+	for _, o := range objectives {
+		if trimmed := strings.TrimSpace(o); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
+
 var _ Service = (*courseService)(nil)
+
+// ---------- Shared authorization / lifecycle helpers ----------
+
+// isCourseEditable reports whether course content may be edited in the given
+// status. Only draft and revision_required allow edits. There is no
+// transition out of rejected anywhere in the codebase (submit only accepts
+// draft/revision_required), so rejected courses have no edit path either:
+// edits there could never be resubmitted. That terminal-rejected state is a
+// pre-existing product gap, not something this phase invents a transition for.
+func isCourseEditable(status string) bool {
+	return status == domain.CourseStatusDraft || status == domain.CourseStatusRevisionRequired
+}
+
+func requireEditableCourse(course *domain.Course) error {
+	if !isCourseEditable(course.Status) {
+		return fmt.Errorf("%w: course cannot be edited while its status is %q; only draft or revision_required courses can be edited", ErrInvalidStatusTransition, course.Status)
+	}
+	return nil
+}
+
+func (s *courseService) isInstitutionRepresentative(ctx context.Context, institutionID, userID uuid.UUID) (bool, error) {
+	if userID == uuid.Nil {
+		return false, nil
+	}
+	return s.repo.HasInstitutionRole(ctx, institutionID, userID, "institution_representative")
+}
+
+func (s *courseService) isPlatformAdmin(ctx context.Context, userID uuid.UUID) (bool, error) {
+	if userID == uuid.Nil {
+		return false, nil
+	}
+	return s.repo.IsPlatformAdmin(ctx, userID)
+}
+
+// canInspectCourse reports whether the requester may inspect a non-published
+// course: the educator owner, a platform admin, or an institution
+// representative of the course's own institution. The institution is always
+// taken from the course row, never from a client-supplied ID.
+func (s *courseService) canInspectCourse(ctx context.Context, course *domain.Course, requesterID uuid.UUID) (bool, error) {
+	// Nil-guard (P1): a nil course (or a nil institution on an independent
+	// course) must never panic and never grant access.
+	if course == nil || requesterID == uuid.Nil {
+		return false, nil
+	}
+	if course.EducatorID == requesterID {
+		return true, nil
+	}
+	isAdmin, err := s.isPlatformAdmin(ctx, requesterID)
+	if err != nil {
+		return false, err
+	}
+	if isAdmin {
+		return true, nil
+	}
+	// Independent courses have no institution, so there is no institution
+	// representative audience for them.
+	if course.InstitutionID == nil {
+		return false, nil
+	}
+	return s.isInstitutionRepresentative(ctx, *course.InstitutionID, requesterID)
+}
+
+// recordVersionedReviewHistory appends a review-history row tagged with
+// the course's current version (P3), so decisions are version-specific.
+func (s *courseService) recordVersionedReviewHistory(ctx context.Context, course *domain.Course, previousStatus, newStatus string, actorID uuid.UUID, actorRole, decision, feedback string) error {
+	history := &domain.CourseReviewHistory{
+		CourseID:       course.ID,
+		PreviousStatus: previousStatus,
+		NewStatus:      newStatus,
+		ActorID:        &actorID,
+		ActorRole:      actorRole,
+		Decision:       decision,
+		Feedback:       feedback,
+	}
+	if course.CurrentVersionID != nil {
+		history.CourseVersionID = course.CurrentVersionID
+	}
+	return s.repo.CreateReviewHistory(ctx, history)
+}
+
+// setCurrentVersionStatus moves the course's current version to status,
+// best effort: a course created before versioning (no current version)
+// simply has nothing to move. Published versions are never moved out of
+// 'published' by this helper — publishing goes through ApproveCourse.
+func (s *courseService) setCurrentVersionStatus(ctx context.Context, course *domain.Course, status string, reviewedBy *uuid.UUID, feedback string) {
+	if course.CurrentVersionID == nil {
+		return
+	}
+	version, err := s.repo.GetCourseVersionByID(ctx, *course.CurrentVersionID)
+	if err != nil || version == nil {
+		return
+	}
+	if version.Status == domain.VersionStatusPublished {
+		return
+	}
+	version.Status = status
+	if reviewedBy != nil {
+		version.ReviewedBy = reviewedBy
+	}
+	version.ReviewFeedback = feedback
+	_ = s.repo.UpdateCourseVersion(ctx, version)
+}
+
+// recordReviewHistory appends one immutable row to course_review_history.
+// Callers pass the actor role explicitly ("educator", "platform_admin",
+// "institution_representative"); transitions made through
+// UpdateCourseStatusWithReview are recorded inside the repository instead.
+func (s *courseService) recordReviewHistory(ctx context.Context, courseID uuid.UUID, previousStatus, newStatus string, actorID uuid.UUID, actorRole, decision, feedback string) error {
+	return s.repo.CreateReviewHistory(ctx, &domain.CourseReviewHistory{
+		CourseID:       courseID,
+		PreviousStatus: previousStatus,
+		NewStatus:      newStatus,
+		ActorID:        &actorID,
+		ActorRole:      actorRole,
+		Decision:       decision,
+		Feedback:       feedback,
+	})
+}
 
 // ---------- Course management ----------
 
 func (s *courseService) CreateCourse(ctx context.Context, educatorID uuid.UUID, input CreateCourseInput) (*domain.Course, error) {
-	// Validate educator is associated with the institution
-	ok, err := s.validateEducatorInInstitution(ctx, educatorID, input.InstitutionID)
-	if err != nil {
+	// P1: provider type decides the ownership path. Independent educators
+	// skip institution review entirely (draft -> pending_review ->
+	// published, platform review only); institution courses keep the
+	// membership check and the institution-review step.
+	providerType := strings.TrimSpace(input.ProviderType)
+	if providerType == "" {
+		providerType = domain.ProviderTypeInstitution
+	}
+	if providerType != domain.ProviderTypeInstitution && providerType != domain.ProviderTypeIndependent {
+		return nil, ErrInvalidProviderType
+	}
+	if !isValidSkillsStage(input.SkillsStage) {
+		return nil, ErrInvalidSkillsStage
+	}
+	objectives := cleanLearningObjectives(input.LearningObjectives)
+	if err := validateLearningObjectives(objectives); err != nil {
 		return nil, err
 	}
-	if !ok {
-		return nil, ErrEducatorNotInInstitution
+	slug := strings.TrimSpace(input.Slug)
+	if slug == "" {
+		return nil, ErrPublishValidation
+	}
+	if strings.TrimSpace(input.Title) == "" || strings.TrimSpace(input.Description) == "" {
+		return nil, ErrPublishValidation
+	}
+
+	var institutionID *uuid.UUID
+	if providerType == domain.ProviderTypeIndependent {
+		// An independent course must not carry an institution.
+		institutionID = nil
+	} else {
+		if input.InstitutionID == nil || *input.InstitutionID == uuid.Nil {
+			return nil, ErrEducatorNotInInstitution
+		}
+		ok, err := s.validateEducatorInInstitution(ctx, educatorID, *input.InstitutionID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, ErrEducatorNotInInstitution
+		}
+		institutionID = input.InstitutionID
+	}
+
+	// Slugs are globally unique across providers (000023).
+	if existing, err := s.repo.GetCourseBySlug(ctx, slug); err == nil && existing != nil {
+		return nil, ErrDuplicateSlug
 	}
 
 	// Validate level
@@ -300,26 +637,67 @@ func (s *courseService) CreateCourse(ctx context.Context, educatorID uuid.UUID, 
 	if !isValidLevel(input.Level) {
 		return nil, ErrPublishValidation
 	}
-
-	// New courses start as draft - educator must explicitly submit for institution review
-	initialStatus := domain.CourseStatusDraft
-
-	course := &domain.Course{
-		Title:            strings.TrimSpace(input.Title),
-		Slug:             strings.TrimSpace(input.Slug),
-		Description:      strings.TrimSpace(input.Description),
-		ShortDescription: strings.TrimSpace(input.ShortDescription),
-		CategoryID:       input.CategoryID,
-		InstitutionID:    input.InstitutionID,
-		EducatorID:       educatorID,
-		Price:            input.Price,
-		Currency:         input.Currency,
-		Status:           initialStatus,
-		Level:            input.Level,
+	currency := input.Currency
+	if currency == "" {
+		currency = "USD"
 	}
 
-	if err := s.repo.CreateCourse(ctx, course); err != nil {
-		return nil, fmt.Errorf("failed to create course: %w", err)
+	// Access type is derived from the price (Issue 1): a priced course is
+	// premium. CreateCourse never set it before, so priced courses were
+	// stored as 'free' (the DB default) and the preview/detail page showed
+	// "Free" instead of the price and currency.
+	accessType := domain.CourseAccessTypeFree
+	if input.Price != nil && *input.Price > 0 {
+		accessType = domain.CourseAccessTypePremium
+	}
+
+	course := &domain.Course{
+		ID:                 uuid.New(),
+		Title:              strings.TrimSpace(input.Title),
+		Slug:               slug,
+		Description:        strings.TrimSpace(input.Description),
+		ShortDescription:   strings.TrimSpace(input.ShortDescription),
+		CategoryID:         input.CategoryID,
+		InstitutionID:      institutionID,
+		EducatorID:         educatorID,
+		ProviderType:       providerType,
+		SkillsStage:        input.SkillsStage,
+		LearningObjectives: objectives,
+		Price:              input.Price,
+		Currency:           currency,
+		AccessType:         accessType,
+		Status:             domain.CourseStatusDraft,
+		Level:              input.Level,
+	}
+
+	// Create the course and its v1 draft version atomically (P3).
+	if err := s.repo.WithTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.repo.CreateCourse(txCtx, course); err != nil {
+			if isUniqueViolation(err) {
+				return ErrDuplicateSlug
+			}
+			// An empty skills_stage reaches the DB check constraint as
+			// '' (the model field is a plain string, so GORM inserts
+			// the empty string rather than NULL). Map it to a clean
+			// 400 instead of leaking a raw SQL error as a 500.
+			if isSkillsStageCheckViolation(err) {
+				return ErrInvalidSkillsStage
+			}
+			return fmt.Errorf("failed to create course: %w", err)
+		}
+		version := &domain.CourseVersion{
+			CourseID:      course.ID,
+			VersionNumber: 1,
+			Status:        domain.VersionStatusDraft,
+			CreatedBy:     &educatorID,
+		}
+		if err := s.repo.CreateCourseVersion(txCtx, version); err != nil {
+			return fmt.Errorf("failed to create course version: %w", err)
+		}
+		course.CurrentVersionID = &version.ID
+		return s.repo.UpdateCourse(txCtx, course)
+	}); err != nil {
+		return nil, err
 	}
 	return course, nil
 }
@@ -329,8 +707,19 @@ func (s *courseService) GetCourse(ctx context.Context, courseID uuid.UUID, reque
 	if err != nil {
 		return nil, ErrCourseNotFound
 	}
-	// Public visibility: draft/archived courses only visible to educator
-	if course.Status != domain.CourseStatusPublished && course.EducatorID != requesterID {
+	// Published courses are public.
+	if course.Status == domain.CourseStatusPublished {
+		return course, nil
+	}
+	// Non-published courses are visible to the educator owner, platform
+	// admins, and institution representatives of the course's institution.
+	// Anyone else (including representatives of other institutions) gets the
+	// same not-found response as for a missing course.
+	canInspect, err := s.canInspectCourse(ctx, course, requesterID)
+	if err != nil {
+		return nil, err
+	}
+	if !canInspect {
 		return nil, ErrCourseNotFound
 	}
 	return course, nil
@@ -344,6 +733,31 @@ func (s *courseService) UpdateCourse(ctx context.Context, educatorID uuid.UUID, 
 	if course.EducatorID != educatorID {
 		return nil, ErrCourseNotFound
 	}
+	// Edit lock: only draft or revision_required courses can be edited.
+	if err := requireEditableCourse(course); err != nil {
+		return nil, err
+	}
+
+	// Slug is globally unique (000023): a changed slug must not collide.
+	newSlug := strings.TrimSpace(input.Slug)
+	if newSlug != "" && !strings.EqualFold(newSlug, course.Slug) {
+		if existing, err := s.repo.GetCourseBySlug(ctx, newSlug); err == nil && existing != nil && existing.ID != course.ID {
+			return nil, ErrDuplicateSlug
+		}
+	}
+	if !isValidSkillsStage(input.SkillsStage) {
+		return nil, ErrInvalidSkillsStage
+	}
+	if input.LearningObjectives != nil {
+		objectives := cleanLearningObjectives(input.LearningObjectives)
+		if err := validateLearningObjectives(objectives); err != nil {
+			return nil, err
+		}
+		course.LearningObjectives = objectives
+	}
+	if input.SkillsStage != "" {
+		course.SkillsStage = input.SkillsStage
+	}
 
 	course.Title = strings.TrimSpace(input.Title)
 	course.Slug = strings.TrimSpace(input.Slug)
@@ -354,6 +768,15 @@ func (s *courseService) UpdateCourse(ctx context.Context, educatorID uuid.UUID, 
 	}
 	if input.Price != nil {
 		course.Price = input.Price
+		// Keep access_type in step with the price (Issue 1): a priced
+		// course is premium, a free course is free. Without this,
+		// editing the price left access_type at the 'free' default and
+		// the preview hid the price and currency.
+		if *input.Price > 0 {
+			course.AccessType = domain.CourseAccessTypePremium
+		} else {
+			course.AccessType = domain.CourseAccessTypeFree
+		}
 	}
 	if input.Currency != "" {
 		course.Currency = input.Currency
@@ -422,35 +845,164 @@ func (s *courseService) PublishCourse(ctx context.Context, educatorID uuid.UUID,
 		return nil, validationErr
 	}
 
+	// NOTE: this educator publish path is intentionally NOT routed (see
+	// handler RegisterAuthenticatedRoutes / router.go): an educator publishing
+	// directly would bypass institution and platform review. The only routed
+	// publish path is the platform-admin ApproveCourse (pending_review ->
+	// published). This method is kept for the service-level validation
+	// behaviour and is unreachable over HTTP.
+	prevStatus := course.Status
 	course.Status = domain.CourseStatusPublished
-	if err := s.repo.UpdateCourse(ctx, course); err != nil {
-		return nil, fmt.Errorf("failed to publish course: %w", err)
+	if err := s.repo.WithTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.repo.UpdateCourse(txCtx, course); err != nil {
+			return fmt.Errorf("failed to publish course: %w", err)
+		}
+		if prevStatus != domain.CourseStatusPublished {
+			return s.recordReviewHistory(txCtx, courseID, prevStatus, domain.CourseStatusPublished, educatorID, "educator", "published", "")
+		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
+
+	go s.notifyEducator(ctx, course.EducatorID, "course_published", fmt.Sprintf("Your course '%s' has been published.", course.Title))
 	return course, nil
 }
 
-func (s *courseService) ArchiveCourse(ctx context.Context, educatorID uuid.UUID, courseID uuid.UUID) error {
+func (s *courseService) ArchiveCourse(ctx context.Context, requesterID uuid.UUID, courseID uuid.UUID) error {
 	course, err := s.repo.GetCourseByID(ctx, courseID)
 	if err != nil {
 		return ErrCourseNotFound
 	}
-	if course.EducatorID != educatorID {
-		return ErrCourseNotFound
+	// Owner, or an institution representative of the course's institution.
+	if course.EducatorID != requesterID {
+		isRep, err := s.isInstitutionRepresentative(ctx, course.InstitutionIDValue(), requesterID)
+		if err != nil {
+			return err
+		}
+		if !isRep {
+			return ErrCourseNotFound
+		}
 	}
 
+	prevStatus := course.Status
 	course.Status = domain.CourseStatusArchived
-	return s.repo.UpdateCourse(ctx, course)
+	if err := s.repo.WithTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.repo.UpdateCourse(txCtx, course); err != nil {
+			return err
+		}
+		if prevStatus != domain.CourseStatusArchived {
+			actorRole := "educator"
+			if course.EducatorID != requesterID {
+				actorRole = "institution_representative"
+			}
+			return s.recordReviewHistory(txCtx, courseID, prevStatus, domain.CourseStatusArchived, requesterID, actorRole, "archived", "")
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	go s.notifyEducator(ctx, course.EducatorID, "course_archived", fmt.Sprintf("Your course '%s' has been archived.", course.Title))
+	return nil
 }
 
-func (s *courseService) SoftDeleteCourse(ctx context.Context, educatorID uuid.UUID, courseID uuid.UUID) error {
+func (s *courseService) SoftDeleteCourse(ctx context.Context, requesterID uuid.UUID, courseID uuid.UUID) error {
 	course, err := s.repo.GetCourseByID(ctx, courseID)
 	if err != nil {
 		return ErrCourseNotFound
 	}
-	if course.EducatorID != educatorID {
-		return ErrCourseNotFound
+	// Owner, or an institution representative of the course's institution.
+	if course.EducatorID != requesterID {
+		isRep, err := s.isInstitutionRepresentative(ctx, course.InstitutionIDValue(), requesterID)
+		if err != nil {
+			return err
+		}
+		if !isRep {
+			return ErrCourseNotFound
+		}
 	}
+
+	// Awaiting-review courses must be withdrawn first.
+	if course.Status == domain.CourseStatusInstitutionPendingReview || course.Status == domain.CourseStatusPendingReview {
+		return fmt.Errorf("%w: course is awaiting review; withdraw it first", ErrCourseMustBeWithdrawn)
+	}
+
+	// Published courses, and any course with enrollments, must be archived,
+	// not deleted. Enrollments are counted regardless of status (even a
+	// cancelled/refunded enrollment is a record that must survive).
+	enrollments, err := s.repo.ListEnrollmentsByCourse(ctx, courseID)
+	if err != nil {
+		return err
+	}
+	if course.Status == domain.CourseStatusPublished || len(enrollments) > 0 {
+		return fmt.Errorf("%w: archive the course instead; deletion would discard its history", ErrCourseMustBeArchived)
+	}
+
+	// Only draft, revision_required or rejected courses with zero enrollments
+	// may be soft-deleted (e.g. an already-archived course cannot be deleted).
+	switch course.Status {
+	case domain.CourseStatusDraft, domain.CourseStatusRevisionRequired, domain.CourseStatusRejected:
+	default:
+		return fmt.Errorf("%w: course in status %q cannot be deleted", ErrInvalidStatusTransition, course.Status)
+	}
+
+	// The cascade soft-deletes only the course, its modules, lessons and
+	// materials — never enrollments, lesson progress, certificates, learner
+	// reviews or review history.
 	return s.repo.SoftDeleteCourseCascade(ctx, courseID)
+}
+
+// WithdrawCourse returns an awaiting-review course to draft. Educator owner
+// only; allowed only from inst_pending_review or pending_review.
+func (s *courseService) WithdrawCourse(ctx context.Context, educatorID uuid.UUID, courseID uuid.UUID) (*domain.Course, error) {
+	course, err := s.repo.GetCourseByID(ctx, courseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
+	if course.EducatorID != educatorID {
+		return nil, ErrCourseNotFound
+	}
+	if course.Status != domain.CourseStatusInstitutionPendingReview && course.Status != domain.CourseStatusPendingReview {
+		return nil, fmt.Errorf("%w: only a course awaiting review (inst_pending_review or pending_review) can be withdrawn", ErrInvalidStatusTransition)
+	}
+
+	prevStatus := course.Status
+	course.Status = domain.CourseStatusDraft
+	if err := s.repo.WithTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.repo.UpdateCourse(txCtx, course); err != nil {
+			return fmt.Errorf("failed to withdraw course: %w", err)
+		}
+		return s.recordReviewHistory(txCtx, courseID, prevStatus, domain.CourseStatusDraft, educatorID, "educator", "withdrawn", "")
+	}); err != nil {
+		return nil, err
+	}
+
+	// Notify the educator (confirmation of their own action). Institution
+	// representatives cannot be notified from here: the course module has no
+	// repository method to enumerate the representative user IDs of an
+	// institution, and the notification repository can only address a known
+	// user ID — that lookup would need the institution module.
+	go s.notifyEducator(ctx, course.EducatorID, "course_withdrawn", fmt.Sprintf("Your course '%s' has been withdrawn from review and returned to draft.", course.Title))
+	return course, nil
+}
+
+// GetCourseReviewHistory returns the append-only review history of a course,
+// oldest first. Only the educator owner, a representative of the course's
+// institution, or a platform admin may read it.
+func (s *courseService) GetCourseReviewHistory(ctx context.Context, courseID uuid.UUID, requesterID uuid.UUID) ([]domain.CourseReviewHistory, error) {
+	course, err := s.repo.GetCourseByID(ctx, courseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
+	canInspect, err := s.canInspectCourse(ctx, course, requesterID)
+	if err != nil {
+		return nil, err
+	}
+	if !canInspect {
+		return nil, ErrUnauthorized
+	}
+	return s.repo.ListReviewHistoryByCourse(ctx, courseID)
 }
 
 func (s *courseService) ListCourses(ctx context.Context, requesterID uuid.UUID, isAuthenticated bool, offset, limit int, filters map[string]interface{}) ([]domain.Course, int64, error) {
@@ -510,6 +1062,9 @@ func (s *courseService) CreateCourseModule(ctx context.Context, educatorID uuid.
 	if course.EducatorID != educatorID {
 		return nil, ErrCourseNotFound
 	}
+	if err := requireEditableCourse(course); err != nil {
+		return nil, err
+	}
 
 	trimmedTitle := strings.TrimSpace(input.Title)
 	trimmedDescription := strings.TrimSpace(input.Description)
@@ -542,6 +1097,9 @@ func (s *courseService) UpdateCourseModule(ctx context.Context, educatorID uuid.
 	if course.EducatorID != educatorID {
 		return nil, ErrCourseNotFound
 	}
+	if err := requireEditableCourse(course); err != nil {
+		return nil, err
+	}
 
 	module.Title = strings.TrimSpace(input.Title)
 	module.Description = strings.TrimSpace(input.Description)
@@ -564,10 +1122,33 @@ func (s *courseService) DeleteCourseModule(ctx context.Context, educatorID uuid.
 	if course.EducatorID != educatorID {
 		return ErrCourseNotFound
 	}
+	if err := requireEditableCourse(course); err != nil {
+		return err
+	}
 	return s.repo.SoftDeleteModuleCascade(ctx, moduleID)
 }
 
-func (s *courseService) ListCourseModules(ctx context.Context, courseID uuid.UUID) ([]domain.CourseModule, error) {
+// ListCourseModules returns a course's modules. Published courses are
+// public, so their module structure is visible to anyone. For an
+// unpublished course only the preview audience may see them — the educator
+// owner, a platform admin, or an institution representative of the course's
+// own institution (the same canInspectCourse audience as GetCourse).
+// Anyone else gets the same not-found response as for a missing course, so
+// the module structure of a draft / in-review course is not leaked.
+func (s *courseService) ListCourseModules(ctx context.Context, courseID uuid.UUID, userID uuid.UUID) ([]domain.CourseModule, error) {
+	course, err := s.repo.GetCourseByID(ctx, courseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
+	if course.Status != domain.CourseStatusPublished {
+		canInspect, err := s.canInspectCourse(ctx, course, userID)
+		if err != nil {
+			return nil, err
+		}
+		if !canInspect {
+			return nil, ErrCourseNotFound
+		}
+	}
 	modules, err := s.repo.ListModulesByCourse(ctx, courseID)
 	if err != nil {
 		return nil, err
@@ -592,6 +1173,9 @@ func (s *courseService) CreateLesson(ctx context.Context, educatorID uuid.UUID, 
 	}
 	if course.EducatorID != educatorID {
 		return nil, ErrCourseNotFound
+	}
+	if err := requireEditableCourse(course); err != nil {
+		return nil, err
 	}
 
 	trimmedTitle := strings.TrimSpace(input.Title)
@@ -631,6 +1215,9 @@ func (s *courseService) UpdateLesson(ctx context.Context, educatorID uuid.UUID, 
 	if course.EducatorID != educatorID {
 		return nil, ErrCourseNotFound
 	}
+	if err := requireEditableCourse(course); err != nil {
+		return nil, err
+	}
 
 	lesson.Title = strings.TrimSpace(input.Title)
 	lesson.Content = strings.TrimSpace(input.Content)
@@ -663,6 +1250,9 @@ func (s *courseService) DeleteLesson(ctx context.Context, educatorID uuid.UUID, 
 	if course.EducatorID != educatorID {
 		return ErrCourseNotFound
 	}
+	if err := requireEditableCourse(course); err != nil {
+		return err
+	}
 	return s.repo.SoftDeleteLesson(ctx, lessonID)
 }
 
@@ -672,16 +1262,26 @@ func (s *courseService) GetLesson(ctx context.Context, lessonID uuid.UUID, userI
 		return nil, ErrLessonNotFound
 	}
 
-	// Preview lessons are visible to everyone
-	if lesson.IsPreview {
-		return lesson, nil
-	}
-
-	// Non-preview lessons require enrollment or course ownership
 	module, err := s.repo.GetModuleByID(ctx, lesson.ModuleID)
 	if err != nil {
 		return nil, ErrLessonNotFound
 	}
+	course, err := s.repo.GetCourseByID(ctx, module.CourseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
+
+	// Preview lessons are visible to everyone — but only once the course
+	// is published. A preview lesson of a draft / in-review course is
+	// still unpublished content: it is visible only to viewers who may
+	// inspect the course (owner, platform admin, own-institution rep) or
+	// who hold other content access (enrolled learner, entitlement).
+	if lesson.IsPreview && course.Status == domain.CourseStatusPublished {
+		return lesson, nil
+	}
+
+	// Non-preview lessons (and preview lessons of unpublished courses)
+	// require enrollment or course ownership
 	canView, err := s.CanViewCourseContent(ctx, userID, module.CourseID)
 	if err != nil {
 		return nil, err
@@ -709,6 +1309,10 @@ func (s *courseService) ListLessons(ctx context.Context, moduleID uuid.UUID, use
 	if err != nil {
 		return nil, ErrLessonNotFound
 	}
+	course, err := s.repo.GetCourseByID(ctx, module.CourseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
 
 	lessons, err := s.repo.ListLessonsByModule(ctx, moduleID)
 	if err != nil {
@@ -721,6 +1325,14 @@ func (s *courseService) ListLessons(ctx context.Context, moduleID uuid.UUID, use
 		return nil, err
 	}
 	if !canView {
+		// An unpublished course has no public preview: not even its
+		// preview lessons are listed to unauthorized viewers (a student
+		// or anonymous user must not learn the curriculum of a draft /
+		// in-review course). Published courses keep the previous
+		// behaviour of listing preview lessons publicly.
+		if course.Status != domain.CourseStatusPublished {
+			return nil, ErrUnauthorizedContentAccess
+		}
 		// Return only preview lessons
 		var previewLessons []domain.Lesson
 		for _, l := range lessons {
@@ -745,24 +1357,89 @@ func (s *courseService) EnrollInCourse(ctx context.Context, learnerID uuid.UUID,
 		return nil, ErrCourseNotPublished
 	}
 
-	// Prevent duplicate enrollment
-	existing, err := s.repo.GetEnrollmentByCourseAndLearner(ctx, courseID, learnerID)
-	if err == nil && existing != nil {
-		return nil, ErrDuplicateEnrollment
+	// Premium enrollment is BLOCKED until a real payment provider is
+	// integrated. AccessType is the source of truth (no payment flow exists
+	// that could set it to premium legitimately yet — CreateCourse leaves it
+	// at the DB default 'free'); the price>0 check is a defensive second
+	// guard for inconsistent data, so a priced course can never be enrolled
+	// in for free. No enrollment is created and no access is granted.
+	if course.AccessType == domain.CourseAccessTypePremium || (course.Price != nil && *course.Price > 0) {
+		return nil, ErrPaymentNotAvailable
 	}
 
-	enrollment := &domain.Enrollment{
-		CourseID:    courseID,
-		LearnerID:   learnerID,
-		Status:      domain.EnrollmentStatusActive,
-		EnrolledAt:  time.Now(),
-		Progress:    0,
-	}
-
-	if err := s.repo.CreateEnrollment(ctx, enrollment); err != nil {
-		return nil, fmt.Errorf("failed to create enrollment: %w", err)
+	// P4: single active Skills enrollment, enforced transactionally. The
+	// active row is locked (FOR UPDATE) inside the transaction, and the
+	// partial unique index (000026) is the backstop: a unique violation
+	// maps to ErrAlreadyActivelyEnrolled (409). Completed / withdrawn /
+	// cancelled / refunded enrollments do NOT block re-enrollment — they
+	// free the slot — so only an ACTIVE row conflicts.
+	var enrollment *domain.Enrollment
+	if err := s.repo.WithTransaction(ctx, func(txCtx context.Context) error {
+		existing, err := s.repo.GetActiveEnrollmentForUpdate(txCtx, courseID, learnerID)
+		if err == nil && existing != nil {
+			return fmt.Errorf("%w: %w", ErrAlreadyActivelyEnrolled, ErrDuplicateEnrollment)
+		}
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		enrollment = &domain.Enrollment{
+			CourseID:   courseID,
+			LearnerID:  learnerID,
+			Status:     domain.EnrollmentStatusActive,
+			EnrolledAt: time.Now(),
+			Progress:   0,
+			// P3: pin the learner to the published version. This never
+			// changes, even when a newer version is published later.
+			CourseVersionID: course.PublishedVersionID,
+		}
+		if err := s.repo.CreateEnrollment(txCtx, enrollment); err != nil {
+			if isUniqueViolation(err) {
+				return fmt.Errorf("%w: %w", ErrAlreadyActivelyEnrolled, ErrDuplicateEnrollment)
+			}
+			return fmt.Errorf("failed to create enrollment: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	return enrollment, nil
+}
+
+// WithdrawEnrollment withdraws the learner's own ACTIVE enrollment and
+// frees the single-active slot (P4). Completed enrollments cannot be
+// withdrawn (their completion is a permanent record); a withdrawn
+// enrollment keeps its history and may re-enroll afterwards.
+func (s *courseService) WithdrawEnrollment(ctx context.Context, learnerID uuid.UUID, enrollmentID uuid.UUID) (*domain.Enrollment, error) {
+	enrollment, err := s.repo.GetEnrollmentByID(ctx, enrollmentID)
+	if err != nil {
+		return nil, ErrNotEnrolled
+	}
+	if enrollment.LearnerID != learnerID {
+		return nil, ErrNotEnrolled
+	}
+	if enrollment.Status != domain.EnrollmentStatusActive {
+		return nil, fmt.Errorf("%w: only an active enrollment can be withdrawn (status is %q)", ErrEnrollmentNotActive, enrollment.Status)
+	}
+	enrollment.Status = domain.EnrollmentStatusWithdrawn
+	enrollment.WithdrawalReason = "learner withdrew"
+	if err := s.repo.UpdateEnrollment(ctx, enrollment); err != nil {
+		return nil, fmt.Errorf("failed to withdraw enrollment: %w", err)
+	}
+	return enrollment, nil
+}
+
+// ListDuplicateActiveEnrollments is the pre-000026 duplicate report as
+// data (admin only). See also the SQL report in
+// backend/db/migrations/000026_duplicate_active_enrollments_report.sql.
+func (s *courseService) ListDuplicateActiveEnrollments(ctx context.Context, adminID uuid.UUID) ([]domain.DuplicateActiveEnrollment, error) {
+	isAdmin, err := s.isPlatformAdmin(ctx, adminID)
+	if err != nil {
+		return nil, err
+	}
+	if !isAdmin {
+		return nil, ErrUnauthorized
+	}
+	return s.repo.ListDuplicateActiveEnrollments(ctx)
 }
 
 func (s *courseService) GetEnrollment(ctx context.Context, enrollmentID uuid.UUID, userID uuid.UUID) (*domain.Enrollment, error) {
@@ -842,24 +1519,71 @@ func (s *courseService) GetLessonProgress(ctx context.Context, userID uuid.UUID,
 }
 
 // recalculateEnrollmentProgress recomputes Enrollment.progress from completed lessons.
+// The completed set comes from a single ListCompletedLessonIDs query instead
+// of one GetLessonProgress query per lesson.
+//
+// Completion is derived from completing all required lessons, independent
+// of certificate issuance (P4, decision 2): every lesson is required
+// (there is no optional-lesson flag), and issuing a certificate neither
+// causes nor is required for completion — IssueCertificate requires an
+// already-completed enrollment, never the other way round.
+//
+// P3: a learner pinned to a course version is measured against THAT
+// version's lessons (via SourceLessonID), never against the live working
+// copy — a newer version must not change an existing learner's progress
+// or completion. Unpinned (pre-versioning) enrollments use the live
+// working copy, as before.
 func (s *courseService) recalculateEnrollmentProgress(ctx context.Context, enrollment *domain.Enrollment) error {
-	// Get all active (non-soft-deleted) lessons for the course across all modules
-	modules, err := s.repo.ListModulesByCourse(ctx, enrollment.CourseID)
-	if err != nil {
-		return err
-	}
-
+	lessonIDs := make(map[uuid.UUID]struct{})
 	var totalActive int
-	var completedCount int
-	for _, m := range modules {
-		moduleLessons, err := s.repo.ListLessonsByModule(ctx, m.ID)
+
+	if enrollment.CourseVersionID != nil {
+		versionModules, err := s.repo.ListCourseVersionModules(ctx, *enrollment.CourseVersionID)
 		if err != nil {
 			return err
 		}
-		for _, l := range moduleLessons {
-			totalActive++
-			progress, err := s.repo.GetLessonProgress(ctx, enrollment.ID, l.ID)
-			if err == nil && progress.IsCompleted {
+		for _, vm := range versionModules {
+			versionLessons, err := s.repo.ListCourseVersionLessons(ctx, vm.ID)
+			if err != nil {
+				return err
+			}
+			for _, vl := range versionLessons {
+				totalActive++
+				if vl.SourceLessonID != nil {
+					lessonIDs[*vl.SourceLessonID] = struct{}{}
+				}
+				// Version lessons created by a clone keep the source ID;
+				// a version lesson with no source ID can never match a
+				// progress row, so it counts in the denominator only.
+			}
+		}
+	} else {
+		modules, err := s.repo.ListModulesByCourse(ctx, enrollment.CourseID)
+		if err != nil {
+			return err
+		}
+		for _, m := range modules {
+			moduleLessons, err := s.repo.ListLessonsByModule(ctx, m.ID)
+			if err != nil {
+				return err
+			}
+			for _, l := range moduleLessons {
+				totalActive++
+				lessonIDs[l.ID] = struct{}{}
+			}
+		}
+	}
+
+	// Single query for the enrollment's completed lesson IDs; count only
+	// those that still belong to this course (or pinned version).
+	var completedCount int
+	if totalActive > 0 {
+		completedIDs, err := s.repo.ListCompletedLessonIDs(ctx, enrollment.ID)
+		if err != nil {
+			return err
+		}
+		for _, id := range completedIDs {
+			if _, ok := lessonIDs[id]; ok {
 				completedCount++
 			}
 		}
@@ -874,8 +1598,9 @@ func (s *courseService) recalculateEnrollmentProgress(ctx context.Context, enrol
 
 	enrollment.Progress = progress
 
-	// Auto-complete enrollment when all active lessons are completed
-	if totalActive > 0 && completedCount == totalActive && enrollment.Status != domain.EnrollmentStatusCompleted {
+	// Auto-complete enrollment when all required lessons are completed.
+	// This is independent of certificate issuance.
+	if totalActive > 0 && completedCount == totalActive && enrollment.Status == domain.EnrollmentStatusActive {
 		enrollment.Status = domain.EnrollmentStatusCompleted
 		now := time.Now()
 		enrollment.CompletedAt = &now
@@ -883,6 +1608,23 @@ func (s *courseService) recalculateEnrollmentProgress(ctx context.Context, enrol
 	}
 
 	return s.repo.UpdateEnrollment(ctx, enrollment)
+}
+
+// GetEnrollmentProgress recalculates an enrollment's progress with the
+// efficient single-query completed-lesson read and returns the persisted
+// percentage (completed/total lessons * 100).
+func (s *courseService) GetEnrollmentProgress(ctx context.Context, userID uuid.UUID, enrollmentID uuid.UUID) (int, error) {
+	enrollment, err := s.repo.GetEnrollmentByID(ctx, enrollmentID)
+	if err != nil {
+		return 0, ErrNotEnrolled
+	}
+	if enrollment.LearnerID != userID {
+		return 0, ErrNotEnrolled
+	}
+	if err := s.recalculateEnrollmentProgress(ctx, enrollment); err != nil {
+		return 0, fmt.Errorf("failed to recalculate enrollment progress: %w", err)
+	}
+	return enrollment.Progress, nil
 }
 
 // ---------- Certificates ----------
@@ -909,10 +1651,10 @@ func (s *courseService) IssueCertificate(ctx context.Context, userID uuid.UUID, 
 	certNumber := generateCertificateNumber(enrollmentID)
 
 	cert := &domain.CourseCertificate{
-		EnrollmentID:     enrollmentID,
-		CertificateURL:   fmt.Sprintf("/certificates/%s.pdf", certNumber),
+		EnrollmentID:      enrollmentID,
+		CertificateURL:    fmt.Sprintf("/certificates/%s.pdf", certNumber),
 		CertificateNumber: certNumber,
-		IssuedAt:         time.Now(),
+		IssuedAt:          time.Now(),
 	}
 
 	if err := s.repo.CreateCertificate(ctx, cert); err != nil {
@@ -960,11 +1702,11 @@ func (s *courseService) CreateReview(ctx context.Context, userID uuid.UUID, cour
 	}
 
 	review := &domain.CourseReview{
-		CourseID:  courseID,
-		UserID:    userID,
-		Rating:    input.Rating,
-		Title:     strings.TrimSpace(input.Title),
-		Comment:   strings.TrimSpace(input.Comment),
+		CourseID: courseID,
+		UserID:   userID,
+		Rating:   input.Rating,
+		Title:    strings.TrimSpace(input.Title),
+		Comment:  strings.TrimSpace(input.Comment),
 	}
 
 	if err := s.repo.CreateReview(ctx, review); err != nil {
@@ -1019,6 +1761,9 @@ func (s *courseService) CreateCourseMaterial(ctx context.Context, educatorID uui
 	if course.EducatorID != educatorID {
 		return nil, ErrCourseNotFound
 	}
+	if err := requireEditableCourse(course); err != nil {
+		return nil, err
+	}
 
 	if err := validateMaterial(input); err != nil {
 		return nil, err
@@ -1050,12 +1795,22 @@ func (s *courseService) DeleteCourseMaterial(ctx context.Context, educatorID uui
 	if course.EducatorID != educatorID {
 		return ErrCourseNotFound
 	}
-	return s.repo.SoftDeleteCourseMaterial(ctx, materialID)
+	if err := requireEditableCourse(course); err != nil {
+		return err
+	}
+	if err := s.repo.SoftDeleteCourseMaterial(ctx, materialID); err != nil {
+		return err
+	}
+	if store, err := s.requireStore(); err == nil {
+		s.deleteStoredObject(ctx, store, material.StorageKey)
+	}
+	return nil
 }
 
 func (s *courseService) ListCourseMaterials(ctx context.Context, courseID uuid.UUID, userID uuid.UUID) ([]domain.CourseMaterial, error) {
 	// Verify access using CanViewCourseContent (respects premium entitlements)
-	if _, err := s.repo.GetCourseByID(ctx, courseID); err != nil {
+	course, err := s.repo.GetCourseByID(ctx, courseID)
+	if err != nil {
 		return nil, ErrCourseNotFound
 	}
 	canView, err := s.CanViewCourseContent(ctx, userID, courseID)
@@ -1063,6 +1818,12 @@ func (s *courseService) ListCourseMaterials(ctx context.Context, courseID uuid.U
 		return nil, err
 	}
 	if !canView {
+		// An unpublished course has no public surface at all: not even
+		// material titles are disclosed to unauthorized viewers.
+		// Published courses keep the previous titles-only public view.
+		if course.Status != domain.CourseStatusPublished {
+			return nil, ErrCourseNotFound
+		}
 		// Return titles only for public viewing (no file URLs)
 		materials, err := s.repo.ListCourseMaterialsByCourse(ctx, courseID)
 		if err != nil {
@@ -1095,6 +1856,9 @@ func (s *courseService) CreateLessonMaterial(ctx context.Context, educatorID uui
 	}
 	if course.EducatorID != educatorID {
 		return nil, ErrLessonNotFound
+	}
+	if err := requireEditableCourse(course); err != nil {
+		return nil, err
 	}
 
 	if err := validateMaterial(input); err != nil {
@@ -1135,7 +1899,16 @@ func (s *courseService) DeleteLessonMaterial(ctx context.Context, educatorID uui
 	if course.EducatorID != educatorID {
 		return ErrLessonNotFound
 	}
-	return s.repo.SoftDeleteLessonMaterial(ctx, materialID)
+	if err := requireEditableCourse(course); err != nil {
+		return err
+	}
+	if err := s.repo.SoftDeleteLessonMaterial(ctx, materialID); err != nil {
+		return err
+	}
+	if store, err := s.requireStore(); err == nil {
+		s.deleteStoredObject(ctx, store, material.StorageKey)
+	}
+	return nil
 }
 
 func (s *courseService) ListLessonMaterials(ctx context.Context, lessonID uuid.UUID, userID uuid.UUID) ([]domain.LessonMaterial, error) {
@@ -1147,6 +1920,10 @@ func (s *courseService) ListLessonMaterials(ctx context.Context, lessonID uuid.U
 	if err != nil {
 		return nil, ErrLessonNotFound
 	}
+	course, err := s.repo.GetCourseByID(ctx, module.CourseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
 
 	// Verify access
 	canView, err := s.CanViewCourseContent(ctx, userID, module.CourseID)
@@ -1154,6 +1931,12 @@ func (s *courseService) ListLessonMaterials(ctx context.Context, lessonID uuid.U
 		return nil, err
 	}
 	if !canView {
+		// An unpublished course has no public surface at all: not even
+		// material titles are disclosed to unauthorized viewers.
+		// Published courses keep the previous titles-only public view.
+		if course.Status != domain.CourseStatusPublished {
+			return nil, ErrCourseNotFound
+		}
 		// Return titles only
 		materials, err := s.repo.ListLessonMaterialsByLesson(ctx, lessonID)
 		if err != nil {
@@ -1162,7 +1945,7 @@ func (s *courseService) ListLessonMaterials(ctx context.Context, lessonID uuid.U
 		var public []domain.LessonMaterial
 		for _, m := range materials {
 			public = append(public, domain.LessonMaterial{
-				ID:   m.ID,
+				ID:    m.ID,
 				Title: m.Title,
 			})
 		}
@@ -1178,12 +1961,17 @@ func (s *courseService) validateEducatorInInstitution(ctx context.Context, educa
 }
 
 func (s *courseService) CanViewCourseContent(ctx context.Context, userID uuid.UUID, courseID uuid.UUID) (bool, error) {
-	// Check if user is the course educator
 	course, err := s.repo.GetCourseByID(ctx, courseID)
 	if err != nil {
 		return false, nil
 	}
-	if course.EducatorID == userID {
+	// The educator owner, platform admins, and institution representatives
+	// of the course's institution may inspect course content (this also
+	// covers GetLesson/ListLessons and the materials listings, which all
+	// gate through here).
+	if canInspect, err := s.canInspectCourse(ctx, course, userID); err != nil {
+		return false, err
+	} else if canInspect {
 		return true, nil
 	}
 
@@ -1196,10 +1984,11 @@ func (s *courseService) CanViewCourseContent(ctx context.Context, userID uuid.UU
 		return true, nil
 	}
 
-	// For free courses, active enrollment grants access
+	// For free courses, an active OR completed enrollment grants access
+	// (a learner who finished the course must keep being able to review it).
 	if course.AccessType == domain.CourseAccessTypeFree {
 		enrollment, err := s.repo.GetEnrollmentByCourseAndLearner(ctx, courseID, userID)
-		if err == nil && enrollment != nil && enrollment.Status == domain.EnrollmentStatusActive {
+		if err == nil && enrollment != nil && (enrollment.Status == domain.EnrollmentStatusActive || enrollment.Status == domain.EnrollmentStatusCompleted) {
 			return true, nil
 		}
 	}
@@ -1211,6 +2000,10 @@ func (s *courseService) CanViewCourseContent(ctx context.Context, userID uuid.UU
 func (s *courseService) IsPreviewContent(ctx context.Context, filePath string) (bool, error) {
 	// Parse the file path to determine if it's preview content
 	// Expected format: courses/{courseId}/materials/{materialId} or courses/{courseId}/lessons/{lessonId}/materials/{materialId}
+	// (ServePrivateFile passes the cleaned relative path; tolerate a
+	// leading slash so a direct caller cannot bypass the course check
+	// by smuggling one in.)
+	filePath = strings.TrimPrefix(filePath, "/")
 	pathParts := strings.Split(filePath, "/")
 	if len(pathParts) < 2 || pathParts[0] != "courses" {
 		return false, nil
@@ -1234,7 +2027,19 @@ func (s *courseService) IsPreviewContent(ctx context.Context, filePath string) (
 			return false, nil
 		}
 
-		return lesson.IsPreview, nil
+		// Preview files are public only for published courses. A preview
+		// lesson of a draft / in-review course must not let an
+		// unauthorized viewer fetch its files through the private-file
+		// bypass in ServePrivateFile.
+		module, err := s.repo.GetModuleByID(ctx, lesson.ModuleID)
+		if err != nil {
+			return false, nil
+		}
+		course, err := s.repo.GetCourseByID(ctx, module.CourseID)
+		if err != nil {
+			return false, nil
+		}
+		return lesson.IsPreview && course.Status == domain.CourseStatusPublished, nil
 	}
 
 	return false, nil
@@ -1297,17 +2102,33 @@ func (s *courseService) SubmitCourseForReview(ctx context.Context, educatorID uu
 		return nil, validationErr
 	}
 
-	// Update status to pending_review
+	// Update status to pending_review.
+	// Previous review metadata is intentionally NOT cleared on resubmission:
+	// ReviewedBy/At/Decision/Feedback keep the latest review for display,
+	// and the full trail lives in course_review_history.
+	prevStatus := course.Status
 	course.Status = domain.CourseStatusPendingReview
-	// Clear previous review metadata on resubmission
-	course.ReviewedBy = nil
-	course.ReviewedAt = nil
-	course.ReviewDecision = ""
-	course.ReviewFeedback = ""
-
-	if err := s.repo.UpdateCourse(ctx, course); err != nil {
-		return nil, fmt.Errorf("failed to submit course for review: %w", err)
+	if err := s.repo.WithTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.repo.UpdateCourse(txCtx, course); err != nil {
+			return fmt.Errorf("failed to submit course for review: %w", err)
+		}
+		// P3: the version under review is exactly the edited content.
+		if course.CurrentVersionID != nil {
+			if err := s.repo.ReplaceCourseVersionContent(txCtx, courseID, *course.CurrentVersionID); err != nil {
+				return fmt.Errorf("failed to snapshot version content: %w", err)
+			}
+		}
+		if err := s.recordVersionedReviewHistory(txCtx, course, prevStatus, domain.CourseStatusPendingReview, educatorID, "educator", "submitted_for_review", ""); err != nil {
+			return err
+		}
+		s.setCurrentVersionStatus(txCtx, course, domain.VersionStatusPendingReview, nil, "")
+		return nil
+	}); err != nil {
+		return nil, err
 	}
+
+	// Notify educator
+	go s.notifyEducator(ctx, course.EducatorID, "course_submitted_for_review", fmt.Sprintf("Your course '%s' has been submitted for admin review.", course.Title))
 
 	return course, nil
 }
@@ -1369,17 +2190,35 @@ func (s *courseService) SubmitCourseForInstitutionReview(ctx context.Context, ed
 		return nil, validationErr
 	}
 
-	// Update status to institution_pending_review
+	// Update status to institution_pending_review.
+	// Previous review metadata is intentionally NOT cleared on resubmission:
+	// ReviewedBy/At/Decision/Feedback keep the latest review for display,
+	// and the full trail lives in course_review_history.
+	prevStatus := course.Status
 	course.Status = domain.CourseStatusInstitutionPendingReview
-	// Clear previous review metadata on resubmission
-	course.ReviewedBy = nil
-	course.ReviewedAt = nil
-	course.ReviewDecision = ""
-	course.ReviewFeedback = ""
-
-	if err := s.repo.UpdateCourse(ctx, course); err != nil {
-		return nil, fmt.Errorf("failed to submit course for institution review: %w", err)
+	if err := s.repo.WithTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.repo.UpdateCourse(txCtx, course); err != nil {
+			return fmt.Errorf("failed to submit course for institution review: %w", err)
+		}
+		if course.CurrentVersionID != nil {
+			if err := s.repo.ReplaceCourseVersionContent(txCtx, courseID, *course.CurrentVersionID); err != nil {
+				return fmt.Errorf("failed to snapshot version content: %w", err)
+			}
+		}
+		if err := s.recordVersionedReviewHistory(txCtx, course, prevStatus, domain.CourseStatusInstitutionPendingReview, educatorID, "educator", "submitted_for_institution_review", ""); err != nil {
+			return err
+		}
+		s.setCurrentVersionStatus(txCtx, course, domain.VersionStatusPendingReview, nil, "")
+		return nil
+	}); err != nil {
+		return nil, err
 	}
+
+	// Notify educator. Institution representatives cannot be notified from
+	// here: the course module has no repository method to enumerate the
+	// representative user IDs of an institution (that lookup would need the
+	// institution module), so submission currently notifies only the educator.
+	go s.notifyEducator(ctx, course.EducatorID, "course_submitted_for_institution_review", fmt.Sprintf("Your course '%s' has been submitted for institution review.", course.Title))
 
 	return course, nil
 }
@@ -1391,12 +2230,64 @@ func (s *courseService) ListPendingReviewCourses(ctx context.Context, adminID uu
 }
 
 // ApproveCourse approves a pending review course.
+//
+// Blocker fix (v2 publish): the whole approval runs in one transaction.
+// Publishing v2 used to fail silently on real PostgreSQL — the old
+// published v1 was never demoted, so v2 hit the partial unique index
+// uq_course_versions_one_published, and the error was swallowed
+// (`_ = UpdateCourseVersion`) while the API still returned success and
+// the course status already said "published". Now the previous published
+// version (if any, and different from the one being approved) is demoted
+// to archived in the same transaction before the new version is
+// published, and every version-update error aborts the approval instead
+// of being swallowed — the course stays pending_review and the admin
+// sees the failure. Learner enrollments are untouched, so learners
+// already enrolled stay pinned to the version they enrolled in.
 func (s *courseService) ApproveCourse(ctx context.Context, adminID uuid.UUID, courseID uuid.UUID) (*domain.Course, error) {
-	course, err := s.repo.UpdateCourseStatusWithReview(ctx, courseID, domain.CourseStatusPendingReview, domain.CourseStatusPublished, adminID, "approved", "")
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrCourseNotPendingReview
+	var course *domain.Course
+	if err := s.repo.WithTransaction(ctx, func(txCtx context.Context) error {
+		approved, err := s.repo.UpdateCourseStatusWithReview(txCtx, courseID, domain.CourseStatusPendingReview, domain.CourseStatusPublished, adminID, "approved", "")
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrCourseNotPendingReview
+			}
+			return err
 		}
+		course = approved
+
+		// P3: publish the current version (immutable from here on) and pin
+		// the course to it. The partial unique index guarantees at most one
+		// published version per course.
+		if course.CurrentVersionID == nil {
+			return nil
+		}
+		version, err := s.repo.GetCourseVersionByID(txCtx, *course.CurrentVersionID)
+		if err != nil || version == nil {
+			return fmt.Errorf("failed to load current course version: %w", err)
+		}
+		// Demote the previously published version first, so the unique
+		// index never sees two published versions for this course.
+		// A superseded version becomes archived, never deleted; its
+		// learners stay pinned to it through their enrollments.
+		if old, err := s.repo.GetPublishedCourseVersion(txCtx, courseID); err == nil && old != nil && old.ID != version.ID {
+			old.Status = domain.VersionStatusArchived
+			if err := s.repo.UpdateCourseVersion(txCtx, old); err != nil {
+				return fmt.Errorf("failed to demote previous published version: %w", err)
+			}
+		} else if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("failed to check previous published version: %w", err)
+		}
+		version.Status = domain.VersionStatusPublished
+		version.ReviewedBy = &adminID
+		if err := s.repo.UpdateCourseVersion(txCtx, version); err != nil {
+			return fmt.Errorf("failed to publish course version: %w", err)
+		}
+		course.PublishedVersionID = &version.ID
+		if err := s.repo.UpdateCourse(txCtx, course); err != nil {
+			return fmt.Errorf("failed to pin published course version: %w", err)
+		}
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 
@@ -1419,6 +2310,7 @@ func (s *courseService) RequestCourseRevisions(ctx context.Context, adminID uuid
 		}
 		return nil, err
 	}
+	s.setCurrentVersionStatus(ctx, course, domain.VersionStatusRevisionRequired, &adminID, feedback)
 
 	// Notify educator
 	go s.notifyEducator(ctx, course.EducatorID, "course_revision_requested", fmt.Sprintf("Your course '%s' requires revisions: %s", course.Title, feedback))
@@ -1439,6 +2331,9 @@ func (s *courseService) RejectCourse(ctx context.Context, adminID uuid.UUID, cou
 		}
 		return nil, err
 	}
+	// P3: the rejected version is immutable from here on; the educator
+	// can only create a new draft version from it (CreateNewDraftVersion).
+	s.setCurrentVersionStatus(ctx, course, domain.VersionStatusRejected, &adminID, reason)
 
 	// Notify educator
 	go s.notifyEducator(ctx, course.EducatorID, "course_rejected", fmt.Sprintf("Your course '%s' has been rejected: %s", course.Title, reason))
@@ -1478,7 +2373,7 @@ func (s *courseService) ApproveCourseByInstitution(ctx context.Context, represen
 	if err != nil {
 		return nil, ErrCourseNotFound
 	}
-	if course.InstitutionID != institutionID {
+	if course.InstitutionID == nil || *course.InstitutionID != institutionID {
 		return nil, ErrCourseNotFound
 	}
 
@@ -1523,7 +2418,7 @@ func (s *courseService) RequestCourseRevisionsByInstitution(ctx context.Context,
 	if err != nil {
 		return nil, ErrCourseNotFound
 	}
-	if course.InstitutionID != institutionID {
+	if course.InstitutionID == nil || *course.InstitutionID != institutionID {
 		return nil, ErrCourseNotFound
 	}
 
@@ -1567,7 +2462,7 @@ func (s *courseService) RejectCourseByInstitution(ctx context.Context, represent
 	if err != nil {
 		return nil, ErrCourseNotFound
 	}
-	if course.InstitutionID != institutionID {
+	if course.InstitutionID == nil || *course.InstitutionID != institutionID {
 		return nil, ErrCourseNotFound
 	}
 
@@ -1638,6 +2533,408 @@ func isValidLevel(level string) bool {
 	default:
 		return false
 	}
+}
+
+// ---------- Course versions (P3) ----------
+
+// CreateNewDraftVersion clones the published version — or the rejected
+// version — into a new draft version and returns the course to draft, so
+// its content can be edited and must be approved again (all_changes).
+// The source version is never modified; rejected versions stay immutable
+// (the new draft is a separate row). Existing learners stay pinned to
+// their enrolled version. While the new draft is under review the course
+// is unlisted (status draft); the published version's learners keep
+// access through their enrollments.
+func (s *courseService) CreateNewDraftVersion(ctx context.Context, educatorID uuid.UUID, courseID uuid.UUID) (*domain.CourseVersion, error) {
+	course, err := s.repo.GetCourseByID(ctx, courseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
+	if course.EducatorID != educatorID {
+		return nil, ErrCourseNotFound
+	}
+	if course.Status != domain.CourseStatusPublished && course.Status != domain.CourseStatusRejected {
+		return nil, fmt.Errorf("%w: a new draft version can only be created from a published or rejected course (status is %q)", ErrInvalidStatusTransition, course.Status)
+	}
+	var source *domain.CourseVersion
+	if course.Status == domain.CourseStatusPublished {
+		source, err = s.repo.GetPublishedCourseVersion(ctx, courseID)
+	} else {
+		source, err = s.repo.GetCurrentCourseVersion(ctx, courseID)
+	}
+	if err != nil || source == nil {
+		return nil, ErrNoVersionToClone
+	}
+	versions, err := s.repo.ListCourseVersions(ctx, courseID)
+	if err != nil {
+		return nil, err
+	}
+	nextNumber := 1
+	for _, v := range versions {
+		if v.VersionNumber >= nextNumber {
+			nextNumber = v.VersionNumber + 1
+		}
+	}
+	var newVersion *domain.CourseVersion
+	if err := s.repo.WithTransaction(ctx, func(txCtx context.Context) error {
+		newVersion = &domain.CourseVersion{
+			CourseID:      courseID,
+			VersionNumber: nextNumber,
+			Status:        domain.VersionStatusDraft,
+			CreatedBy:     &educatorID,
+		}
+		if err := s.repo.CreateCourseVersion(txCtx, newVersion); err != nil {
+			return fmt.Errorf("failed to create draft version: %w", err)
+		}
+		if err := s.repo.CloneCourseVersionContent(txCtx, source.ID, newVersion.ID); err != nil {
+			return fmt.Errorf("failed to clone version content: %w", err)
+		}
+		prevStatus := course.Status
+		course.Status = domain.CourseStatusDraft
+		course.CurrentVersionID = &newVersion.ID
+		if err := s.repo.UpdateCourse(txCtx, course); err != nil {
+			return fmt.Errorf("failed to return course to draft: %w", err)
+		}
+		return s.recordVersionedReviewHistory(txCtx, course, prevStatus, domain.CourseStatusDraft, educatorID, "educator", "new_draft_version", fmt.Sprintf("New draft version %d created from version %d.", nextNumber, source.VersionNumber))
+	}); err != nil {
+		return nil, err
+	}
+	return newVersion, nil
+}
+
+func (s *courseService) ListCourseVersions(ctx context.Context, courseID uuid.UUID, requesterID uuid.UUID) ([]domain.CourseVersion, error) {
+	course, err := s.repo.GetCourseByID(ctx, courseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
+	if course.Status != domain.CourseStatusPublished {
+		canInspect, err := s.canInspectCourse(ctx, course, requesterID)
+		if err != nil {
+			return nil, err
+		}
+		if !canInspect {
+			return nil, ErrCourseNotFound
+		}
+	}
+	return s.repo.ListCourseVersions(ctx, courseID)
+}
+
+func (s *courseService) GetCourseVersion(ctx context.Context, courseID uuid.UUID, versionID uuid.UUID, requesterID uuid.UUID) (*domain.CourseVersion, error) {
+	if _, err := s.ListCourseVersions(ctx, courseID, requesterID); err != nil {
+		return nil, err
+	}
+	version, err := s.repo.GetCourseVersionByID(ctx, versionID)
+	if err != nil {
+		return nil, ErrVersionNotFound
+	}
+	if version.CourseID != courseID {
+		return nil, ErrVersionNotFound
+	}
+	return version, nil
+}
+
+// ---------- Object-storage uploads (P2) ----------
+
+func (s *courseService) requireStore() (storage.Store, error) {
+	if s.store == nil {
+		return nil, ErrStorageNotConfigured
+	}
+	return s.store, nil
+}
+
+func sanitizeFileName(name string) string {
+	base := name
+	if idx := strings.LastIndexAny(base, "/\\"); idx >= 0 {
+		base = base[idx+1:]
+	}
+	base = strings.TrimSpace(base)
+	if base == "" || base == "." || base == ".." {
+		return "file"
+	}
+	return base
+}
+
+func storageKeyFor(courseID uuid.UUID, kind, fileName string) string {
+	return fmt.Sprintf("courses/%s/%s/%s-%s", courseID.String(), kind, uuid.NewString(), sanitizeFileName(fileName))
+}
+
+func proxyFileURL(storageKey string) string {
+	return "/api/v1/courses/uploads/private/" + storageKey
+}
+
+// registerPendingUpload records a pending upload in the ledger so the
+// sweeper can clean it up if it is never attached to a material.
+func (s *courseService) registerPendingUpload(ctx context.Context, store storage.Store, key, ownerType string, ownerID uuid.UUID, input UploadFileInput, checksum string) {
+	_ = s.repo.CreateStorageUpload(ctx, &domain.StorageUpload{
+		StorageKey:    key,
+		StorageDriver: store.Driver(),
+		OwnerType:     ownerType,
+		OwnerID:       &ownerID,
+		FileName:      sanitizeFileName(input.FileName),
+		FileType:      sniffedMIME(input.Data),
+		FileSize:      int64(len(input.Data)),
+		Checksum:      checksum,
+		Status:        domain.UploadStatusPending,
+	})
+}
+
+func (s *courseService) confirmUpload(ctx context.Context, key string) {
+	if upload, err := s.repo.GetStorageUploadByKey(ctx, key); err == nil && upload != nil {
+		upload.Status = domain.UploadStatusConfirmed
+		_ = s.repo.UpdateStorageUpload(ctx, upload)
+	}
+}
+
+func (s *courseService) deleteStoredObject(ctx context.Context, store storage.Store, key string) {
+	if key == "" {
+		return
+	}
+	// Best effort: a missing object is already gone; other failures leave
+	// the row soft-deleted and the object for the orphan sweeper.
+	_ = store.Delete(ctx, key)
+}
+
+func (s *courseService) UploadCourseMaterialFile(ctx context.Context, educatorID uuid.UUID, courseID uuid.UUID, input UploadFileInput) (*domain.CourseMaterial, error) {
+	course, err := s.repo.GetCourseByID(ctx, courseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
+	if course.EducatorID != educatorID {
+		return nil, ErrCourseNotFound
+	}
+	if err := requireEditableCourse(course); err != nil {
+		return nil, err
+	}
+	store, err := s.requireStore()
+	if err != nil {
+		return nil, err
+	}
+	if len(input.Data) == 0 || len(input.Data) > MaxMaterialFileSize {
+		return nil, fmt.Errorf("%w: material must be non-empty and at most 50 MB", ErrInvalidUpload)
+	}
+	mime := sniffedMIME(input.Data)
+	if !AllowedMaterialFileTypes[mime] {
+		return nil, fmt.Errorf("%w: file type %q is not allowed", ErrInvalidFileType, mime)
+	}
+	title := strings.TrimSpace(input.FileName)
+	if title == "" {
+		return nil, fmt.Errorf("%w: file name is required", ErrInvalidUpload)
+	}
+	key := storageKeyFor(courseID, "materials", input.FileName)
+	s.registerPendingUpload(ctx, store, key, "course_material", courseID, input, "")
+	checksum, err := store.Put(ctx, key, input.Data, mime)
+	if err != nil {
+		return nil, fmt.Errorf("failed to store material: %w", err)
+	}
+	material := &domain.CourseMaterial{
+		CourseID:      courseID,
+		Title:         sanitizeFileName(input.FileName),
+		FileURL:       proxyFileURL(key),
+		StorageKey:    key,
+		StorageDriver: store.Driver(),
+		Checksum:      checksum,
+		FileType:      mime,
+		FileSize:      int64(len(input.Data)),
+		UploadStatus:  domain.UploadStatusConfirmed,
+	}
+	if err := s.repo.CreateCourseMaterial(ctx, material); err != nil {
+		s.deleteStoredObject(ctx, store, key)
+		return nil, fmt.Errorf("failed to create course material: %w", err)
+	}
+	s.confirmUpload(ctx, key)
+	return material, nil
+}
+
+func (s *courseService) UploadLessonMaterialFile(ctx context.Context, educatorID uuid.UUID, lessonID uuid.UUID, input UploadFileInput) (*domain.LessonMaterial, error) {
+	lesson, err := s.repo.GetLessonByID(ctx, lessonID)
+	if err != nil {
+		return nil, ErrLessonNotFound
+	}
+	module, err := s.repo.GetModuleByID(ctx, lesson.ModuleID)
+	if err != nil {
+		return nil, ErrLessonNotFound
+	}
+	course, err := s.repo.GetCourseByID(ctx, module.CourseID)
+	if err != nil {
+		return nil, ErrLessonNotFound
+	}
+	if course.EducatorID != educatorID {
+		return nil, ErrLessonNotFound
+	}
+	if err := requireEditableCourse(course); err != nil {
+		return nil, err
+	}
+	store, err := s.requireStore()
+	if err != nil {
+		return nil, err
+	}
+	if len(input.Data) == 0 || len(input.Data) > MaxMaterialFileSize {
+		return nil, fmt.Errorf("%w: material must be non-empty and at most 50 MB", ErrInvalidUpload)
+	}
+	mime := sniffedMIME(input.Data)
+	if !AllowedMaterialFileTypes[mime] {
+		return nil, fmt.Errorf("%w: file type %q is not allowed", ErrInvalidFileType, mime)
+	}
+	key := storageKeyFor(course.ID, "lessons/"+lessonID.String()+"/materials", input.FileName)
+	s.registerPendingUpload(ctx, store, key, "lesson_material", lessonID, input, "")
+	checksum, err := store.Put(ctx, key, input.Data, mime)
+	if err != nil {
+		return nil, fmt.Errorf("failed to store material: %w", err)
+	}
+	material := &domain.LessonMaterial{
+		LessonID:      lessonID,
+		Title:         sanitizeFileName(input.FileName),
+		FileURL:       proxyFileURL(key),
+		StorageKey:    key,
+		StorageDriver: store.Driver(),
+		Checksum:      checksum,
+		FileType:      mime,
+		FileSize:      int64(len(input.Data)),
+		UploadStatus:  domain.UploadStatusConfirmed,
+	}
+	if err := s.repo.CreateLessonMaterial(ctx, material); err != nil {
+		s.deleteStoredObject(ctx, store, key)
+		return nil, fmt.Errorf("failed to create lesson material: %w", err)
+	}
+	s.confirmUpload(ctx, key)
+	return material, nil
+}
+
+// UploadCourseCover stores a cover image (JPEG/PNG/WebP, <= 5 MB),
+// replacing any previous cover object. The old object is deleted after
+// the new one is stored (safe replacement); the course row keeps only
+// the storage key — never a public URL.
+func (s *courseService) UploadCourseCover(ctx context.Context, educatorID uuid.UUID, courseID uuid.UUID, input UploadFileInput) (*domain.Course, error) {
+	course, err := s.repo.GetCourseByID(ctx, courseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
+	if course.EducatorID != educatorID {
+		return nil, ErrCourseNotFound
+	}
+	if err := requireEditableCourse(course); err != nil {
+		return nil, err
+	}
+	store, err := s.requireStore()
+	if err != nil {
+		return nil, err
+	}
+	if len(input.Data) == 0 || len(input.Data) > MaxCoverFileSize {
+		return nil, fmt.Errorf("%w: cover image must be non-empty and at most 5 MB", ErrInvalidUpload)
+	}
+	mime := sniffedMIME(input.Data)
+	if !AllowedCoverFileTypes[mime] {
+		return nil, fmt.Errorf("%w: cover images must be JPEG, PNG or WebP (got %q)", ErrInvalidFileType, mime)
+	}
+	key := storageKeyFor(courseID, "cover", input.FileName)
+	s.registerPendingUpload(ctx, store, key, "course_cover", courseID, input, "")
+	checksum, err := store.Put(ctx, key, input.Data, mime)
+	if err != nil {
+		return nil, fmt.Errorf("failed to store cover image: %w", err)
+	}
+	oldKey := course.ThumbnailStorageKey
+	course.ThumbnailStorageKey = key
+	course.ThumbnailStorageDriver = store.Driver()
+	course.ThumbnailChecksum = checksum
+	course.ThumbnailFileType = mime
+	course.ThumbnailFileSize = int64(len(input.Data))
+	course.ThumbnailUploadStatus = domain.UploadStatusConfirmed
+	if err := s.repo.UpdateCourse(ctx, course); err != nil {
+		s.deleteStoredObject(ctx, store, key)
+		return nil, fmt.Errorf("failed to save cover image: %w", err)
+	}
+	// Safe replacement: delete the previous cover object now that the
+	// new one is persisted.
+	if oldKey != "" && oldKey != key {
+		s.deleteStoredObject(ctx, store, oldKey)
+	}
+	s.confirmUpload(ctx, key)
+	return course, nil
+}
+
+// GetPrivateObject authorizes and opens a stored object for the
+// ServePrivateFile proxy. The caller (handler) has already parsed the
+// course ID from the key; the service re-checks CanViewCourseContent so
+// the proxy cannot be bypassed, and never returns a public URL.
+func (s *courseService) GetPrivateObject(ctx context.Context, userID uuid.UUID, storageKey string) (io.ReadCloser, string, error) {
+	store, err := s.requireStore()
+	if err != nil {
+		return nil, "", err
+	}
+	cleaned, err := storage.CleanKey(storageKey)
+	if err != nil {
+		return nil, "", err
+	}
+	parts := strings.Split(cleaned, "/")
+	if len(parts) < 2 || parts[0] != "courses" {
+		return nil, "", fmt.Errorf("%w: path must start with courses/{courseId}/", ErrInvalidUpload)
+	}
+	courseID, err := uuid.Parse(parts[1])
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: invalid course ID in path", ErrInvalidUpload)
+	}
+	canView, err := s.CanViewCourseContent(ctx, userID, courseID)
+	if err != nil {
+		return nil, "", err
+	}
+	if !canView {
+		if isPreview, err := s.IsPreviewContent(ctx, cleaned); err != nil || !isPreview {
+			return nil, "", ErrUnauthorizedContentAccess
+		}
+	}
+	reader, err := store.Get(ctx, cleaned)
+	if err != nil {
+		if errors.Is(err, storage.ErrObjectNotFound) {
+			return nil, "", ErrCourseNotFound
+		}
+		return nil, "", err
+	}
+	contentType := "application/octet-stream"
+	if ext := strings.ToLower(cleaned[strings.LastIndex(cleaned, ".")+1:]); strings.Contains(cleaned, ".") {
+		switch ext {
+		case "pdf":
+			contentType = "application/pdf"
+		case "jpg", "jpeg":
+			contentType = "image/jpeg"
+		case "png":
+			contentType = "image/png"
+		case "gif":
+			contentType = "image/gif"
+		case "webp":
+			contentType = "image/webp"
+		case "mp4":
+			contentType = "video/mp4"
+		case "zip":
+			contentType = "application/zip"
+		}
+	}
+	return reader, contentType, nil
+}
+
+// CleanupOrphanUploads deletes pending uploads older than 24h together
+// with their objects (P2 sweeper) and returns how many were removed.
+// Confirmed uploads are never touched.
+func (s *courseService) CleanupOrphanUploads(ctx context.Context) (int, error) {
+	store, err := s.requireStore()
+	if err != nil {
+		return 0, err
+	}
+	cutoff := time.Now().Add(-24 * time.Hour)
+	pending, err := s.repo.ListPendingStorageUploadsOlderThan(ctx, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	removed := 0
+	for _, upload := range pending {
+		// Delete the object first (missing objects are already gone),
+		// then drop the ledger row and mark it orphaned in passing.
+		_ = store.Delete(ctx, upload.StorageKey)
+		if err := s.repo.DeleteStorageUpload(ctx, upload.ID); err != nil {
+			continue
+		}
+		removed++
+	}
+	return removed, nil
 }
 
 // ---------- Course entitlements (admin) ----------

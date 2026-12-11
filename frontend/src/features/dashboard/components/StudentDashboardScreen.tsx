@@ -3,9 +3,6 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
-  StudentHeader,
-  StudentSidebar,
-  StudentNavKey,
   StudentHeroBanner,
   StudentStatsRow,
   ContinueLearningSection,
@@ -13,34 +10,29 @@ import {
   StudentCalendarWidget,
   StudentRecentActivity,
   StudentVerificationBanner,
+  mapEnrollmentsToContinueCourses,
 } from "./student";
 import { authService } from "@/features/auth/services/authService";
 import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services/courseService";
 import type { Course, Enrollment } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
-import { EnrolledCourse } from "../types/student";
+import { EnrolledCourse, type RecentActivityItem } from "../types/student";
 
-interface StudentDashboardScreenProps {
-  onLogout?: () => void;
-}
-
-export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
-  onLogout,
-}) => {
+export const StudentDashboardScreen: React.FC = () => {
   const router = useRouter();
   const { user, activeRole, isAuthenticated } = useAuth();
 
-  // Student profile states - default to the reference design name Rezaul Tuhin
-  const [studentName, setStudentName] = useState("Rezaul Tuhin");
+  // Student profile states — "Learner" is a generic label shown only
+  // until the signed-in learner's real profile has loaded.
+  const [studentName, setStudentName] = useState("Learner");
   const [studentGrade, setStudentGrade] = useState("Pro Student");
-  const [activeTab, setActiveTab] = useState<StudentNavKey>("dashboard");
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  // Verification state from database
-  const [isVerified, setIsVerified] = useState<boolean>(true);
+  // Verification state from database — default to unverified / pending
+  // until the learner profile fetch resolves.
+  const [isVerified, setIsVerified] = useState<boolean>(false);
   const [verificationStatus, setVerificationStatus] =
-    useState<string>("approved");
+    useState<string>("pending");
   const [verificationNote, setVerificationNote] = useState<string>("");
   const [docType, setDocType] = useState<string>("");
 
@@ -140,18 +132,9 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
     }
   }, [isAuthenticated, activeRole, user?.id]);
 
-  const handleLogout = () => {
-    authService.logout();
-    if (onLogout) {
-      onLogout();
-    } else {
-      router.push("/login");
-    }
-  };
-
   const handleContinueCourse = (course?: EnrolledCourse) => {
     if (!course) {
-      router.push(ROUTES.STUDENT_ENROLLMENTS);
+      router.push(ROUTES.STUDENT_CONTINUE_LEARNING);
       return;
     }
 
@@ -165,293 +148,150 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({
     }
   };
 
-  const handleViewSchedule = () => {
-    setActiveTab("schedule");
-  };
 
   // Map real enrollments to EnrolledCourse[] for ContinueLearningSection
-  // Filter out enrollments with missing/unpublished course records
-  const levelGradient: Record<string, string> = {
-    beginner: "from-emerald-900 via-[#064E3B] to-[#065F46]",
-    intermediate: "from-blue-900 via-[#1E3A8A] to-[#1E40AF]",
-    advanced: "from-slate-900 via-[#0B1528] to-[#0A2540]",
-  };
+  // via the shared mapper (also used by /student/continue-learning).
+  // Filter out enrollments with missing/unpublished course records.
+  const continueCourses: EnrolledCourse[] = mapEnrollmentsToContinueCourses(
+    enrollments,
+    coursesById,
+    educatorNames,
+  );
 
-  const continueCourses: EnrolledCourse[] = enrollments
-    .map((enrollment) => {
+  // Real enrollment counts for the stats row — from
+  // courseService.listEnrollments(), no invented figures.
+  const coursesEnrolledCount = enrollments.length;
+  const completedCount = enrollments.filter(
+    (e) => e.status === "completed",
+  ).length;
+
+  // Real recent activity derived only from verified enrollment fields
+  // (Enrollment.enrolled_at / completed_at and the enrolled course title).
+  // No quiz, assignment, hours, or streak data exists, so nothing else
+  // is shown here.
+  const recentActivities: RecentActivityItem[] = enrollments
+    .map(
+      (
+        enrollment,
+      ): { item: RecentActivityItem; sortKey: number } | null => {
       const course = coursesById[enrollment.course_id];
       if (!course) return null;
-
-      const instructor =
-        educatorNames[course.educator_id] || course.educator_id;
-
+      const isCompleted = enrollment.status === "completed";
+      const dateStr = isCompleted
+        ? enrollment.completed_at
+        : enrollment.enrolled_at;
+      const date = dateStr ? new Date(dateStr) : null;
+      const validDate =
+        date && !Number.isNaN(date.getTime()) ? date : null;
       return {
-        id: enrollment.id,
-        title: course.title,
-        category: course.level,
-        instructor,
-        progressPercent: enrollment.progress,
-        thumbnailType: "generic" as const,
-        thumbnailGradient:
-          levelGradient[course.level] || levelGradient.beginner,
+        item: {
+          id: enrollment.id,
+          action: isCompleted ? "Completed" : "Enrolled in",
+          detail: course.title,
+          timestamp: validDate
+            ? validDate.toLocaleDateString(undefined, {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })
+            : "",
+          type: "completed" as const,
+        },
+        sortKey: validDate ? validDate.getTime() : 0,
       };
     })
-    .filter(Boolean) as EnrolledCourse[];
+    .filter(
+      (entry): entry is { item: RecentActivityItem; sortKey: number } =>
+        entry !== null,
+    )
+    .sort((a, b) => b.sortKey - a.sortKey)
+    .slice(0, 5)
+    .map((entry) => entry.item);
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] text-slate-800 flex flex-col font-sans antialiased selection:bg-emerald-500 selection:text-white">
-      <StudentHeader
-        studentName={studentName}
-        studentGrade={studentGrade}
-        onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
-        onLogout={handleLogout}
+    <div className="space-y-6 sm:space-y-7">
+      <StudentVerificationBanner
+        isVerified={isVerified}
+        status={verificationStatus}
+        notes={verificationNote}
+        documentType={docType}
+        gradeLevel={studentGrade}
       />
 
-      <div className="flex-1 flex w-full">
-        <StudentSidebar
-          activeTab={activeTab}
-          onTabChange={(tab) => setActiveTab(tab)}
-          isMobileOpen={isMobileMenuOpen}
-          onCloseMobile={() => setIsMobileMenuOpen(false)}
-        />
+      <StudentHeroBanner
+        studentName={studentName}
+        onContinueLearning={() => handleContinueCourse()}
+      />
 
-        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6 sm:space-y-7 overflow-y-auto">
-          <StudentVerificationBanner
-            isVerified={isVerified}
-            status={verificationStatus}
-            notes={verificationNote}
-            documentType={docType}
-            gradeLevel={studentGrade}
-          />
+      {/* Skills & Interests pillar — Phase 3 content, unchanged
+          in behaviour: real stats, real Continue Learning, real
+          enrollments. Only the pillar heading is new. */}
+      <section aria-label="Skills and Interests" className="space-y-6 sm:space-y-7">
+                <div>
+                  <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#1E293B] leading-tight">
+                    Skills &amp; Interests
+                  </h2>
+                  <p className="text-xs sm:text-[13px] text-[#64748B] font-normal mt-0.5">
+                    Courses from the marketplace — enroll, learn, and earn
+                    certificates
+                  </p>
+                </div>
 
-          {activeTab === "dashboard" && (
-            <>
-              <StudentHeroBanner
-                studentName={studentName}
-                onContinueLearning={() => handleContinueCourse()}
-                onViewSchedule={handleViewSchedule}
-              />
-
-              <StudentStatsRow />
-
-              <ContinueLearningSection
-                courses={continueCourses}
-                onCourseClick={(course) => handleContinueCourse(course)}
-              />
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 pt-1">
-                <StudentDeadlinesCard
-                  onDeadlineClick={(item) =>
-                    alert(`Opening assignment: ${item.title}`)
-                  }
+                <StudentStatsRow
+                  coursesEnrolled={coursesEnrolledCount}
+                  completed={completedCount}
                 />
 
+                <ContinueLearningSection
+                  courses={continueCourses}
+                  onCourseClick={(course) => handleContinueCourse(course)}
+                />
+              </section>
+
+              {/* Academic Learning pillar — no academic backend exists
+                  yet (no programmes, subjects, or progress), so this is
+                  an honest empty state, not content. No buttons that
+                  imply an action; the link goes to the real My
+                  Programme shell. */}
+              <section aria-label="Academic Learning" className="space-y-4">
+                <div>
+                  <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#1E293B] leading-tight">
+                    Academic Learning
+                  </h2>
+                  <p className="text-xs sm:text-[13px] text-[#64748B] font-normal mt-0.5">
+                    Structured programmes by educational level
+                  </p>
+                </div>
+
+                <div className="rounded-[12px] bg-white border border-[#E2E8F0] p-6">
+                  <p className="text-sm font-bold text-[#1E293B]">
+                    Academic Learning is not available yet
+                  </p>
+                  <p className="mt-1 text-sm text-[#64748B] leading-relaxed">
+                    Programmes, subjects, and progress will appear here
+                    once academic content is published.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      router.push(ROUTES.STUDENT_ACADEMIC_PROGRAMME)
+                    }
+                    className="mt-3 text-xs sm:text-sm font-bold text-[#C2410C] hover:text-[#C2410C]"
+                  >
+                    View My Programme &rarr;
+                  </button>
+                </div>
+              </section>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 pt-1">
+                {/* No deadline destination exists, so the card is
+                    non-interactive and shows an honest empty state. */}
+                <StudentDeadlinesCard />
+
                 <StudentCalendarWidget />
 
-                <StudentRecentActivity />
+                <StudentRecentActivity activities={recentActivities} />
               </div>
-            </>
-          )}
-
-          {activeTab === "my-courses" && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                    My Enrolled Courses
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    Manage and continue your active curriculum programs
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("dashboard")}
-                  className="px-4 py-2 text-xs font-bold text-[#0D7A53] hover:bg-emerald-50 rounded-xl transition-colors"
-                >
-                  &larr; Back to Dashboard
-                </button>
-              </div>
-
-              <ContinueLearningSection
-                courses={continueCourses}
-                onCourseClick={(course) => handleContinueCourse(course)}
-              />
-            </div>
-          )}
-
-          {activeTab === "achievements" && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                    Achievements & Badges
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    Your learning milestones and competency awards
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("dashboard")}
-                  className="px-4 py-2 text-xs font-bold text-[#0D7A53] hover:bg-emerald-50 rounded-xl transition-colors"
-                >
-                  &larr; Back to Dashboard
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="p-6 rounded-2xl bg-white border border-slate-200/80 text-center space-y-3">
-                  <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-500 mx-auto flex items-center justify-center text-2xl font-black">
-                    🔥
-                  </div>
-                  <h3 className="font-bold text-slate-900 text-sm">
-                    12-Day Streak Champion
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Maintained consistent daily learning progress for 12 days in
-                    a row.
-                  </p>
-                </div>
-
-                <div className="p-6 rounded-2xl bg-white border border-slate-200/80 text-center space-y-3">
-                  <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 mx-auto flex items-center justify-center text-2xl font-black">
-                    🎓
-                  </div>
-                  <h3 className="font-bold text-slate-900 text-sm">
-                    Course Master
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Successfully completed 9 core courses with passing quiz
-                    evaluations.
-                  </p>
-                </div>
-
-                <div className="p-6 rounded-2xl bg-white border border-slate-200/80 text-center space-y-3">
-                  <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 mx-auto flex items-center justify-center text-2xl font-black">
-                    ⏱️
-                  </div>
-                  <h3 className="font-bold text-slate-900 text-sm">
-                    Century Club
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Surpassed 120+ active learning hours on the platform.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activeTab === "schedule" && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                    Schedule & Deadlines
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    Plan study sessions and track upcoming assignment due dates
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("dashboard")}
-                  className="px-4 py-2 text-xs font-bold text-[#0D7A53] hover:bg-emerald-50 rounded-xl transition-colors"
-                >
-                  &larr; Back to Dashboard
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <StudentCalendarWidget />
-                <StudentDeadlinesCard />
-              </div>
-            </div>
-          )}
-
-          {activeTab === "messages" && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                    Messages & Notifications
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    Direct discussions with course instructors and peer study
-                    groups
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("dashboard")}
-                  className="px-4 py-2 text-xs font-bold text-[#0D7A53] hover:bg-emerald-50 rounded-xl transition-colors"
-                >
-                  &larr; Back to Dashboard
-                </button>
-              </div>
-
-              <div className="bg-white rounded-2xl border border-slate-200/80 p-6 space-y-4">
-                <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50">
-                  <div className="w-10 h-10 rounded-full bg-emerald-700 text-white font-bold text-xs flex items-center justify-center">
-                    SM
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-900">
-                      Sara Mitchell (Instructor)
-                    </h4>
-                    <p className="text-xs text-slate-500">
-                      Your feedback on React Module 3 submission has been
-                      posted.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50">
-                  <div className="w-10 h-10 rounded-full bg-blue-700 text-white font-bold text-xs flex items-center justify-center">
-                    JO
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-900">
-                      James Okafor (Instructor)
-                    </h4>
-                    <p className="text-xs text-slate-500">
-                      Office hours are open tomorrow at 3:00 PM for UX case
-                      study review.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activeTab === "assignments" && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                    Assignments & Projects
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    Track homework, project milestones, and submissions
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("dashboard")}
-                  className="px-4 py-2 text-xs font-bold text-[#0D7A53] hover:bg-emerald-50 rounded-xl transition-colors"
-                >
-                  &larr; Back to Dashboard
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <StudentDeadlinesCard />
-                <StudentRecentActivity />
-              </div>
-            </div>
-          )}
-        </main>
-      </div>
     </div>
   );
 };

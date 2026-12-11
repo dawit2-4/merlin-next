@@ -1,19 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
-import { MoreHorizontal, ArrowUpRight, Eye, Download } from "lucide-react";
+import { MoreHorizontal, Eye, Download } from "lucide-react";
 
 interface StatItem {
   id: string;
   title: string;
-  value: string;
-  trendText: string;
-  trendPercentage: string;
   bgClass: string;
   borderClass: string;
   textClass: string;
-  badgeBg: string;
-  badgeText: string;
 }
 
 interface InstitutionStatsRowProps {
@@ -25,42 +20,30 @@ export const InstitutionStatsRow: React.FC<InstitutionStatsRowProps> = ({
 }) => {
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
 
+  // There is no admissions/applications-count endpoint, so no real totals
+  // exist for these cards. They render an honest unavailable state instead
+  // of invented figures.
   const stats: StatItem[] = [
     {
       id: "total",
       title: "Total Application",
-      value: "4000",
-      trendText: "Last 7 Days",
-      trendPercentage: "20%",
       bgClass: "bg-[#FFBFE0]/60", // Reference pink/magenta pastel card
       borderClass: "border-[#FFA6D2]/70",
       textClass: "text-slate-900",
-      badgeBg: "bg-white/80",
-      badgeText: "text-emerald-700",
     },
     {
       id: "pending",
       title: "Pending",
-      value: "3,430",
-      trendText: "Last 7 Days",
-      trendPercentage: "20%",
       bgClass: "bg-[#FDE68A]", // Reference warm golden-yellow card
       borderClass: "border-[#FCD34D]",
       textClass: "text-slate-900",
-      badgeBg: "bg-white/80",
-      badgeText: "text-emerald-700",
     },
     {
       id: "approved",
       title: "Approved",
-      value: "570",
-      trendText: "Last 7 Days",
-      trendPercentage: "20%",
       bgClass: "bg-[#BFDBFE]", // Reference soft periwinkle blue card
       borderClass: "border-[#93C5FD]",
       textClass: "text-slate-900",
-      badgeBg: "bg-white/80",
-      badgeText: "text-emerald-700",
     },
   ];
 
@@ -115,22 +98,15 @@ export const InstitutionStatsRow: React.FC<InstitutionStatsRowProps> = ({
             </div>
           </div>
 
-          {/* Big Metric Display */}
+          {/* Metric Display — no admissions endpoint exists, so no real value */}
           <div className="mb-4">
             <span className="font-heading font-extrabold text-3xl sm:text-4xl text-slate-900 tracking-tight">
-              {stat.value}
+              —
             </span>
           </div>
 
-          {/* Trend Pill */}
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-slate-700 font-medium">{stat.trendText}</span>
-            <span
-              className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full font-semibold ${stat.badgeBg} ${stat.badgeText}`}
-            >
-              <ArrowUpRight className="w-3 h-3" />
-              <span>{stat.trendPercentage}</span>
-            </span>
+            <span className="text-slate-700 font-medium">Not available yet</span>
           </div>
         </div>
       ))}

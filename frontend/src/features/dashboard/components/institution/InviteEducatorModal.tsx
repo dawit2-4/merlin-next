@@ -133,7 +133,7 @@ export const InviteEducatorModal: React.FC<InviteEducatorModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-5">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-orange-100 text-brand-orange flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-orange-100 text-primary-hover flex items-center justify-center">
               <Mail className="w-5 h-5 stroke-[2.2]" />
             </div>
             <div>
@@ -205,7 +205,7 @@ export const InviteEducatorModal: React.FC<InviteEducatorModalProps> = ({
                   onClick={() => setMembershipType(item.type)}
                   className={`py-2 px-3 rounded-xl border text-left transition-all ${
                     membershipType === item.type
-                      ? "bg-brand-orange text-white border-brand-orange shadow-xs font-semibold"
+                      ? "bg-brand-orange text-on-primary border-brand-orange shadow-xs font-semibold"
                       : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 font-medium"
                   }`}
                 >
@@ -269,7 +269,7 @@ export const InviteEducatorModal: React.FC<InviteEducatorModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-brand-orange hover:bg-brand-orange-hover text-white shadow-button transition-all disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-brand-orange hover:bg-brand-orange-hover hover:text-on-primary-hover text-on-primary shadow-button transition-all disabled:opacity-60 cursor-pointer"
             >
               {isSubmitting ? (
                 <>

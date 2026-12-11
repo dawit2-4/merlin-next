@@ -1,374 +1,373 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  BookOpen,
-  Bell,
-  ChevronDown,
-  Users,
   GraduationCap,
-  Calendar,
-  MessageSquare,
-  Settings,
   Plus,
   ArrowRight,
-  LogOut,
-  FileCheck,
-  TrendingUp,
-  Menu,
-  X,
+  RefreshCw,
+  Eye,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Layers,
+  BookOpen,
 } from "lucide-react";
-import { authService } from "@/features/auth/services/authService";
 import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services/courseService";
+import { StatusBadge } from "@/features/course/components/StatusBadge";
+import { EmptyState } from "@/features/course/components/EmptyState";
+import { STITCH } from "@/features/course/components/stitch";
+import { formatPrice } from "@/utils/formatters";
 import type { Course } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
-import { Logo } from "@/components/shared/Logo";
+import { cn } from "@/utils/cn";
 
-interface EducatorDashboardScreenProps {
-  onLogout?: () => void;
-}
-
-export const EducatorDashboardScreen: React.FC<EducatorDashboardScreenProps> = ({
-  onLogout,
-}) => {
+export const EducatorDashboardScreen: React.FC = () => {
   const router = useRouter();
   const { user, activeRole, isAuthenticated } = useAuth();
 
-  const [activeTab, setActiveTab] = useState("classes");
-  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  // Navigation is NOT registered here: the educator sidebar is the single
+  // route nav in ROLE_ROUTE_NAV.educator (config/navigation.ts), rendered
+  // by the AppShell on every educator page. Registering the old two-item
+  // in-screen nav ("My Classes" / "Curriculum & Lessons") made the
+  // sidebar contents change by page; with no registration the shell
+  // always falls back to the unified route nav.
 
   // Real educator courses
   const [courses, setCourses] = useState<Course[]>([]);
   const [coursesLoading, setCoursesLoading] = useState<boolean>(false);
 
-  const handleSignOut = () => {
-    authService.logout();
-    if (onLogout) {
-      onLogout();
-    } else {
-      window.location.href = "/login";
-    }
-  };
-
-  // Fetch the authenticated educator's own courses from the backend
-  useEffect(() => {
+  // Fetch the authenticated educator's own courses from the backend.
+  // The educator-scoped list returns every status (draft through
+  // published); the backend only forces published-only for public,
+  // unscoped browsing, so an admin-approved course arrives here with
+  // status "published".
+  const fetchCourses = useCallback(async () => {
     if (!isAuthenticated || activeRole !== "educator" || !user?.id) return;
 
     setCoursesLoading(true);
-    courseService
-      .listCourses({ educator_id: user.id, limit: 100 })
-      .then((res) => {
-        setCourses(res.courses);
-      })
-      .catch((err) => {
-        console.warn("Could not fetch educator courses:", err);
-        setCourses([]);
-      })
-      .finally(() => {
-        setCoursesLoading(false);
+    try {
+      const res = await courseService.listCourses({
+        educator_id: user.id,
+        limit: 100,
       });
+      setCourses(res.courses || []);
+    } catch (err) {
+      console.warn("Could not fetch educator courses:", err);
+      setCourses([]);
+    } finally {
+      setCoursesLoading(false);
+    }
   }, [isAuthenticated, activeRole, user?.id]);
 
-  const navItems = [
-    { key: "classes", label: "My Classes", icon: Users },
-    { key: "curriculum", label: "Curriculum & Lessons", icon: BookOpen },
-    { key: "assignments", label: "Assignments & Grading", icon: FileCheck },
-    { key: "analytics", label: "Class Analytics", icon: TrendingUp },
-    { key: "schedule", label: "Timetable & Calendar", icon: Calendar },
-    { key: "messages", label: "Parent & Student Chat", icon: MessageSquare },
-    { key: "settings", label: "Settings", icon: Settings },
-  ];
+  useEffect(() => {
+    fetchCourses();
+  }, [fetchCourses]);
 
-  const sidebarContent = (
-    <div className="flex flex-col justify-between h-full py-6 px-4">
-      <div>
-        <div className="flex items-center justify-between px-3.5 mb-3">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Navigation
-          </span>
-          {isMobileMenuOpen && (
-            <button
-              type="button"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="lg:hidden p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-
-        <nav className="space-y-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => {
-                  setActiveTab(item.key);
-                  setIsMobileMenuOpen(false);
-                }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs sm:text-[13px] font-semibold transition-all cursor-pointer ${
-                  isActive
-                    ? "bg-[#FF6000] text-white shadow-md shadow-orange-500/20 font-bold"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-              >
-                <Icon className="w-4 h-4 flex-shrink-0" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="pt-6">
-          <button
-            type="button"
-            onClick={() => router.push(ROUTES.EDUCATOR_COURSES)}
-            className="w-full py-3 px-3.5 rounded-2xl bg-[#FF6000] hover:bg-[#E85500] text-white text-xs font-bold shadow-md shadow-orange-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create New Lesson</span>
-          </button>
-        </div>
-      </div>
-    </div>
+  // Stats are computed from the real course list only. The two review
+  // stages are counted separately — institution approval moves a course
+  // from inst_pending_review to pending_review, and that move must be
+  // visible here. They used to be summed into one "In Review" card, so
+  // an institution approval changed nothing on this screen even though
+  // the backend status had changed.
+  const stats = useMemo(
+    () => ({
+      total: courses.length,
+      published: courses.filter((c) => c.status === "published").length,
+      awaitingInstitution: courses.filter(
+        (c) => c.status === "inst_pending_review",
+      ).length,
+      awaitingPlatform: courses.filter(
+        (c) => c.status === "pending_review",
+      ).length,
+      draft: courses.filter((c) => c.status === "draft").length,
+    }),
+    [courses],
   );
 
+  // Approval happens in another session (institution / platform admin), so
+  // the dashboard must not rely on a single mount-time fetch: refetch when
+  // the tab regains focus so a course approved while the educator was away
+  // shows up as Published without a manual reload. A full page refresh
+  // also re-runs the mount fetch above, so refresh preserves the status.
+  useEffect(() => {
+    const handleFocus = () => {
+      fetchCourses();
+    };
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [fetchCourses]);
+
+  const metricCards = [
+    {
+      label: "Courses Published",
+      value: stats.published,
+      sub: "Live for learners",
+      icon: CheckCircle2,
+      chip: "bg-[#059669]/10 text-[#059669]",
+      href: null as string | null,
+    },
+    {
+      label: "Awaiting Institution Review",
+      value: stats.awaitingInstitution,
+      sub: "With your institution",
+      icon: Clock,
+      chip: "bg-[#D97706]/10 text-[#D97706]",
+      href: ROUTES.EDUCATOR_COURSES,
+    },
+    {
+      label: "Awaiting Platform Approval",
+      value: stats.awaitingPlatform,
+      sub: "With the platform admin",
+      icon: Clock,
+      chip: "bg-[#D97706]/10 text-[#D97706]",
+      href: ROUTES.EDUCATOR_COURSES,
+    },
+    {
+      label: "Draft Courses",
+      value: stats.draft,
+      sub: "Not yet submitted",
+      icon: FileText,
+      chip: "bg-[#4F46E5]/10 text-[#4F46E5]",
+      href: null as string | null,
+    },
+    {
+      label: "Total Courses",
+      value: stats.total,
+      sub: "Across all statuses",
+      icon: Layers,
+      chip: "bg-[#FF7A00]/10 text-[#C2410C]",
+      href: ROUTES.EDUCATOR_COURSES,
+    },
+  ];
+
+  // Greeting uses the educator's real display name, never a placeholder.
+  const displayName =
+    user?.educator_profile?.display_name ||
+    user?.learner_profile?.first_name ||
+    user?.email?.split("@")[0] ||
+    "Educator";
+
+  // Honest cover band for course cards: there is no cover-image URL in
+  // the API (only POST /courses/:id/cover + storage metadata), so cards
+  // use the same deterministic soft-tint treatment as CourseCard's
+  // placeholder — a tint picked from the course title, never a fake
+  // image and never a stock photo pretending to be the course cover.
+  const coverThemes = [
+    "from-orange-500/25 via-orange-400/10 to-amber-500/25",
+    "from-blue-500/25 via-blue-400/10 to-cyan-500/25",
+    "from-emerald-500/25 via-emerald-400/10 to-teal-500/25",
+    "from-purple-500/25 via-purple-400/10 to-violet-500/25",
+    "from-rose-500/25 via-rose-400/10 to-pink-500/25",
+    "from-indigo-500/25 via-indigo-400/10 to-blue-500/25",
+  ];
+  const coverThemeFor = (title: string) => {
+    const seed = title ? title.charCodeAt(0) : 0;
+    return coverThemes[seed % coverThemes.length];
+  };
+
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
-      {/* 1. Top Navigation Bar */}
-      <header className="bg-white border-b border-slate-200/80 sticky top-0 z-30 px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setIsMobileMenuOpen(true)}
-            className="p-2 -ml-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 lg:hidden transition-colors"
-            aria-label="Open sidebar"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <Logo size="md" />
-          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-blue-700 bg-blue-50 border border-blue-200/70 px-2.5 py-1 rounded-full">
-            <BookOpen className="w-3 h-3 text-blue-600" />
-            <span>Educator Suite</span>
-          </span>
-        </div>
-
-        {/* Right Header Controls */}
-        <div className="flex items-center gap-4">
-          {/* Notification Bell */}
-          <button
-            type="button"
-            className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 relative transition-colors cursor-pointer"
-            aria-label="Notifications"
-          >
-            <Bell className="w-4 h-4" />
-            <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#FF6000] ring-2 ring-white" />
-          </button>
-
-          {/* User Profile Chip */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
-              className="flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-full bg-slate-50 hover:bg-slate-100 border border-slate-200/80 transition-colors cursor-pointer"
-            >
-              <div className="w-7 h-7 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center shadow-sm">
-                <BookOpen className="w-3.5 h-3.5" />
-              </div>
-              <div className="text-left text-xs leading-tight hidden sm:block">
-                <span className="font-bold text-slate-800 block truncate max-w-[120px]">
-                  Instructor Account
-                </span>
-                <span className="text-[10px] text-slate-500">
-                  Mathematics & Science
-                </span>
-              </div>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-            </button>
-
-            {/* Profile Dropdown */}
-            {isProfileMenuOpen && (
-              <div className="absolute right-0 mt-2 w-52 bg-white rounded-2xl shadow-xl border border-slate-100 py-2 z-50 animate-in fade-in slide-in-from-top-2">
-                <div className="px-4 py-2 border-b border-slate-100">
-                  <p className="text-xs font-bold text-slate-900">Educator Portal</p>
-                  <p className="text-[10px] text-slate-500">Department: STEM</p>
-                </div>
-                <Link
-                  href="/select-profile"
-                  className="block px-4 py-2 text-xs text-[#FF6000] hover:bg-orange-50 font-semibold transition-colors"
-                >
-                  Switch Profile
-                </Link>
-                <Link
-                  href="/account-setup"
-                  className="block px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 font-medium transition-colors"
-                >
-                  + Add New Profile
-                </Link>
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  className="w-full text-left px-4 py-2 text-xs text-red-600 hover:bg-red-50 font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign out</span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
-
-      {/* Main Layout Container */}
-      <div className="flex-1 flex w-full">
-        {/* Desktop Sidebar Nav */}
-        <aside className="w-60 xl:w-64 bg-white border-r border-slate-200/80 hidden lg:block shrink-0 h-[calc(100vh-61px)] sticky top-[61px] overflow-y-auto">
-          {sidebarContent}
-        </aside>
-
-        {/* Mobile Sidebar Drawer */}
-        {isMobileMenuOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden">
-            <div
-              className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity"
-              onClick={() => setIsMobileMenuOpen(false)}
-            />
-            <aside className="fixed inset-y-0 left-0 w-64 sm:w-72 bg-white shadow-2xl flex flex-col z-50 animate-in slide-in-from-left duration-200">
-              {sidebarContent}
-            </aside>
-          </div>
-        )}
-
-        {/* Main Content Area */}
-        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6 sm:space-y-7 w-full overflow-y-auto">
-          {/* Educator Welcome Banner */}
-          <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-6 sm:p-8 relative overflow-hidden shadow-xl">
-            <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+    <>
+      <div className="space-y-6 sm:space-y-7">
+          {/* Educator Welcome Banner — Stitch light card (screen 1) */}
+          <div className="relative overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white p-6 shadow-sm sm:p-8">
+            <div className="absolute inset-y-0 left-0 w-1 bg-[#FF7A00]" aria-hidden="true" />
+            <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
               <div>
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 text-[11px] font-semibold text-blue-300 backdrop-blur-sm mb-3">
-                  <GraduationCap className="w-3 h-3 text-blue-300" />
+                <span className="mb-3 inline-flex items-center gap-1 rounded-full bg-[#FFF7ED] px-2.5 py-1 text-[11px] font-semibold text-[#C2410C] ring-1 ring-[#FF7A00]/30">
+                  <GraduationCap className="h-3 w-3" />
                   Educator Workspace
                 </span>
-                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                  Welcome, Instructor!
+                <h1 className="text-2xl font-bold tracking-tight text-[#1E293B] sm:text-3xl">
+                  Welcome, {displayName}!
                 </h1>
-                <p className="text-xs sm:text-sm text-slate-300 mt-1">
-                  Manage your courses, track student analytics, and review assignments.
+                <p className="mt-1 text-xs text-[#475569] sm:text-sm">
+                  Manage your courses and track their review progress.
                 </p>
               </div>
 
               <div className="flex items-center gap-3">
                 <Link
                   href="/select-profile"
-                  className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold border border-white/20 transition-all cursor-pointer backdrop-blur-sm"
+                  className={cn(STITCH.secondary, "px-4 py-2.5 text-xs")}
                 >
                   Switch Profile
                 </Link>
                 <button
                   type="button"
                   onClick={() => router.push(ROUTES.EDUCATOR_COURSE_CREATE)}
-                  className="px-4 py-2.5 rounded-xl bg-[#FF6000] hover:bg-[#E85500] text-white text-xs font-bold shadow-lg shadow-orange-500/30 transition-all cursor-pointer flex items-center gap-1.5"
+                  className={cn(STITCH.primary, "px-4 py-2.5 text-xs")}
                 >
-                  <Plus className="w-4 h-4" />
+                  <Plus className="h-4 w-4" />
                   <span>Add Course</span>
                 </button>
               </div>
             </div>
+          </div>
 
-            {/* Quick Metrics */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-6 border-t border-white/10">
-              <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
-                <p className="text-[10px] text-slate-400 font-medium">Active Students</p>
-                <p className="text-base sm:text-lg font-bold text-white mt-0.5">48 Students</p>
-                <p className="text-[10px] text-emerald-400 mt-0.5">Across 2 classes</p>
-              </div>
-              <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
-                <p className="text-[10px] text-slate-400 font-medium">Courses Published</p>
-                <p className="text-base sm:text-lg font-bold text-white mt-0.5">4 Courses</p>
-                <p className="text-[10px] text-blue-300 mt-0.5">Mathematics & Physics</p>
-              </div>
-              <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
-                <p className="text-[10px] text-slate-400 font-medium">Pending Reviews</p>
-                <p className="text-base sm:text-lg font-bold text-white mt-0.5">14 Submissions</p>
-                <p className="text-[10px] text-amber-300 mt-0.5">Due today</p>
-              </div>
-              <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
-                <p className="text-[10px] text-slate-400 font-medium">Avg Completion Rate</p>
-                <p className="text-base sm:text-lg font-bold text-white mt-0.5">89%</p>
-                <p className="text-[10px] text-emerald-400 mt-0.5">+4% this month</p>
-              </div>
-            </div>
+          {/* Quick Metrics — real counts from the educator's courses.
+              The two review-stage cards link to My Courses, where the
+              educator can see exactly which courses are waiting. */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {metricCards.map((metric) => {
+              const Icon = metric.icon;
+              const card = (
+                <div
+                  className={cn(
+                    "h-full rounded-[12px] border border-[#E2E8F0] bg-white p-4 shadow-sm transition-all",
+                    metric.href && "hover:-translate-y-0.5 hover:border-[#FF7A00]/40 hover:shadow-md",
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={cn(
+                        "flex h-9 w-9 items-center justify-center rounded-[10px]",
+                        metric.chip,
+                      )}
+                    >
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <span className="text-2xl font-bold tracking-tight text-[#1E293B]">
+                      {metric.value}
+                    </span>
+                  </div>
+                  <p className="mt-3 text-xs font-bold leading-tight text-[#1E293B]">
+                    {metric.label}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#64748B]">{metric.sub}</p>
+                </div>
+              );
+              return metric.href ? (
+                <Link key={metric.label} href={metric.href} aria-label={`${metric.label}: ${metric.value}`}>
+                  {card}
+                </Link>
+              ) : (
+                <div key={metric.label}>{card}</div>
+              );
+            })}
           </div>
 
           {/* Active Classes Grid */}
           <div>
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-bold text-slate-900">Your Active Classes</h2>
-              <button
-                type="button"
-                onClick={() => router.push(ROUTES.EDUCATOR_COURSES)}
-                className="text-xs font-semibold text-[#FF6000] hover:underline"
-              >
-                View all &rarr;
-              </button>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-base font-bold text-[#1E293B]">Your Active Classes</h2>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={fetchCourses}
+                  disabled={coursesLoading}
+                  className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#475569] shadow-sm transition-colors hover:bg-[#F8FAFC] hover:text-[#1E293B] disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${coursesLoading ? "animate-spin" : ""}`}
+                  />
+                  Refresh
+                </button>
+                <button
+                  type="button"
+                  onClick={() => router.push(ROUTES.EDUCATOR_COURSES)}
+                  className="text-xs font-semibold text-[#C2410C] hover:underline"
+                >
+                  View all &rarr;
+                </button>
+              </div>
             </div>
 
             {coursesLoading ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
                 {[1, 2, 3].map((i) => (
-                  <div key={i} className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm animate-pulse">
-                    <h3 className="text-base font-bold text-slate-200">Loading course…</h3>
+                  <div key={i} className="animate-pulse overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white shadow-sm">
+                    <div className="h-28 bg-[#E2E8F0]/60" />
+                    <div className="space-y-3 p-5">
+                      <div className="h-4 w-3/4 rounded bg-[#E2E8F0]" />
+                      <div className="h-3 w-full rounded bg-[#F1F5F9]" />
+                      <div className="h-3 w-1/2 rounded bg-[#F1F5F9]" />
+                    </div>
                   </div>
                 ))}
               </div>
             ) : courses.length === 0 ? (
-              <div className="bg-white rounded-3xl p-12 border border-slate-200/80 shadow-sm text-center">
-                <p className="text-slate-500 text-sm">No courses found.</p>
-                <p className="text-xs text-slate-400 mt-1">
+              <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-12 text-center shadow-sm">
+                <p className="text-sm font-semibold text-[#1E293B]">No courses yet</p>
+                <p className="mt-1 text-xs text-[#64748B]">
                   Create your first course to get started.
                 </p>
+                <Link
+                  href={ROUTES.EDUCATOR_COURSE_CREATE}
+                  className={cn(STITCH.primary, "mt-5")}
+                >
+                  <Plus className="h-4 w-4" />
+                  Create Course
+                </Link>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
                 {courses.map((course) => (
                   <div
                     key={course.id}
-                    className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm hover:shadow-md transition-shadow"
+                    className="group overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
                   >
-                    <div className="flex items-center justify-between mb-3">
-                      <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full uppercase tracking-wider">
-                        {course.level}
-                      </span>
-                      <span className="text-xs text-slate-400 font-medium">
-                        {course.status}
+                    {/* Cover band — deterministic tint placeholder (no cover
+                        URL exists in the API); status + price overlaid. */}
+                    <div
+                      className={cn(
+                        "relative flex h-28 items-center justify-center bg-gradient-to-br",
+                        coverThemeFor(course.title),
+                      )}
+                    >
+                      <BookOpen className="h-10 w-10 text-white/70" aria-hidden="true" />
+                      <div className="absolute left-3 top-3">
+                        <StatusBadge status={course.status} size="sm" />
+                      </div>
+                      <span className="absolute bottom-3 right-3 inline-flex items-center rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-slate-900 shadow-sm">
+                        {formatPrice(course.price, course.currency)}
                       </span>
                     </div>
-                    <h3 className="text-base font-bold text-slate-900">{course.title}</h3>
-                    <p className="text-xs text-slate-500 mt-1">
-                      Created {new Date(course.created_at).toLocaleDateString()}
-                    </p>
-
-                    <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between">
-                      <div className="text-xs">
-                        <span className="text-slate-400">Course ID: </span>
-                        <span className="text-slate-800 font-bold text-xs truncate max-w-[120px]">
-                          {course.id.slice(0, 8)}…
+                    <div className="p-5">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-full bg-[#F8FAFC] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#475569] ring-1 ring-[#E2E8F0]">
+                          {course.level}
+                        </span>
+                        <span className="text-xs text-[#64748B]">
+                          Created {new Date(course.created_at).toLocaleDateString()}
                         </span>
                       </div>
-                      <Link
-                        href={ROUTES.EDUCATOR_COURSES}
-                        className="text-xs font-bold text-[#FF6000] hover:text-[#E85500] flex items-center gap-1 cursor-pointer"
-                      >
-                        <span>Manage Class</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </Link>
+                      <h3 className="mt-2 line-clamp-1 text-base font-bold text-[#1E293B]">
+                        {course.title}
+                      </h3>
+                      <p className="mt-1 line-clamp-2 min-h-[2.25rem] text-sm leading-6 text-[#475569]">
+                        {course.short_description || course.description || "No description provided."}
+                      </p>
+
+                      <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#E2E8F0] pt-4">
+                        <Link
+                          href={
+                            course.status === "published"
+                              ? ROUTES.COURSE_DETAIL(course.id)
+                              : ROUTES.COURSE_PREVIEW(course.id)
+                          }
+                          className="inline-flex cursor-pointer items-center gap-1 text-xs font-bold text-[#475569] hover:text-[#C2410C]"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          <span>
+                            {course.status === "published"
+                              ? "View Course"
+                              : "Preview"}
+                          </span>
+                        </Link>
+                        <Link
+                          href={ROUTES.EDUCATOR_COURSE_MANAGE(course.id)}
+                          className="flex cursor-pointer items-center gap-1 text-xs font-bold text-[#C2410C] hover:underline"
+                        >
+                          <span>Manage Class</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -377,50 +376,18 @@ export const EducatorDashboardScreen: React.FC<EducatorDashboardScreenProps> = (
           </div>
 
           {/* Pending Submissions to Grade */}
-          <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm">
-            <h2 className="text-base font-bold text-slate-900 mb-4">Submissions Ready for Review</h2>
-            <div className="divide-y divide-slate-100">
-              <div className="py-3.5 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-orange-100 text-[#FF6000] flex items-center justify-center font-bold text-xs">
-                    SP
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-900">Sarah Parker</p>
-                    <p className="text-[11px] text-slate-500">Algebra Linear Equations Quiz • Grade 6</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => alert("Grading Sarah Parker's submission...")}
-                  className="px-3.5 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-[#FF6000] font-semibold text-xs transition-colors cursor-pointer"
-                >
-                  Review
-                </button>
-              </div>
-
-              <div className="py-3.5 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center font-bold text-xs">
-                    MK
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-900">Michael Kebede</p>
-                    <p className="text-[11px] text-slate-500">Plant Cells Experiment Lab Report • Grade 6</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => alert("Grading Michael Kebede's submission...")}
-                  className="px-3.5 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-[#FF6000] font-semibold text-xs transition-colors cursor-pointer"
-                >
-                  Review
-                </button>
-              </div>
-            </div>
+          <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-6 shadow-sm">
+            <h2 className="mb-4 text-base font-bold text-[#1E293B]">Submissions Ready for Review</h2>
+            {/* No submissions endpoint exists yet, so there is no real
+                submission data to list here. Show an honest empty state
+                instead of invented learners and assignments. */}
+            <EmptyState
+              title="No submissions to review yet"
+              description="Learner submissions will appear here once submissions and grading are available."
+              className="py-8"
+            />
           </div>
-        </main>
       </div>
-    </div>
+    </>
   );
 };

@@ -11,11 +11,40 @@ export const COURSE_STATUS = {
   PUBLISHED: "published",
   ARCHIVED: "archived",
   PENDING_REVIEW: "pending_review",
+  INSTITUTION_PENDING_REVIEW: "inst_pending_review",
   REVISION_REQUIRED: "revision_required",
   REJECTED: "rejected",
 } as const;
 
 export type CourseStatus = (typeof COURSE_STATUS)[keyof typeof COURSE_STATUS];
+
+/**
+ * The single source of truth for how a course status is displayed to the
+ * user. Every status-dependent component (StatusBadge, dashboard stats,
+ * My Courses tabs/filters, CourseStatsBar, CourseFilters, manage page,
+ * review pipeline) must use these labels instead of its own copy, so the
+ * two review stages can never collapse into one generic "Under Review" /
+ * "Pending Review" bucket again: institution approval moves a course
+ * from inst_pending_review to pending_review, and the label must change
+ * with it — "Awaiting Institution Review" -> "Awaiting Platform Approval".
+ */
+export const COURSE_STATUS_LABELS: Record<CourseStatus, string> = {
+  [COURSE_STATUS.DRAFT]: "Draft",
+  [COURSE_STATUS.PUBLISHED]: "Published",
+  [COURSE_STATUS.ARCHIVED]: "Archived",
+  [COURSE_STATUS.PENDING_REVIEW]: "Awaiting Platform Approval",
+  [COURSE_STATUS.INSTITUTION_PENDING_REVIEW]: "Awaiting Institution Review",
+  [COURSE_STATUS.REVISION_REQUIRED]: "Revision Requested",
+  [COURSE_STATUS.REJECTED]: "Rejected",
+} as const;
+
+export function getCourseStatusLabel(status?: string | null): string {
+  if (!status) return COURSE_STATUS_LABELS[COURSE_STATUS.DRAFT];
+  return (
+    (COURSE_STATUS_LABELS as Record<string, string>)[status] ??
+    COURSE_STATUS_LABELS[COURSE_STATUS.DRAFT]
+  );
+}
 
 export const COURSE_LEVEL = {
   BEGINNER: "beginner",
@@ -30,6 +59,7 @@ export const ENROLLMENT_STATUS = {
   COMPLETED: "completed",
   CANCELLED: "cancelled",
   REFUNDED: "refunded",
+  WITHDRAWN: "withdrawn",
 } as const;
 
 export type EnrollmentStatus = (typeof ENROLLMENT_STATUS)[keyof typeof ENROLLMENT_STATUS];
@@ -62,8 +92,22 @@ export interface Course {
   description: string;
   short_description?: string;
   category_id?: string;
-  institution_id: string;
+  // Nullable since migration 000023: independent courses have no institution.
+  institution_id?: string;
   educator_id: string;
+  // P1: provider type, Skills stage, learning objectives, cover image.
+  provider_type?: "institution" | "independent";
+  skills_stage?: string;
+  learning_objectives?: string[];
+  thumbnail_storage_key?: string;
+  thumbnail_storage_driver?: string;
+  thumbnail_checksum?: string;
+  thumbnail_file_type?: string;
+  thumbnail_file_size?: number;
+  thumbnail_upload_status?: string;
+  // P3: current (draft) and published version pointers.
+  current_version_id?: string;
+  published_version_id?: string;
   // Populated via joins on backend
   educator_name?: string;
   institution_name?: string;
@@ -113,6 +157,23 @@ export interface Enrollment {
   completed_at?: string;
   progress: number;
   grade?: string;
+  // P3: the version this enrollment is pinned to (never changes).
+  course_version_id?: string;
+  // P4: reason for a withdrawal (learner or migration cleanup).
+  withdrawal_reason?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One version of a course (P3, migration 000025). Published versions are immutable. */
+export interface CourseVersion {
+  id: string;
+  course_id: string;
+  version_number: number;
+  status: "draft" | "pending_review" | "revision_required" | "rejected" | "published" | "archived";
+  created_by?: string;
+  reviewed_by?: string;
+  review_feedback?: string;
   created_at: string;
   updated_at: string;
 }
@@ -155,6 +216,11 @@ export interface CourseMaterial {
   file_url: string;
   file_type: string;
   file_size: number;
+  // P2: object-storage metadata; file_url is the authorized proxy path.
+  storage_key?: string;
+  storage_driver?: string;
+  checksum?: string;
+  upload_status?: string;
   created_at: string;
   updated_at: string;
 }
@@ -166,6 +232,11 @@ export interface LessonMaterial {
   file_url: string;
   file_type: string;
   file_size: number;
+  // P2: object-storage metadata; file_url is the authorized proxy path.
+  storage_key?: string;
+  storage_driver?: string;
+  checksum?: string;
+  upload_status?: string;
   created_at: string;
   updated_at: string;
 }
@@ -181,6 +252,52 @@ export interface CourseEntitlement {
   updated_at: string;
 }
 
+/**
+ * One append-only review-history record (GET /courses/:id/review-history).
+ * Mirrors backend domain.CourseReviewHistory. The backend records every
+ * status transition (submit, institution/admin decisions, publish,
+ * withdraw, archive). Note: the API returns the actor's id + role only —
+ * no actor display name is available.
+ */
+export interface CourseReviewHistory {
+  id: string;
+  course_id: string;
+  previous_status?: string;
+  new_status: string;
+  actor_id?: string;
+  actor_role?: string;
+  decision?: string;
+  feedback?: string;
+  // P3: the version this decision applies to.
+  course_version_id?: string;
+  created_at: string;
+}
+
+/**
+ * Backend edit lock (service.requireEditableCourse): only draft or
+ * revision_required courses can be edited — UpdateCourse, module/lesson/
+ * material create/update/delete all reject every other status. REJECTED
+ * courses have no outgoing transition and cannot be edited. Published
+ * courses are locked too. Keep every canEdit check in the frontend
+ * consistent with this.
+ */
+export const EDITABLE_COURSE_STATUSES: readonly string[] = [
+  COURSE_STATUS.DRAFT,
+  COURSE_STATUS.REVISION_REQUIRED,
+] as const;
+
+export function isCourseEditable(status?: string | null): boolean {
+  return status === COURSE_STATUS.DRAFT || status === COURSE_STATUS.REVISION_REQUIRED;
+}
+
+/** Backend review statuses: the course is awaiting a review decision. */
+export function isCourseUnderReview(status?: string | null): boolean {
+  return (
+    status === COURSE_STATUS.PENDING_REVIEW ||
+    status === COURSE_STATUS.INSTITUTION_PENDING_REVIEW
+  );
+}
+
 /** ---------- Request payloads (match backend handler structs) ---------- */
 
 export interface CreateCourseRequest {
@@ -189,7 +306,11 @@ export interface CreateCourseRequest {
   description: string;
   short_description?: string;
   category_id?: string;
-  institution_id: string;
+  // Required for institution courses; omit for independent courses.
+  institution_id?: string;
+  provider_type?: "institution" | "independent";
+  skills_stage?: string;
+  learning_objectives?: string[];
   price?: number;
   currency?: string;
   level?: CourseLevel;
@@ -201,6 +322,8 @@ export interface UpdateCourseRequest {
   description?: string;
   short_description?: string;
   category_id?: string;
+  skills_stage?: string;
+  learning_objectives?: string[];
   price?: number;
   currency?: string;
   level?: CourseLevel;
@@ -277,6 +400,9 @@ export interface CourseFilters {
   page?: number;
   limit?: number;
   access_type?: CourseAccessType;
+  /** Age range filter — the Skills stage id (stage-1..stage-4). */
+  skills_stage?: string;
+  provider_type?: "institution" | "independent";
 }
 
 /** ---------- Helper types ---------- */

@@ -9,6 +9,9 @@ import React, {
   Suspense,
 } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
+import { useAuth } from "@/store/AuthContext";
+import { AppShell } from "@/components/layout/AppShell";
+import { DashboardNavProvider } from "@/components/layout/DashboardNavContext";
 
 import {
   Search,
@@ -25,10 +28,16 @@ import {
   AlertCircle,
   Loader2,
   Sparkles,
+  Users,
+  Building2,
 } from "lucide-react";
 
 import { cn } from "@/utils/cn";
 import { courseService } from "@/features/course/services";
+import {
+  SKILLS_STAGES,
+  type SkillsStageId,
+} from "@/features/course/educatorCourse";
 
 import {
   CourseCard,
@@ -68,6 +77,24 @@ const ACCESS_TYPE_OPTIONS: {
   { value: "premium", label: "Premium" },
 ];
 
+// Age range = Skills stage (handoff §4.2): the four stages ARE the age
+// ranges, so no custom min/max age field is needed.
+const AGE_RANGE_OPTIONS: {
+  value: SkillsStageId;
+  label: string;
+}[] = SKILLS_STAGES.map((stage) => ({
+  value: stage.id,
+  label: `${stage.ageRange} — ${stage.label}`,
+}));
+
+const PROVIDER_OPTIONS: {
+  value: "institution" | "independent";
+  label: string;
+}[] = [
+  { value: "institution", label: "Institution" },
+  { value: "independent", label: "Independent educator" },
+];
+
 const SORT_OPTIONS = [
   { value: "newest", label: "Newest First" },
   { value: "oldest", label: "Oldest First" },
@@ -90,20 +117,20 @@ interface Category {
 
 function CoursesPageSkeleton() {
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950">
       <div className="mx-auto max-w-7xl animate-pulse space-y-8 px-4 py-8 sm:px-6 lg:px-8">
         <div className="space-y-3">
           <div className="h-8 w-48 rounded-lg bg-slate-200 dark:bg-slate-800" />
           <div className="h-4 w-72 max-w-full rounded bg-slate-200 dark:bg-slate-800" />
         </div>
 
-        <div className="h-14 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+        <div className="h-14 rounded-[12px] bg-slate-200 dark:bg-slate-800" />
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 8 }).map((_, index) => (
             <div
               key={index}
-              className="overflow-hidden rounded-3xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+              className="overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white dark:border-slate-800 dark:bg-slate-900"
             >
               <div className="h-48 bg-slate-200 dark:bg-slate-800" />
 
@@ -151,7 +178,7 @@ function FilterSelect({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-10 text-sm text-slate-700 outline-none transition hover:border-slate-300 focus:border-[#FF6000] focus:ring-2 focus:ring-[#FF6000]/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-slate-600"
+        className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-10 text-sm text-slate-700 outline-none transition hover:border-slate-300 focus:border-[#FF7A00] focus:ring-2 focus:ring-[#FF7A00]/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-slate-600"
       >
         {placeholder && <option value="all">{placeholder}</option>}
 
@@ -195,6 +222,10 @@ function CoursesPageContent() {
 
   const [level, setLevel] = useState<CourseLevel | "all">("all");
   const [accessType, setAccessType] = useState<CourseAccessType | "all">("all");
+  const [skillsStage, setSkillsStage] = useState<SkillsStageId | "all">("all");
+  const [providerType, setProviderType] = useState<
+    "institution" | "independent" | "all"
+  >("all");
 
   const [sortBy, setSortBy] = useState<SortOption>("newest");
 
@@ -295,6 +326,12 @@ function CoursesPageContent() {
         page,
         limit: PAGE_SIZE,
         category_id: categoryId === "all" ? undefined : categoryId,
+        // Age range, price and provider filter server-side, so the
+        // result count and pagination cover every matching course —
+        // not just the ones on this page.
+        access_type: accessType === "all" ? undefined : accessType,
+        skills_stage: skillsStage === "all" ? undefined : skillsStage,
+        provider_type: providerType === "all" ? undefined : providerType,
       };
 
       const result = await courseService.listCourses(filters);
@@ -322,7 +359,7 @@ function CoursesPageContent() {
         setLoading(false);
       }
     }
-  }, [debouncedSearch, page, categoryId]);
+  }, [debouncedSearch, page, categoryId, accessType, skillsStage, providerType]);
 
   useEffect(() => {
     fetchCourses();
@@ -331,14 +368,13 @@ function CoursesPageContent() {
   // --------------------------------------------------
   // Client-side filtering and sorting
   // --------------------------------------------------
+  // Only the level filter is still client-side: the catalogue API has
+  // no level query parameter. Age range, price and provider filter
+  // server-side (see fetchCourses), so they are correct across pages.
 
   const filteredAndSortedCourses = useMemo(() => {
     const result = courses.filter((course) => {
       if (level !== "all" && course.level !== level) {
-        return false;
-      }
-
-      if (accessType !== "all" && course.access_type !== accessType) {
         return false;
       }
 
@@ -375,7 +411,7 @@ function CoursesPageContent() {
     });
 
     return result;
-  }, [courses, level, accessType, sortBy]);
+  }, [courses, level, sortBy]);
 
   // --------------------------------------------------
   // Filter state
@@ -384,19 +420,25 @@ function CoursesPageContent() {
   const activeFilterCount = [
     level !== "all",
     accessType !== "all",
+    skillsStage !== "all",
+    providerType !== "all",
     categoryId !== "all",
     search.trim().length > 0,
   ].filter(Boolean).length;
 
   const hasActiveFilters = activeFilterCount > 0;
 
-  const hasLocalFilters = level !== "all" || accessType !== "all";
+  // Only the level filter is still per-page (see above); the server-side
+  // filters are reflected in `total`.
+  const hasLocalFilters = level !== "all";
 
   const clearFilters = () => {
     setSearch("");
     setDebouncedSearch("");
     setLevel("all");
     setAccessType("all");
+    setSkillsStage("all");
+    setProviderType("all");
     setCategoryId("all");
     setSortBy("newest");
     setPage(1);
@@ -423,6 +465,16 @@ function CoursesPageContent() {
     setPage(1);
   };
 
+  const handleSkillsStageChange = (value: string) => {
+    setSkillsStage(value as SkillsStageId | "all");
+    setPage(1);
+  };
+
+  const handleProviderTypeChange = (value: string) => {
+    setProviderType(value as "institution" | "independent" | "all");
+    setPage(1);
+  };
+
   // --------------------------------------------------
   // Initial loading
   // --------------------------------------------------
@@ -436,35 +488,36 @@ function CoursesPageContent() {
   // --------------------------------------------------
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950">
       {/* Header */}
-      <header className="border-b border-slate-200/70 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <header className="border-b border-[#E2E8F0] bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <div className="mb-2 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#FF6000]">
+              <div className="mb-2 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary-hover">
                 <Sparkles size={14} />
                 Discover your next skill
               </div>
 
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+              <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
                 Explore Courses
               </h1>
 
-              <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-                Find courses to learn, grow, and move forward.
+              <p className="mt-2 max-w-xl text-sm leading-6 text-slate-500 dark:text-slate-400 sm:text-base">
+                Browse courses created by educators and institutions. Find
+                something you love, enroll, and start learning.
               </p>
             </div>
 
             {/* View switch */}
-            <div className="flex w-fit items-center rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
+            <div className="flex w-fit items-center rounded-xl border border-[#E2E8F0] bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
               <button
                 type="button"
                 onClick={() => setViewMode("grid")}
                 className={cn(
                   "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition",
                   viewMode === "grid"
-                    ? "bg-white text-[#FF6000] shadow-sm dark:bg-slate-700 dark:text-orange-400"
+                    ? "bg-white text-primary-hover shadow-sm dark:bg-slate-700 dark:text-orange-400"
                     : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white",
                 )}
                 aria-label="Grid view"
@@ -480,7 +533,7 @@ function CoursesPageContent() {
                 className={cn(
                   "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition",
                   viewMode === "list"
-                    ? "bg-white text-[#FF6000] shadow-sm dark:bg-slate-700 dark:text-orange-400"
+                    ? "bg-white text-primary-hover shadow-sm dark:bg-slate-700 dark:text-orange-400"
                     : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white",
                 )}
                 aria-label="List view"
@@ -496,7 +549,7 @@ function CoursesPageContent() {
 
       {/* Search and filters */}
       <section className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
-        <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-4">
+        <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-4">
           {/* Search */}
           <div className="flex flex-col gap-3 sm:flex-row">
             <div className="relative flex-1">
@@ -510,7 +563,7 @@ function CoursesPageContent() {
                 placeholder="Search courses, topics, or skills..."
                 value={search}
                 onChange={(e) => handleSearchChange(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-11 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#FF6000] focus:bg-white focus:ring-2 focus:ring-[#FF6000]/15 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-11 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#FF7A00] focus:bg-white focus:ring-2 focus:ring-[#FF7A00]/15 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
               />
 
               {search && (
@@ -532,7 +585,7 @@ function CoursesPageContent() {
               className={cn(
                 "flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition sm:hidden",
                 showFilters || hasActiveFilters
-                  ? "border-orange-200 bg-orange-50 text-[#FF6000] dark:border-orange-900/50 dark:bg-orange-950/20"
+                  ? "border-orange-200 bg-orange-50 text-primary-hover dark:border-orange-900/50 dark:bg-orange-950/20"
                   : "border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300",
               )}
               aria-expanded={showFilters}
@@ -540,7 +593,7 @@ function CoursesPageContent() {
               <SlidersHorizontal size={17} />
               Filters
               {activeFilterCount > 0 && (
-                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#FF6000] px-1 text-[10px] font-bold text-white">
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-on-primary">
                   {activeFilterCount}
                 </span>
               )}
@@ -557,7 +610,7 @@ function CoursesPageContent() {
           {/* Filters */}
           <div
             className={cn(
-              "mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5",
+              "mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4",
               !showFilters && "hidden sm:grid",
             )}
           >
@@ -582,6 +635,15 @@ function CoursesPageContent() {
               options={LEVEL_OPTIONS}
             />
 
+            {/* Age range (Skills stage) */}
+            <FilterSelect
+              icon={<Users size={16} />}
+              value={skillsStage}
+              onChange={handleSkillsStageChange}
+              placeholder="All Age Ranges"
+              options={AGE_RANGE_OPTIONS}
+            />
+
             {/* Access */}
             <FilterSelect
               icon={<ShieldCheck size={16} />}
@@ -589,6 +651,15 @@ function CoursesPageContent() {
               onChange={handleAccessTypeChange}
               placeholder="All Access Types"
               options={ACCESS_TYPE_OPTIONS}
+            />
+
+            {/* Provider */}
+            <FilterSelect
+              icon={<Building2 size={16} />}
+              value={providerType}
+              onChange={handleProviderTypeChange}
+              placeholder="All Providers"
+              options={PROVIDER_OPTIONS}
             />
 
             {/* Sort */}
@@ -610,7 +681,7 @@ function CoursesPageContent() {
               className={cn(
                 "flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition",
                 hasActiveFilters || sortBy !== "newest"
-                  ? "border-slate-200 bg-white text-slate-600 hover:border-orange-200 hover:bg-orange-50 hover:text-[#FF6000] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-orange-950/20"
+                  ? "border-slate-200 bg-white text-slate-600 hover:border-orange-200 hover:bg-orange-50 hover:text-primary-hover dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-orange-950/20"
                   : "cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-600",
               )}
             >
@@ -699,6 +770,35 @@ function CoursesPageContent() {
                 </button>
               </span>
             )}
+
+            {skillsStage !== "all" && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                {AGE_RANGE_OPTIONS.find((option) => option.value === skillsStage)
+                  ?.label}
+                <button
+                  type="button"
+                  onClick={() => handleSkillsStageChange("all")}
+                  aria-label="Remove age range filter"
+                >
+                  <X size={13} />
+                </button>
+              </span>
+            )}
+
+            {providerType !== "all" && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                {PROVIDER_OPTIONS.find(
+                  (option) => option.value === providerType,
+                )?.label}
+                <button
+                  type="button"
+                  onClick={() => handleProviderTypeChange("all")}
+                  aria-label="Remove provider filter"
+                >
+                  <X size={13} />
+                </button>
+              </span>
+            )}
           </div>
         )}
       </section>
@@ -714,7 +814,7 @@ function CoursesPageContent() {
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
               {loading ? (
                 "Updating courses..."
-              ) : (
+              ) : hasLocalFilters ? (
                 <>
                   <span className="font-semibold text-slate-900 dark:text-white">
                     {filteredAndSortedCourses.length}
@@ -723,23 +823,30 @@ function CoursesPageContent() {
                   <span className="mx-1.5">·</span>
                   {formatNumber(total)} published courses total
                 </>
+              ) : (
+                <>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {formatNumber(total)}
+                  </span>{" "}
+                  matching courses
+                </>
               )}
             </p>
           </div>
 
           {loading && (
-            <div className="flex items-center gap-2 text-xs font-medium text-[#FF6000]">
+            <div className="flex items-center gap-2 text-xs font-medium text-primary-hover">
               <Loader2 size={15} className="animate-spin" />
               Updating
             </div>
           )}
         </div>
 
-        {/* Note about local filters */}
+        {/* Note about the local level filter */}
         {hasLocalFilters && total > PAGE_SIZE && (
           <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2.5 text-xs leading-5 text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
-            Level and access type filters currently apply to the courses on this
-            page only. To find more matches, navigate through the pages.
+            The level filter currently applies to the courses on this page
+            only. To find more matches, navigate through the pages.
           </div>
         )}
       </section>
@@ -747,13 +854,13 @@ function CoursesPageContent() {
       {/* Content */}
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         {fetchError ? (
-          <div className="rounded-2xl border border-red-200 bg-white p-8 text-center dark:border-red-900/50 dark:bg-slate-900">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-500 dark:bg-red-950/30">
+          <div className="rounded-[12px] border border-red-200 bg-white p-8 text-center dark:border-red-900/50 dark:bg-slate-900">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[12px] bg-red-50 text-red-500 dark:bg-red-950/30">
               <AlertCircle size={22} />
             </div>
 
             <h3 className="mt-4 text-lg font-bold text-slate-900 dark:text-white">
-              Couldn't load courses
+              Couldn&rsquo;t load courses
             </h3>
 
             <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
@@ -763,7 +870,7 @@ function CoursesPageContent() {
             <button
               type="button"
               onClick={fetchCourses}
-              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#FF6000] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#E85500]"
+              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary transition hover:bg-primary-hover"
             >
               <RefreshCw size={16} />
               Try Again
@@ -772,14 +879,14 @@ function CoursesPageContent() {
         ) : loading ? (
           <div
             className={cn(
-              "grid grid-cols-1 gap-5 opacity-60 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4",
+              "grid grid-cols-1 gap-5 opacity-60 sm:grid-cols-2 lg:grid-cols-3",
               viewMode === "list" && "grid-cols-1",
             )}
           >
             {Array.from({ length: 4 }).map((_, index) => (
               <div
                 key={index}
-                className="animate-pulse overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+                className="animate-pulse overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white dark:border-slate-800 dark:bg-slate-900"
               >
                 <div className="h-44 bg-slate-200 dark:bg-slate-800" />
                 <div className="space-y-3 p-5">
@@ -800,11 +907,13 @@ function CoursesPageContent() {
         ) : (
           <>
             {viewMode === "grid" ? (
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredAndSortedCourses.map((course) => (
                   <CourseCard
                     key={course.id}
                     course={course}
+                    educatorName={course.educator_name}
+                    institutionName={course.institution_name}
                     variant="default"
                   />
                 ))}
@@ -815,6 +924,8 @@ function CoursesPageContent() {
                   <CourseCard
                     key={course.id}
                     course={course}
+                    educatorName={course.educator_name}
+                    institutionName={course.institution_name}
                     variant="compact"
                   />
                 ))}
@@ -848,9 +959,27 @@ function CoursesPageContent() {
 // --------------------------------------------------
 
 export default function CoursesPage() {
-  return (
+  const { isAuthenticated, isLoading } = useAuth();
+  const content = (
     <Suspense fallback={<CoursesPageSkeleton />}>
       <CoursesPageContent />
     </Suspense>
+  );
+
+  // Issue 4: /courses is a PUBLIC page — visitors browse it without
+  // logging in, so it cannot live inside the (dashboard) route group.
+  // But a signed-in learner who reaches it from the student sidebar
+  // ("Explore Courses") lost the sidebar. The compromise: render the
+  // same AppShell around the catalogue only for signed-in users, so the
+  // sidebar stays intact and "Explore Courses" stays highlighted, while
+  // visitors and the auth-loading state keep the plain public page.
+  // The dashboard layout is not auth-gated, so this never redirects or
+  // blocks public browsing; the role-aware shell shows each role's own
+  // nav (learner, parent, educator, institution).
+  if (isLoading || !isAuthenticated) return content;
+  return (
+    <DashboardNavProvider>
+      <AppShell>{content}</AppShell>
+    </DashboardNavProvider>
   );
 }

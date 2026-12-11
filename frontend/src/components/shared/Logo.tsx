@@ -81,7 +81,7 @@ export const Logo: React.FC<LogoProps> = ({
             >
               Adadi
             </span>
-            <span className="text-[#FF6000] ml-0.5 font-black">
+            <span className="text-primary ml-0.5 font-black">
               NEXT
             </span>
           </div>

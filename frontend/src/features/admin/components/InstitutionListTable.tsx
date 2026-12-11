@@ -265,7 +265,7 @@ export const InstitutionListTable: React.FC<InstitutionListTableProps> = () => {
                 setSearchTerm("");
                 setPage(1);
               }}
-              className="text-xs text-[#FF6000] hover:underline font-semibold ml-auto"
+              className="text-xs text-primary-hover hover:underline font-semibold ml-auto"
             >
               Reset Filters
             </button>
@@ -308,7 +308,7 @@ export const InstitutionListTable: React.FC<InstitutionListTableProps> = () => {
               {loading && institutions.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="text-center py-12 text-slate-400">
-                    <RefreshCw className="w-6 h-6 animate-spin mx-auto text-[#FF6000] mb-2" />
+                    <RefreshCw className="w-6 h-6 animate-spin mx-auto text-primary-hover mb-2" />
                     <span>Loading registered institutions...</span>
                   </td>
                 </tr>
@@ -342,7 +342,7 @@ export const InstitutionListTable: React.FC<InstitutionListTableProps> = () => {
                       {/* Institution Name & Legal Name */}
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-xl bg-orange-100 dark:bg-orange-950/40 text-[#FF6000] flex items-center justify-center font-bold flex-shrink-0">
+                          <div className="w-9 h-9 rounded-xl bg-orange-100 dark:bg-orange-950/40 text-primary-hover flex items-center justify-center font-bold flex-shrink-0">
                             <Building2 className="w-4 h-4" />
                           </div>
                           <div>
@@ -420,7 +420,7 @@ export const InstitutionListTable: React.FC<InstitutionListTableProps> = () => {
                           {hasPendingVerification && item.active_verification_request_id && (
                             <button
                               onClick={() => setReviewRequestId(item.active_verification_request_id!)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#FF6000] hover:bg-[#e05500] text-white shadow-2xs transition-colors"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-primary hover:bg-primary-hover text-on-primary shadow-2xs transition-colors"
                               title="Review Pending Verification"
                             >
                               <FileCheck className="w-3.5 h-3.5" />

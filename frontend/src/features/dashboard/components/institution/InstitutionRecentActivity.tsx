@@ -1,70 +1,30 @@
-/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import React from "react";
 import { ActivityItem } from "./types";
+import { EmptyState } from "@/features/course/components/EmptyState";
 
 interface InstitutionRecentActivityProps {
   activities?: ActivityItem[];
   onViewAll?: () => void;
 }
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
 export const InstitutionRecentActivity: React.FC<InstitutionRecentActivityProps> = ({
   activities,
   onViewAll,
 }) => {
-  const defaultActivities: ActivityItem[] = [
-    {
-      id: "act-1",
-      targetName: "Md. Shakil",
-      text: "Invitation sent to Md. Shakil",
-      timeAgo: "12m ago",
-      avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=64&h=64&fit=crop&crop=faces",
-      role: "Prospective Faculty",
-    },
-    {
-      id: "act-2",
-      targetName: "Dr. Sarah Khan",
-      text: "Appointment Booked with Dr. Sarah Khan",
-      timeAgo: "45m ago",
-      avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=64&h=64&fit=crop&crop=faces",
-      role: "Academic Dean",
-    },
-    {
-      id: "act-3",
-      targetName: "Ms. Emily Tran",
-      text: "Ms. Emily Tran's Application approved",
-      timeAgo: "2h ago",
-      avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=64&h=64&fit=crop&crop=faces",
-      role: "Enrolled Learner",
-    },
-    {
-      id: "act-4",
-      targetName: "Mr. James O'Connor",
-      text: "Invitation sent to Mr. James O'Connor",
-      timeAgo: "3h ago",
-      avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=64&h=64&fit=crop&crop=faces",
-      role: "STEM Instructor",
-    },
-    {
-      id: "act-5",
-      targetName: "Prof. Linda Martinez",
-      text: "Removed Prof. Linda Martinez from department",
-      timeAgo: "5h ago",
-      avatar: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=64&h=64&fit=crop&crop=faces",
-      role: "Former Staff",
-    },
-    {
-      id: "act-6",
-      targetName: "Mrs. Anita Gupta",
-      text: "Invitation sent to Mrs. Anita Gupta",
-      timeAgo: "Yesterday",
-      avatar: "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=64&h=64&fit=crop&crop=faces",
-      role: "Parent Guardian",
-    },
-  ];
-
-  const items = activities || defaultActivities;
+  // Only real invitation activity is shown (built from
+  // institutionService.listInvitations() by the caller). There is no
+  // activity-feed endpoint, so appointment/approval/removal entries have no
+  // source and are not shown.
+  const items = activities ?? [];
 
   return (
     <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-xs">
@@ -73,50 +33,56 @@ export const InstitutionRecentActivity: React.FC<InstitutionRecentActivityProps>
           Recent Activity
         </h3>
 
-        {onViewAll && (
+        {onViewAll && items.length > 0 && (
           <button
             type="button"
             onClick={onViewAll}
-            className="text-xs font-semibold text-brand-orange hover:text-brand-orange-hover"
+            className="text-xs font-semibold text-primary-hover hover:text-primary-hover-hover"
           >
             View all
           </button>
         )}
       </div>
 
-      <div className="space-y-3.5">
-        {items.map((item) => (
-          <div
-            key={item.id}
-            className="flex items-center gap-3 p-1 rounded-xl hover:bg-slate-50/70 transition-colors cursor-pointer group"
-          >
-            {/* Avatar */}
-            <div className="relative w-8 h-8 rounded-full overflow-hidden border border-slate-200 flex-shrink-0">
-              <img
-                src={item.avatar}
-                alt={item.targetName}
-                className="w-full h-full object-cover"
-              />
-            </div>
+      {items.length === 0 ? (
+        <EmptyState
+          title="No recent activity yet"
+          description="Invitation activity for this institution will appear here once invitations are sent."
+          className="py-10"
+        />
+      ) : (
+        <div className="space-y-3.5">
+          {items.map((item) => (
+            <div
+              key={item.id}
+              className="flex items-center gap-3 p-1 rounded-xl hover:bg-slate-50/70 transition-colors cursor-pointer group"
+            >
+              {/* Initials avatar — never a stock photo */}
+              <div className="relative w-8 h-8 rounded-full overflow-hidden border border-slate-200 flex-shrink-0">
+                <div className="w-full h-full bg-indigo-tint text-on-indigo-tint text-xs font-semibold flex items-center justify-center">
+                  {getInitials(item.targetName)}
+                </div>
+              </div>
 
-            {/* Description */}
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-medium text-slate-800 truncate group-hover:text-slate-950">
-                {item.text}
-              </p>
-              <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-400">
-                <span>{item.timeAgo}</span>
-                {item.role && (
-                  <>
-                    <span>•</span>
-                    <span className="truncate">{item.role}</span>
-                  </>
-                )}
+              {/* Description */}
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-medium text-slate-800 truncate group-hover:text-slate-950">
+                  {item.text}
+                </p>
+                <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-400">
+                  <span>{item.timeAgo}</span>
+                  {item.role && (
+                    <>
+                      <span>•</span>
+                      <span className="truncate">{item.role}</span>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

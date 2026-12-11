@@ -14,7 +14,7 @@ const features = [
     description: "Monitor growth with real-time insights.",
     icon: BarChart3,
     bg: "bg-orange-50",
-    text: "text-brand-orange",
+    text: "text-primary",
   },
   {
     title: "Safe & Secure",

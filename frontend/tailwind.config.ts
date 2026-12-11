@@ -1,15 +1,31 @@
-import type { Config } from "tailwindcss";
+﻿import type { Config } from "tailwindcss";
 
+/**
+ * AdadiNEXT design tokens — Stitch design system (adadinext_design_system.md).
+ * Primary #FF7A00 with Dark Slate #1E293B text on it (never white on #FF7A00).
+ * The legacy `brand` palette is kept as an alias of the Stitch tokens so
+ * existing `brand-*` classes keep working with the new values.
+ */
 const config: Config = {
   darkMode: "class",
-  content: [
-    "./src/**/*.{js,ts,jsx,tsx,mdx}",
-  ],
+  content: ["./src/**/*.{js,ts,jsx,tsx,mdx}"],
   theme: {
     extend: {
       fontFamily: {
-        sans: ["var(--font-sans)", "Plus Jakarta Sans", "sans-serif"],
-        heading: ["var(--font-heading)", "Outfit", "sans-serif"],
+        sans: [
+          "var(--font-sans)",
+          "Inter",
+          "Noto Sans Ethiopic",
+          "Noto Sans Arabic",
+          "sans-serif",
+        ],
+        heading: [
+          "var(--font-heading)",
+          "Inter",
+          "Noto Sans Ethiopic",
+          "Noto Sans Arabic",
+          "sans-serif",
+        ],
         portal: [
           "var(--font-plus-jakarta)",
           "var(--font-ethiopic)",
@@ -17,72 +33,123 @@ const config: Config = {
           "system-ui",
           "sans-serif",
         ],
-        mono: ["var(--font-jetbrains-mono)", "var(--font-geist-mono)", "monospace"],
+        mono: [
+          "var(--font-mono)",
+          "var(--font-jetbrains-mono)",
+          "var(--font-geist-mono)",
+          "monospace",
+        ],
+      },
+      fontSize: {
+        "display-lg": [
+          "36px",
+          { lineHeight: "44px", letterSpacing: "-0.5px", fontWeight: "700" },
+        ],
+        "display-lg-mobile": [
+          "28px",
+          { lineHeight: "36px", letterSpacing: "-0.25px", fontWeight: "700" },
+        ],
+        "headline-lg": [
+          "28px",
+          { lineHeight: "36px", letterSpacing: "-0.25px", fontWeight: "700" },
+        ],
+        "headline-md": ["22px", { lineHeight: "30px", fontWeight: "600" }],
+        "headline-sm": ["18px", { lineHeight: "26px", fontWeight: "600" }],
+        "body-lg": ["16px", { lineHeight: "26px", fontWeight: "400" }],
+        "body-md": ["14px", { lineHeight: "22px", fontWeight: "400" }],
+        "label-lg": ["14px", { lineHeight: "20px", fontWeight: "600" }],
+        caption: [
+          "12px",
+          { lineHeight: "16px", letterSpacing: "0.2px", fontWeight: "500" },
+        ],
+        overline: [
+          "12px",
+          { lineHeight: "16px", letterSpacing: "0.96px", fontWeight: "600" },
+        ],
+        "mono-md": ["13px", { lineHeight: "20px", fontWeight: "500" }],
       },
       colors: {
-        brand: {
-          orange: "#FF6000",
-          "orange-hover": "#E85500",
-          "orange-light": "#FFF7ED",
-          "orange-50": "#FFF9F5",
-          "orange-100": "#FFEDD5",
-          dark: "#111827",
-          navy: "#0F172A",
-          muted: "#64748B",
-          cream: "#FFFBF7",
-          border: "#E2E8F0",
+        primary: {
+          DEFAULT: "#FF7A00",
+          hover: "#C2410C",
+          light: "#FFB366",
+          tint: "#FFEDD5",
         },
-        primary: "#FF7A00",
         "on-primary": "#1E293B",
-        "primary-hover": "#C2410C",
         "on-primary-hover": "#FFFFFF",
-        "primary-light": "#FFB366",
-        "primary-tint": "#FFEDD5",
         "on-primary-tint": "#9A3412",
-        chrome: "#1E293B",
+        chrome: {
+          DEFAULT: "#1E293B",
+          muted: "#CBD5E1",
+          active: "#334155",
+        },
         "on-chrome": "#F8FAFC",
-        "chrome-muted": "#CBD5E1",
-        "chrome-active": "#334155",
         "slate-deep": "#0F172A",
         "on-slate-deep": "#F8FAFC",
-        "indigo-accent": "#4F46E5",
+        indigo: {
+          accent: "#4F46E5",
+          tint: "#EEF2FF",
+        },
         "on-indigo-accent": "#FFFFFF",
-        "indigo-tint": "#EEF2FF",
         "on-indigo-tint": "#4F46E5",
-        success: "#059669",
-        "success-solid": "#047857",
+        success: {
+          DEFAULT: "#059669",
+          solid: "#047857",
+          tint: "#D1FAE5",
+        },
         "on-success-solid": "#FFFFFF",
-        "success-tint": "#D1FAE5",
         "on-success-tint": "#047857",
-        warning: "#D97706",
-        "warning-tint": "#FEF3C7",
+        warning: {
+          DEFAULT: "#D97706",
+          tint: "#FEF3C7",
+        },
         "on-warning-tint": "#92400E",
-        error: "#DC2626",
+        error: {
+          DEFAULT: "#DC2626",
+          tint: "#FEE2E2",
+        },
         "on-error": "#FFFFFF",
-        "error-tint": "#FEE2E2",
         "on-error-tint": "#991B1B",
-        "light-canvas": "#F8FAFC",
-        "light-on-canvas": "#1E293B",
-        "light-surface": "#FFFFFF",
-        "light-on-surface": "#1E293B",
-        "light-surface-subtle": "#F8FAFC",
-        "light-on-surface-secondary": "#475569",
-        "light-on-surface-muted": "#64748B",
-        "light-border": "#E2E8F0",
-        "light-border-strong": "#CBD5E1",
+        light: {
+          canvas: "#F8FAFC",
+          surface: "#FFFFFF",
+          "surface-subtle": "#F8FAFC",
+          "on-canvas": "#1E293B",
+          "on-surface": "#1E293B",
+          "on-surface-secondary": "#475569",
+          "on-surface-muted": "#64748B",
+          border: "#E2E8F0",
+          "border-strong": "#CBD5E1",
+        },
+        brand: {
+          orange: "#FF7A00",
+          "orange-hover": "#C2410C",
+          "orange-light": "#FFEDD5",
+          "orange-50": "#FFEDD5",
+          "orange-100": "#FFEDD5",
+          dark: "#1E293B",
+          navy: "#0F172A",
+          muted: "#64748B",
+          cream: "#F8FAFC",
+          border: "#E2E8F0",
+        },
       },
       borderRadius: {
-        "2xl": "1.25rem",
-        "3xl": "1.75rem",
-        "4xl": "2.25rem",
+        sm: "4px",
+        DEFAULT: "8px",
+        md: "12px",
+        lg: "16px",
+        full: "9999px",
       },
       boxShadow: {
-        soft: "0 10px 30px -5px rgba(0, 0, 0, 0.04), 0 5px 15px -3px rgba(0, 0, 0, 0.02)",
-        card: "0 14px 34px -8px rgba(15, 23, 42, 0.06), 0 4px 12px -2px rgba(15, 23, 42, 0.03)",
-        button: "0 8px 20px -4px rgba(255, 96, 0, 0.35)",
+        soft: "0 2px 8px rgba(15, 23, 42, 0.08)",
+        card: "0 2px 8px rgba(15, 23, 42, 0.08)",
+        modal: "0 12px 32px rgba(15, 23, 42, 0.18)",
+        button: "0 8px 20px -4px rgba(255, 122, 0, 0.35)",
       },
     },
   },
   plugins: [],
 };
+
 export default config;

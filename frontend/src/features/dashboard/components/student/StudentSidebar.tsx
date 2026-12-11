@@ -9,7 +9,6 @@ import {
   MessageSquare,
   FileCheck,
   X,
-  Sparkles,
 } from "lucide-react";
 
 export type StudentNavKey =
@@ -45,7 +44,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
     { key: "my-courses", label: "My Courses", icon: BookOpen },
     { key: "achievements", label: "Achievements", icon: Award },
     { key: "schedule", label: "Schedule", icon: Calendar },
-    { key: "messages", label: "Messages", icon: MessageSquare, badge: "3" },
+    { key: "messages", label: "Messages", icon: MessageSquare },
     { key: "assignments", label: "Assignments", icon: FileCheck },
   ];
 
@@ -105,17 +104,6 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
             );
           })}
         </nav>
-      </div>
-
-      {/* Sidebar Bottom Banner / Streak Info */}
-      <div className="p-3.5 rounded-2xl bg-gradient-to-br from-emerald-50/80 to-teal-50/40 border border-emerald-100/80 text-emerald-950">
-        <div className="flex items-center gap-2 mb-1">
-          <Sparkles className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-          <span className="text-xs font-bold">Daily Goal Active</span>
-        </div>
-        <p className="text-[11px] text-emerald-700/90 leading-relaxed">
-          Complete 1 more lesson to maintain your streak record.
-        </p>
       </div>
     </div>
   );

@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { ChevronDown, Plus } from "lucide-react";
 import { CalendarViewType, CalendarEvent } from "./types";
+import { EmptyState } from "@/features/course/components/EmptyState";
 
 interface InstitutionCalendarWidgetProps {
   onEventClick?: (event: CalendarEvent) => void;
@@ -10,10 +11,13 @@ interface InstitutionCalendarWidgetProps {
 }
 
 export const InstitutionCalendarWidget: React.FC<InstitutionCalendarWidgetProps> = ({
-  onEventClick,
   onAddEventClick,
 }) => {
-  const [selectedMonth, setSelectedMonth] = useState("January, 2026");
+  // Today's real month — no calendar-event endpoint exists, so there are no
+  // events to show for any month yet.
+  const [selectedMonth, setSelectedMonth] = useState(
+    new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" })
+  );
   const [viewType, setViewType] = useState<CalendarViewType>("Week");
   const [isMonthDropdownOpen, setIsMonthDropdownOpen] = useState(false);
 
@@ -45,97 +49,8 @@ export const InstitutionCalendarWidget: React.FC<InstitutionCalendarWidgetProps>
     "12:00",
   ];
 
-  // Events matching the exact reference image
-  const initialEvents: CalendarEvent[] = [
-    {
-      id: "ev-1",
-      title: "Meeting with Dept Heads",
-      timeSlot: "09:30",
-      day: "Mon",
-      colorType: "blue",
-      description: "Quarterly review of learning programs and faculty resources.",
-      location: "Main Boardroom / Hybrid Room A",
-      attendees: ["Dr. Abebe Bekele", "Sarah Khan", "James O'Connor"],
-    },
-    {
-      id: "ev-2",
-      title: "Send Invitations",
-      timeSlot: "10:30",
-      day: "Mon",
-      colorType: "yellow",
-      description: "Dispatch semester admissions invitations to verified applicants.",
-      location: "Admissions Office",
-    },
-    {
-      id: "ev-3",
-      title: "Print all quizzes",
-      timeSlot: "11:30",
-      day: "Mon",
-      colorType: "purple",
-      description: "Prepare paper copies for Mid-Term Diagnostics.",
-      location: "Academic Print Center",
-    },
-    {
-      id: "ev-4",
-      title: "Print all quizzes",
-      timeSlot: "10:30",
-      day: "Tue",
-      colorType: "purple",
-      description: "Second batch of assessment materials for Grade 9 - 12.",
-      location: "Academic Print Center",
-    },
-    {
-      id: "ev-5",
-      title: "Print all quizzes",
-      timeSlot: "11:00",
-      day: "Wed",
-      colorType: "purple",
-      description: "Specialized evaluations for STEM cohorts.",
-      location: "Academic Print Center",
-    },
-    {
-      id: "ev-6",
-      title: "Send Invitations",
-      timeSlot: "11:30",
-      day: "Wed",
-      colorType: "yellow",
-      description: "Guest lecture invitations to industry educators.",
-      location: "External Relations",
-    },
-    {
-      id: "ev-7",
-      title: "Collect Course Materials",
-      timeSlot: "10:00",
-      day: "Thur",
-      colorType: "cyan",
-      description: "Gather digitized syllabus and laboratory requirements.",
-      location: "Learning Resource Hub",
-    },
-    {
-      id: "ev-8",
-      title: "Collect Course Materials",
-      timeSlot: "12:00",
-      day: "Fri",
-      colorType: "cyan",
-      description: "Finalize curriculum submissions for the upcoming academic cycle.",
-      location: "Faculty Lounge",
-    },
-  ];
-
-  const getEventBadgeClass = (colorType: CalendarEvent["colorType"]) => {
-    switch (colorType) {
-      case "blue":
-        return "bg-[#E0EDFF] text-[#1D4ED8] border-[#BFDBFE]";
-      case "yellow":
-        return "bg-[#FEF3C7] text-[#B45309] border-[#FDE68A]";
-      case "purple":
-        return "bg-[#F3E8FF] text-[#7E22CE] border-[#E9D5FF]";
-      case "cyan":
-        return "bg-[#E0F2FE] text-[#0369A1] border-[#BAE6FD]";
-      default:
-        return "bg-slate-100 text-slate-700 border-slate-200";
-    }
-  };
+  // No calendar-event endpoint exists, so the timetable has no real events.
+  // The grid (months list and time slots) is kept as picker options only.
 
   return (
     <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-xs">
@@ -169,7 +84,7 @@ export const InstitutionCalendarWidget: React.FC<InstitutionCalendarWidgetProps>
                     }}
                     className={`w-full text-left px-3.5 py-1.5 transition-colors ${
                       selectedMonth === m
-                        ? "bg-slate-50 font-bold text-brand-orange"
+                        ? "bg-slate-50 font-bold text-primary-hover"
                         : "text-slate-700 hover:bg-slate-50 font-medium"
                     }`}
                   >
@@ -184,7 +99,7 @@ export const InstitutionCalendarWidget: React.FC<InstitutionCalendarWidgetProps>
             <button
               type="button"
               onClick={onAddEventClick}
-              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-brand-orange hover:bg-orange-50 transition-colors"
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-primary-hover hover:bg-orange-50 transition-colors"
               title="Add schedule slot"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -230,7 +145,7 @@ export const InstitutionCalendarWidget: React.FC<InstitutionCalendarWidgetProps>
             ))}
           </div>
 
-          {/* Time Rows */}
+          {/* Time Rows — no real events exist yet, so every slot is empty */}
           <div className="divide-y divide-slate-100 bg-white">
             {timeSlots.map((time) => (
               <div key={time} className="grid grid-cols-8 min-h-[46px]">
@@ -240,42 +155,27 @@ export const InstitutionCalendarWidget: React.FC<InstitutionCalendarWidgetProps>
                 </div>
 
                 {/* Day cells */}
-                {days.map((day, dIdx) => {
-                  const event = initialEvents.find(
-                    (ev) => ev.timeSlot === time && ev.day === day
-                  );
-
-                  return (
-                    <div
-                      key={day}
-                      className={`relative p-1 flex items-center justify-center transition-colors hover:bg-slate-50/50 ${
-                        dIdx < days.length - 1 ? "border-r border-slate-100" : ""
-                      }`}
-                    >
-                      {event ? (
-                        <button
-                          type="button"
-                          onClick={() => onEventClick && onEventClick(event)}
-                          className={`w-full h-full py-1 px-1.5 rounded-lg border text-[11px] font-medium text-left truncate transition-transform hover:scale-[1.02] active:scale-[0.98] ${getEventBadgeClass(
-                            event.colorType
-                          )}`}
-                          title={`${event.title} (${event.timeSlot})`}
-                        >
-                          <span className="truncate block font-semibold">
-                            {event.title}
-                          </span>
-                        </button>
-                      ) : (
-                        <span className="sr-only">Empty slot</span>
-                      )}
-                    </div>
-                  );
-                })}
+                {days.map((day, dIdx) => (
+                  <div
+                    key={day}
+                    className={`relative p-1 flex items-center justify-center transition-colors hover:bg-slate-50/50 ${
+                      dIdx < days.length - 1 ? "border-r border-slate-100" : ""
+                    }`}
+                  >
+                    <span className="sr-only">Empty slot</span>
+                  </div>
+                ))}
               </div>
             ))}
           </div>
         </div>
       </div>
+
+      <EmptyState
+        title="No events scheduled"
+        description="There are no calendar events for this institution yet. Scheduled events will appear here once calendar scheduling is available."
+        className="py-10"
+      />
     </div>
   );
 };

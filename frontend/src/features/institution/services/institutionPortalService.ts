@@ -41,6 +41,12 @@ export interface InstitutionProfileResponse {
     user_id: string;
     created_at?: string;
     updated_at?: string;
+    user?: {
+      id: string;
+      email: string;
+      first_name?: string;
+      last_name?: string;
+    } | null;
   } | null;
   verification_requests?: Array<{
     id: string;
@@ -185,9 +191,12 @@ export const institutionPortalService = {
    */
   async getMyInstitution(): Promise<InstitutionProfileResponse | null> {
     try {
-      const res = await apiRequest<InstitutionProfileResponse>("/institutions/me", {
-        method: "GET",
-      });
+      const res = await apiRequest<InstitutionProfileResponse>(
+        "/institutions/me",
+        {
+          method: "GET",
+        },
+      );
       return res.data || null;
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 404) {
@@ -203,13 +212,14 @@ export const institutionPortalService = {
    */
   async listMembers(
     institutionId: string,
-    params?: ListMembersParams
+    params?: ListMembersParams,
   ): Promise<ListMembersResponse> {
     const searchParams = new URLSearchParams();
     if (params?.page) searchParams.set("page", String(params.page));
     if (params?.limit) searchParams.set("limit", String(params.limit));
     if (params?.status) searchParams.set("status", params.status);
-    if (params?.membership_type) searchParams.set("membership_type", params.membership_type);
+    if (params?.membership_type)
+      searchParams.set("membership_type", params.membership_type);
     if (params?.role) searchParams.set("role", params.role);
     if (params?.type) searchParams.set("type", params.type);
     if (params?.search) searchParams.set("search", params.search);
@@ -225,21 +235,30 @@ export const institutionPortalService = {
   /**
    * Get all educators (type=educator)
    */
-  async listEducators(institutionId: string, params?: Omit<ListMembersParams, "type">): Promise<ListMembersResponse> {
+  async listEducators(
+    institutionId: string,
+    params?: Omit<ListMembersParams, "type">,
+  ): Promise<ListMembersResponse> {
     return this.listMembers(institutionId, { ...params, type: "educator" });
   },
 
   /**
    * Get all learners (type=learner)
    */
-  async listLearners(institutionId: string, params?: Omit<ListMembersParams, "type">): Promise<ListMembersResponse> {
+  async listLearners(
+    institutionId: string,
+    params?: Omit<ListMembersParams, "type">,
+  ): Promise<ListMembersResponse> {
     return this.listMembers(institutionId, { ...params, type: "learner" });
   },
 
   /**
    * Get all staff/employees (type=employee)
    */
-  async listEmployees(institutionId: string, params?: Omit<ListMembersParams, "type">): Promise<ListMembersResponse> {
+  async listEmployees(
+    institutionId: string,
+    params?: Omit<ListMembersParams, "type">,
+  ): Promise<ListMembersResponse> {
     return this.listMembers(institutionId, { ...params, type: "employee" });
   },
 
@@ -247,10 +266,14 @@ export const institutionPortalService = {
    * Get a single member by ID
    * GET /api/v1/institutions/{institutionId}/members/{memberId}
    */
-  async getMember(institutionId: string, memberId: string): Promise<InstitutionMemberResponse> {
+  async getMember(
+    institutionId: string,
+    memberId: string,
+  ): Promise<InstitutionMemberResponse> {
     const url = `/institutions/${encodeURIComponent(institutionId)}/members/${encodeURIComponent(memberId)}`;
     const res = await apiRequest<InstitutionMemberResponse>(url);
-    if (!res.data) throw new Error(res.error || "Failed to retrieve member details");
+    if (!res.data)
+      throw new Error(res.error || "Failed to retrieve member details");
     return res.data;
   },
 
@@ -262,7 +285,7 @@ export const institutionPortalService = {
     institutionId: string,
     memberId: string,
     status: "active" | "suspended" | "revoked",
-    reason?: string
+    reason?: string,
   ): Promise<void> {
     const url = `/institutions/${encodeURIComponent(institutionId)}/members/${encodeURIComponent(memberId)}/status`;
     const res = await apiRequest(url, {
@@ -279,7 +302,7 @@ export const institutionPortalService = {
   async assignMemberRole(
     institutionId: string,
     memberId: string,
-    roleId: string
+    roleId: string,
   ): Promise<InstitutionMemberResponse> {
     const url = `/institutions/${encodeURIComponent(institutionId)}/members/${encodeURIComponent(memberId)}/roles`;
     const res = await apiRequest<InstitutionMemberResponse>(url, {
@@ -294,10 +317,12 @@ export const institutionPortalService = {
    * Get institution roles
    * GET /api/v1/institutions/{institutionId}/roles
    */
-  async getInstitutionRoles(institutionId: string): Promise<InstitutionRoleResponse[]> {
+  async getInstitutionRoles(
+    institutionId: string,
+  ): Promise<InstitutionRoleResponse[]> {
     const res = await apiRequest<InstitutionRoleResponse[]>(
       `/institutions/${institutionId}/roles`,
-      { method: "GET" }
+      { method: "GET" },
     );
     return res.data || [];
   },
@@ -306,10 +331,12 @@ export const institutionPortalService = {
    * Get institution permissions
    * GET /api/v1/institutions/{institutionId}/permissions
    */
-  async getInstitutionPermissions(institutionId: string): Promise<InstitutionPermissionResponse[]> {
+  async getInstitutionPermissions(
+    institutionId: string,
+  ): Promise<InstitutionPermissionResponse[]> {
     const res = await apiRequest<InstitutionPermissionResponse[]>(
       `/institutions/${institutionId}/permissions`,
-      { method: "GET" }
+      { method: "GET" },
     );
     return res.data || [];
   },
@@ -320,14 +347,17 @@ export const institutionPortalService = {
    */
   async listInvitations(
     institutionId: string,
-    params?: ListInvitationsParams
+    params?: ListInvitationsParams,
   ): Promise<ListInvitationsResponse> {
     const query = new URLSearchParams();
     if (params?.page) query.set("page", params.page.toString());
     if (params?.limit) query.set("limit", params.limit.toString());
-    if (params?.status && params.status !== "all") query.set("status", params.status);
-    if (params?.membership_type && params.membership_type !== "all") query.set("membership_type", params.membership_type);
-    if (params?.role_id && params.role_id !== "all") query.set("role_id", params.role_id);
+    if (params?.status && params.status !== "all")
+      query.set("status", params.status);
+    if (params?.membership_type && params.membership_type !== "all")
+      query.set("membership_type", params.membership_type);
+    if (params?.role_id && params.role_id !== "all")
+      query.set("role_id", params.role_id);
     if (params?.search) query.set("search", params.search);
 
     const qs = query.toString();
@@ -348,14 +378,14 @@ export const institutionPortalService = {
       email: string;
       membership_type?: "employee" | "contractor" | "guest";
       role_id?: string;
-    }
+    },
   ): Promise<InstitutionInvitationResponse> {
     const res = await apiRequest<InstitutionInvitationResponse>(
       `/institutions/${institutionId}/invitations`,
       {
         method: "POST",
         body: JSON.stringify(payload),
-      }
+      },
     );
     return res.data!;
   },
@@ -366,13 +396,13 @@ export const institutionPortalService = {
    */
   async resendInvitation(
     institutionId: string,
-    invitationId: string
+    invitationId: string,
   ): Promise<InstitutionInvitationResponse> {
     const res = await apiRequest<InstitutionInvitationResponse>(
       `/institutions/${institutionId}/invitations/${invitationId}/resend`,
       {
         method: "POST",
-      }
+      },
     );
     return res.data!;
   },
@@ -383,11 +413,14 @@ export const institutionPortalService = {
    */
   async revokeInvitation(
     institutionId: string,
-    invitationId: string
+    invitationId: string,
   ): Promise<void> {
-    await apiRequest(`/institutions/${institutionId}/invitations/${invitationId}/revoke`, {
-      method: "POST",
-    });
+    await apiRequest(
+      `/institutions/${institutionId}/invitations/${invitationId}/revoke`,
+      {
+        method: "POST",
+      },
+    );
   },
 };
 

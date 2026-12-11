@@ -3,6 +3,7 @@
 import React from "react";
 import { Code2, PenTool, Calendar } from "lucide-react";
 import { DeadlineItem } from "../../types/student";
+import { EmptyState } from "@/features/course/components";
 
 interface StudentDeadlinesCardProps {
   deadlines?: DeadlineItem[];
@@ -13,28 +14,37 @@ export const StudentDeadlinesCard: React.FC<StudentDeadlinesCardProps> = ({
   deadlines,
   onDeadlineClick,
 }) => {
-  const defaultDeadlines: DeadlineItem[] = [
-    {
-      id: "deadline-1",
-      title: "React Capstone Project Submission",
-      courseTitle: "Advanced React & TypeScript",
-      dueDate: "May 17, 2026",
-      dueBadge: "Due Soon!",
-      dueBadgeType: "urgent",
-      iconType: "code",
-    },
-    {
-      id: "deadline-2",
-      title: "UX Case Study - Mobile App Design",
-      courseTitle: "UX Design Fundamentals",
-      dueDate: "May 20, 2026",
-      dueBadge: "3d Left",
-      dueBadgeType: "warning",
-      iconType: "design",
-    },
-  ];
+  // No deadline endpoint exists, so there are no real deadlines to show
+  // by default. Only deadlines passed in via props are rendered.
+  const items = deadlines ?? [];
 
-  const items = deadlines || defaultDeadlines;
+  if (items.length === 0) {
+    return (
+      <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-2xs hover:shadow-soft transition-all duration-200 flex flex-col justify-between">
+        <div>
+          {/* Category Header */}
+          <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1">
+            Upcoming
+          </span>
+          <h3 className="text-base font-extrabold text-slate-900 tracking-tight mb-4">
+            Your Deadlines
+          </h3>
+
+          <EmptyState
+            title="No upcoming deadlines"
+            description="You have no assignment or project deadlines right now."
+          />
+        </div>
+
+        <div className="pt-3 mt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+          <span className="flex items-center gap-1.5 text-slate-400">
+            <Calendar className="w-3.5 h-3.5" />
+            <span>Sync with calendar</span>
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-2xs hover:shadow-soft transition-all duration-200 flex flex-col justify-between">

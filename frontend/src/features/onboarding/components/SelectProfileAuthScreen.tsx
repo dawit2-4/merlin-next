@@ -246,7 +246,7 @@ export const SelectProfileAuthScreen: React.FC<SelectProfileAuthScreenProps> = (
     .toUpperCase() || "SP";
 
   return (
-    <div className="min-h-screen w-full bg-white flex flex-col justify-between font-sans selection:bg-[#FF6000] selection:text-white relative overflow-x-hidden">
+    <div className="min-h-screen w-full bg-white flex flex-col justify-between font-sans selection:bg-primary selection:text-on-primary relative overflow-x-hidden">
       {/* Decorative Canvas Background Shapes */}
       <div className="absolute top-1/4 -left-40 w-96 h-96 bg-orange-100/40 rounded-full blur-3xl pointer-events-none -z-0" />
       <div className="absolute bottom-12 -right-32 w-96 h-96 bg-blue-100/30 rounded-full blur-3xl pointer-events-none -z-0" />
@@ -277,7 +277,7 @@ export const SelectProfileAuthScreen: React.FC<SelectProfileAuthScreenProps> = (
       <main className="w-full max-w-5xl mx-auto px-4 py-6 sm:py-10 z-10 flex-1 flex flex-col justify-center">
         {/* Headline & Subtitle */}
         <div className="text-center mb-8 sm:mb-12">
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#FF6000] bg-orange-50 px-3 py-1 rounded-full mb-3 border border-orange-200/60">
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-primary-hover bg-orange-50 px-3 py-1 rounded-full mb-3 border border-orange-200/60">
             <Sparkles className="w-3 h-3" />
             <span>Profile Selection</span>
           </span>
@@ -305,7 +305,7 @@ export const SelectProfileAuthScreen: React.FC<SelectProfileAuthScreenProps> = (
               }`}
             >
               {activeRole === "student" && (
-                <span className="absolute -top-3 right-6 bg-[#FF6000] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-sm">
+                <span className="absolute -top-3 right-6 bg-primary text-on-primary text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-sm">
                   Last Active
                 </span>
               )}
@@ -313,20 +313,20 @@ export const SelectProfileAuthScreen: React.FC<SelectProfileAuthScreenProps> = (
               <div>
                 {/* Header Row */}
                 <div className="flex items-center justify-between mb-4">
-                  <div className="w-14 h-14 rounded-2xl bg-orange-100 flex items-center justify-center text-[#FF6000] font-black text-lg group-hover:scale-105 transition-transform shadow-sm">
+                  <div className="w-14 h-14 rounded-2xl bg-orange-100 flex items-center justify-center text-primary-hover font-black text-lg group-hover:scale-105 transition-transform shadow-sm">
                     {studentInitials}
                   </div>
-                  <div className="w-8 h-8 rounded-full bg-orange-50 flex items-center justify-center text-[#FF6000]">
+                  <div className="w-8 h-8 rounded-full bg-orange-50 flex items-center justify-center text-primary-hover">
                     <GraduationCap className="w-4 h-4" />
                   </div>
                 </div>
 
                 {/* Title & Info */}
-                <h2 className="text-lg font-bold text-slate-900 group-hover:text-[#FF6000] transition-colors">
+                <h2 className="text-lg font-bold text-slate-900 group-hover:text-primary-hover transition-colors">
                   {studentName}
                 </h2>
                 <div className="flex items-center gap-1.5 mt-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#FF6000] bg-orange-50 px-2 py-0.5 rounded-full">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-primary-hover bg-orange-50 px-2 py-0.5 rounded-full">
                     Student
                   </span>
                   <span className="text-xs text-slate-500 font-medium">{studentGrade}</span>
@@ -342,7 +342,7 @@ export const SelectProfileAuthScreen: React.FC<SelectProfileAuthScreenProps> = (
                 <button
                   type="button"
                   disabled={selectingRole !== null}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#FF6000] group-hover:bg-[#E85500] text-white font-semibold text-xs shadow-md shadow-orange-500/20 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full py-2.5 px-4 rounded-xl bg-primary group-hover:bg-primary-hover text-on-primary font-semibold text-xs shadow-md shadow-orange-500/20 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <span>
                     {selectingRole === "student" ? "Entering..." : "Student Dashboard"}
@@ -374,7 +374,7 @@ export const SelectProfileAuthScreen: React.FC<SelectProfileAuthScreenProps> = (
                 <button
                   type="button"
                   onClick={() => handleCreateProfile("student")}
-                  className="w-full py-2.5 px-4 rounded-xl border-2 border-[#FF6000] hover:bg-[#FF6000] text-[#FF6000] hover:text-white font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full py-2.5 px-4 rounded-xl border-2 border-[#FF6000] hover:bg-primary-hover text-primary-hover hover:text-on-primary-hover font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Create Student Profile</span>

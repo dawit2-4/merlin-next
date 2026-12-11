@@ -11,6 +11,8 @@ export const STORAGE_KEYS = {
   REMEMBER_ME: "adadinext_remember_me",
   REMEMBERED_EMAIL: "adadinext_remembered_email",
   ACTIVE_ROLE: "adadinext_active_role",
+  SELECTED_PATH: "adadinext_selected_path",
+  LANGUAGE: "adadinext_language",
   SELECTED_ROLE: "adadinext_selected_role",
   PENDING_EMAIL: "adadinext_pending_email",
   PENDING_PHONE: "adadinext_pending_phone",

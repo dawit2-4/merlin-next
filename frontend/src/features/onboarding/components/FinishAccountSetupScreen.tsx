@@ -22,6 +22,7 @@ import { Logo } from "@/components/shared/Logo";
 import { authService, CreateLearnerProfilePayload } from "@/features/auth/services/authService";
 import { institutionService } from "@/features/institution/services/institutionService";
 import { getRequiredCertificate } from "@/utils/verification";
+import { isValidDateOfBirth } from "@/utils/dateOfBirth";
 import { InstitutionOnboardingModal } from "@/features/institution/components/InstitutionOnboardingModal";
 
 export type ProfileRole = "student" | "parent" | "educator" | "institution_representative";
@@ -95,19 +96,24 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
   const [modalInstId, setModalInstId] = useState<string>("");
 
   // Form Fields (inspired by finish_profile.webp)
-  const [firstName, setFirstName] = useState("Sarah");
-  const [lastName, setLastName] = useState("Parker");
-  const [gradeLevel, setGradeLevel] = useState("Grade 6");
-  const [parentRelation, setParentRelation] = useState("Mother");
-  const [educatorSubject, setEducatorSubject] = useState("Mathematics");
-  const [repTitle, setRepTitle] = useState("Principal / Head of Institution");
-  const [cityAddress, setCityAddress] = useState("Addis Ababa");
-  const [postalCode, setPostalCode] = useState("1000");
+  // All fields start empty: no invented personal data may be submitted
+  // if the user does not fill the form in.
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [gradeLevel, setGradeLevel] = useState("");
+  const [parentRelation, setParentRelation] = useState("");
+  const [educatorSubject, setEducatorSubject] = useState("");
+  const [repTitle, setRepTitle] = useState("");
+  const [cityAddress, setCityAddress] = useState("");
+  const [postalCode, setPostalCode] = useState("");
 
   // Date of Birth: MM / DD / YYYY (matching finish_profile.webp)
-  const [birthMonth, setBirthMonth] = useState("05");
-  const [birthDay, setBirthDay] = useState("18");
-  const [birthYear, setBirthYear] = useState("2012");
+  // Starts blank — no fake or default date. It is required for a learner
+  // profile: the backend rejects createLearnerProfile without it
+  // (binding:"required"), so submit is blocked until a real date is entered.
+  const [birthMonth, setBirthMonth] = useState("");
+  const [birthDay, setBirthDay] = useState("");
+  const [birthYear, setBirthYear] = useState("");
 
   const [selectedInterests, setSelectedInterests] = useState<string[]>([
     "Mathematics",
@@ -245,6 +251,32 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
         }
       }
 
+      // Prefill from the signed-in user's real learner profile, if one
+      // exists — never from invented defaults. The stored session is
+      // applied first, then refreshed from authService.getUser(); the
+      // refresh only fills fields that are still empty, so it can never
+      // overwrite something the user has typed.
+      const applyLearnerProfile = (lp?: {
+        first_name?: string;
+        last_name?: string;
+        grade_level?: string;
+      } | null) => {
+        if (!lp) return;
+        if (lp.first_name) setFirstName((prev) => prev || lp.first_name || "");
+        if (lp.last_name) setLastName((prev) => prev || lp.last_name || "");
+        if (lp.grade_level) setGradeLevel((prev) => prev || lp.grade_level || "");
+      };
+      const storedUser = authService.getStoredSession().user;
+      applyLearnerProfile(storedUser?.learner_profile);
+      if (storedUser?.id) {
+        authService
+          .getUser(storedUser.id)
+          .then((refreshed) => applyLearnerProfile(refreshed?.learner_profile))
+          .catch(() => {
+            // Profile refresh is best-effort; stored values (if any) stand.
+          });
+      }
+
       const savedName = localStorage.getItem("adadinext_student_name");
       if (savedName) {
         const parts = savedName.trim().split(" ");
@@ -308,6 +340,46 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
       return;
     }
 
+    if (selectedRole === "student" && !gradeLevel) {
+      setError("Please select your grade level.");
+      return;
+    }
+    if (selectedRole === "parent" && !parentRelation) {
+      setError("Please select your relationship to the learner.");
+      return;
+    }
+    if (selectedRole === "educator" && !educatorSubject) {
+      setError("Please select your primary teaching specialty.");
+      return;
+    }
+
+    // Date of birth is required for a learner profile: the backend
+    // rejects createLearnerProfile without it (binding:"required"), so a
+    // blank or partial date blocks submit. For other roles it stays
+    // optional, but a partial or invalid date still blocks submit — never
+    // an invented fallback year/month/day.
+    const dobParts = [birthMonth.trim(), birthDay.trim(), birthYear.trim()];
+    const dobFilledCount = dobParts.filter(Boolean).length;
+    let dobFormatted: string | undefined;
+    if (selectedRole === "student" && dobFilledCount === 0) {
+      setError("Please enter your date of birth.");
+      return;
+    }
+    if (dobFilledCount > 0) {
+      if (dobFilledCount < 3) {
+        setError("Please complete your date of birth.");
+        return;
+      }
+      if (
+        birthYear.trim().length !== 4 ||
+        !isValidDateOfBirth(Number(birthYear), Number(birthMonth), Number(birthDay))
+      ) {
+        setError("Please enter a valid date of birth.");
+        return;
+      }
+      dobFormatted = `${birthYear.trim()}-${birthMonth.trim().padStart(2, "0")}-${birthDay.trim().padStart(2, "0")}`;
+    }
+
     if (selectedRole === "institution_representative") {
       if (!cityAddress.trim()) {
         setError("Please enter your city address / location.");
@@ -330,7 +402,6 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
 
     try {
       const fullName = `${firstName.trim()} ${lastName.trim()}`;
-      const dobFormatted = `${birthYear.trim() || "2012"}-${(birthMonth.trim() || "01").padStart(2, "0")}-${(birthDay.trim() || "01").padStart(2, "0")}`;
 
       const session = authService.getStoredSession();
       let currentUser = session.user;
@@ -444,6 +515,14 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
       if (currentUser?.id) {
         try {
           if (selectedRole === "student") {
+            // date_of_birth is guaranteed present here: validation above
+            // blocks submit for learners without a complete, valid date,
+            // so the payload satisfies CreateLearnerProfilePayload and no
+            // cast is needed.
+            if (!dobFormatted) {
+              setError("Please enter your date of birth.");
+              return;
+            }
             const payload: CreateLearnerProfilePayload = {
               first_name: firstName.trim(),
               last_name: lastName.trim(),
@@ -454,18 +533,24 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
               verification_document_name: docName,
               verification_document_type: docType || getRequiredCertificate(gradeLevel).certificateName,
             };
-            const created = await authService.createLearnerProfile(currentUser.id, payload);
+            const created = await authService.createLearnerProfile(
+              currentUser.id,
+              payload
+            );
             if (currentUser) {
               currentUser.learner_profile = created;
               localStorage.setItem("adadinext_user", JSON.stringify(currentUser));
             }
           } else if (selectedRole === "educator") {
+            // No invented bio or experience: bio is omitted (optional in
+            // the payload type) and years_of_experience is sent as 0
+            // because the payload type requires a number — 0 means
+            // "not provided", never a fabricated 3 years.
             const created = await authService.createEducatorProfile(currentUser.id, {
               display_name: fullName,
               headline: educatorSubject,
-              bio: `${educatorSubject} teacher`,
               qualification_summary: educatorSubject,
-              years_of_experience: 3,
+              years_of_experience: 0,
             });
             if (currentUser) {
               currentUser.educator_profile = created;
@@ -479,13 +564,25 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
             }
           }
 
-          // Refresh user data from backend
-          const refreshed = await authService.getUser(currentUser.id);
-          if (refreshed) {
-            localStorage.setItem("adadinext_user", JSON.stringify(refreshed));
+          // Refresh user data from backend (best-effort: the profile was
+          // already saved, so a failed refresh must not block success).
+          try {
+            const refreshed = await authService.getUser(currentUser.id);
+            if (refreshed) {
+              localStorage.setItem("adadinext_user", JSON.stringify(refreshed));
+            }
+          } catch {
+            // Keep the locally saved profile; it refreshes on next load.
           }
         } catch (apiErr: unknown) {
-          console.error("Profile creation error on backend:", apiErr);
+          // A failed profile save must not look like success: show an
+          // honest error and stop here — no success message, no redirect.
+          const msg =
+            apiErr instanceof Error
+              ? apiErr.message
+              : "Failed to save your profile. Please try again.";
+          setError(msg);
+          return;
         }
       }
 
@@ -511,7 +608,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
   };
 
   return (
-    <div className="min-h-screen w-full bg-white flex flex-col justify-between font-sans selection:bg-[#FF6000] selection:text-white relative overflow-x-hidden">
+    <div className="min-h-screen w-full bg-white flex flex-col justify-between font-sans selection:bg-primary selection:text-on-primary relative overflow-x-hidden">
       {/* Decorative Soft Canvas Shapes (matching finish_profile.webp) */}
       <div className="absolute top-1/4 -left-40 w-96 h-96 bg-orange-100/40 rounded-full blur-3xl pointer-events-none -z-0" />
       <div className="absolute bottom-12 -right-32 w-96 h-96 bg-blue-100/30 rounded-full blur-3xl pointer-events-none -z-0" />
@@ -542,7 +639,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
         <div className="hidden xl:block absolute -left-20 top-24 pointer-events-none select-none animate-in fade-in slide-in-from-left-6 duration-700">
           <div className="w-48 bg-white/90 backdrop-blur-sm rounded-2xl p-4 shadow-xl shadow-slate-200/60 border border-slate-100/90 transform -rotate-3 hover:rotate-0 transition-transform">
             <div className="flex items-center gap-2 mb-3">
-              <div className="w-6 h-6 rounded-lg bg-orange-100 flex items-center justify-center text-[#FF6000]">
+              <div className="w-6 h-6 rounded-lg bg-orange-100 flex items-center justify-center text-primary-hover">
                 <Sparkles className="w-3.5 h-3.5" />
               </div>
               <span className="text-[11px] font-bold text-slate-700">Learning Path</span>
@@ -565,7 +662,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
           <div className="w-48 bg-white/90 backdrop-blur-sm rounded-2xl p-4 shadow-xl shadow-slate-200/60 border border-slate-100/90 transform rotate-3 hover:rotate-0 transition-transform">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-bold text-slate-700">Progress Score</span>
-              <span className="text-[10px] font-bold text-[#FF6000] bg-orange-50 px-2 py-0.5 rounded-full">94%</span>
+              <span className="text-[10px] font-bold text-primary-hover bg-orange-50 px-2 py-0.5 rounded-full">94%</span>
             </div>
             {/* Donut Chart SVG matching the circular ring in image */}
             <div className="relative w-20 h-20 mx-auto my-2 flex items-center justify-center">
@@ -593,7 +690,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                   strokeLinecap="round"
                 />
               </svg>
-              <GraduationCap className="w-6 h-6 text-[#FF6000] absolute" />
+              <GraduationCap className="w-6 h-6 text-primary-hover absolute" />
             </div>
             <p className="text-[9px] text-slate-400 text-center">Interactive Mastery</p>
           </div>
@@ -622,7 +719,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
             <div className="flex items-center gap-2">
               <User
                 className={`w-4 h-4 transition-colors ${
-                  step === 1 ? "text-[#FF6000]" : "text-emerald-500"
+                  step === 1 ? "text-primary-hover" : "text-emerald-500"
                 }`}
               />
               <span
@@ -657,7 +754,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
             <div className="flex items-center gap-2">
               <SlidersHorizontal
                 className={`w-4 h-4 transition-colors ${
-                  step === 2 ? "text-[#FF6000]" : "text-slate-400"
+                  step === 2 ? "text-primary-hover" : "text-slate-400"
                 }`}
               />
               <span
@@ -720,13 +817,13 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                   }`}
                 >
                   <div className="flex items-center gap-3.5">
-                    <div className="w-12 h-12 rounded-2xl bg-orange-100 text-[#FF6000] flex items-center justify-center flex-shrink-0 shadow-sm">
+                    <div className="w-12 h-12 rounded-2xl bg-orange-100 text-primary-hover flex items-center justify-center flex-shrink-0 shadow-sm">
                       <GraduationCap className="w-6 h-6" />
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
                         <h3 className="text-sm font-bold text-slate-900">Student</h3>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#FF6000] bg-orange-100/70 px-2 py-0.5 rounded-full">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-primary-hover bg-orange-100/70 px-2 py-0.5 rounded-full">
                           Learner
                         </span>
                       </div>
@@ -871,7 +968,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                 <button
                   type="button"
                   onClick={handleNextStep}
-                  className="w-full max-w-[240px] py-3.5 sm:py-4 px-8 rounded-2xl bg-[#FF6000] hover:bg-[#E85500] active:scale-[0.99] text-white font-semibold text-sm sm:text-base shadow-lg shadow-orange-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full max-w-[240px] py-3.5 sm:py-4 px-8 rounded-2xl bg-primary hover:bg-primary-hover active:scale-[0.99] text-on-primary font-semibold text-sm sm:text-base shadow-lg shadow-orange-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <span>Next Step</span>
                   <ArrowRight className="w-4 h-4" />
@@ -928,6 +1025,9 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                           onChange={(e) => setGradeLevel(e.target.value)}
                           className="w-full text-sm font-semibold text-slate-900 bg-transparent outline-none appearance-none cursor-pointer pr-8"
                         >
+                          <option value="" disabled>
+                            Select grade level
+                          </option>
                           {GRADE_LEVELS.map((g) => (
                             <option key={g} value={g}>
                               {g}
@@ -950,6 +1050,9 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                           onChange={(e) => setParentRelation(e.target.value)}
                           className="w-full text-sm font-semibold text-slate-900 bg-transparent outline-none appearance-none cursor-pointer pr-8"
                         >
+                          <option value="" disabled>
+                            Select relationship
+                          </option>
                           {PARENT_RELATIONS.map((r) => (
                             <option key={r} value={r}>
                               {r}
@@ -972,6 +1075,9 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                           onChange={(e) => setEducatorSubject(e.target.value)}
                           className="w-full text-sm font-semibold text-slate-900 bg-transparent outline-none appearance-none cursor-pointer pr-8"
                         >
+                          <option value="" disabled>
+                            Select teaching specialty
+                          </option>
                           {EDUCATOR_SUBJECTS.map((s) => (
                             <option key={s} value={s}>
                               {s}
@@ -994,6 +1100,9 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                           onChange={(e) => setRepTitle(e.target.value)}
                           className="w-full text-sm font-semibold text-slate-900 bg-transparent outline-none appearance-none cursor-pointer pr-8"
                         >
+                          <option value="" disabled>
+                            Select title / position
+                          </option>
                           {REPRESENTATIVE_TITLES.map((t) => (
                             <option key={t} value={t}>
                               {t}
@@ -1099,6 +1208,9 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <label className="text-[11px] font-semibold text-slate-500">
                       Date of Birth:
+                      {selectedRole === "student" && (
+                        <span className="text-red-500 ml-0.5">*</span>
+                      )}
                     </label>
                     <div className="flex items-center gap-2">
                       <div className="flex items-center gap-1">
@@ -1158,7 +1270,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                           onClick={() => toggleInterest(interest)}
                           className={`text-xs px-3 py-1.5 rounded-full font-medium transition-all cursor-pointer ${
                             isSelected
-                              ? "bg-[#FF6000] text-white shadow-sm shadow-orange-500/20 font-semibold"
+                              ? "bg-primary text-on-primary shadow-sm shadow-orange-500/20 font-semibold"
                               : "bg-slate-100 hover:bg-slate-200/80 text-slate-600"
                           }`}
                         >
@@ -1184,7 +1296,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                 <button
                   type="submit"
                   disabled={loading}
-                  className="py-3.5 px-8 rounded-2xl bg-[#FF6000] hover:bg-[#E85500] active:scale-[0.99] disabled:bg-orange-300 text-white font-semibold text-sm shadow-lg shadow-orange-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="py-3.5 px-8 rounded-2xl bg-primary hover:bg-primary-hover active:scale-[0.99] disabled:bg-orange-300 text-on-primary font-semibold text-sm shadow-lg shadow-orange-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <span>
                     {loading

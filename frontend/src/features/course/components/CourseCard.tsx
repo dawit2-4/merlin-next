@@ -12,14 +12,24 @@ import {
   Star,
   FileText,
   Archive,
-  Heart,
   Share2,
-  GraduationCap,
   Sparkles,
+  Undo2,
+  Trash2,
+  Building2,
 } from "lucide-react";
 
 import { cn } from "@/utils/cn";
 import type { Course } from "@/types/course";
+import {
+  isCourseEditable,
+  isCourseUnderReview,
+} from "@/types/course";
+import { getCourseCoverImage } from "../courseCoverImages";
+import {
+  getProviderTypeLabel,
+  getSkillsStageAgeRange,
+} from "../educatorCourse";
 import { ROUTES } from "@/constants/routes";
 import { StatusBadge, StatusDot } from "./StatusBadge";
 import { LevelBadge } from "./LevelBadge";
@@ -33,9 +43,15 @@ import {
 interface CourseCardProps {
   course: Course;
   educatorName?: string;
+  institutionName?: string;
   variant?: "default" | "compact" | "featured";
   showManageButton?: boolean;
   showActions?: boolean;
+  /** Educator lifecycle actions (My Courses). Only shown where the
+      backend rules allow them; the caller confirms + calls the API. */
+  onArchive?: (course: Course) => void;
+  onDelete?: (course: Course) => void;
+  onWithdraw?: (course: Course) => void;
 
   thumbnailUrl?: string;
   categoryName?: string;
@@ -49,10 +65,10 @@ interface CourseCardProps {
 }
 
 const baseClasses =
-  "group relative flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden transition-all duration-300";
+  "group relative flex flex-col bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 rounded-[12px] overflow-hidden transition-all duration-300";
 
 const orangeButton =
-  "bg-gradient-to-r from-[#FF6000] to-[#E85500] hover:from-[#E85500] hover:to-[#D94C00] text-white shadow-sm shadow-orange-500/20";
+  "bg-[#FF7A00] hover:bg-[#FF8C1A] text-[#1E293B] shadow-sm";
 
 const neutralButton =
   "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700";
@@ -60,9 +76,13 @@ const neutralButton =
 export const CourseCard: React.FC<CourseCardProps> = ({
   course,
   educatorName,
+  institutionName,
   variant = "default",
   showManageButton = false,
   showActions = true,
+  onArchive,
+  onDelete,
+  onWithdraw,
   thumbnailUrl,
   categoryName,
   modulesCount = 0,
@@ -74,7 +94,6 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   reviewsCount,
 }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const [isWishlisted, setIsWishlisted] = useState(false);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -84,7 +103,27 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   const educatorInitials = getInitials(educatorName || "Educator");
   const updatedAgo = formatDistanceToNow(course.updated_at);
 
-  const detailUrl = ROUTES.COURSE_DETAIL(course.id);
+  // Cover image: a real uploaded cover (thumbnailUrl) always wins;
+  // otherwise a deterministic AI cover is chosen by keyword, then by
+  // Skills stage. When the image fails to load, the honest tint
+  // placeholder below shows instead — no broken image is ever rendered.
+  const [coverFailed, setCoverFailed] = useState(false);
+  const aiCoverImage = getCourseCoverImage(course);
+  const coverImage = coverFailed
+    ? undefined
+    : (thumbnailUrl ?? aiCoverImage ?? undefined);
+
+  // Age range and provider chips — shown only when the course actually
+  // carries the value; a missing stage or provider shows no chip.
+  const ageRangeLabel = getSkillsStageAgeRange(course.skills_stage);
+  const providerLabel = getProviderTypeLabel(course.provider_type);
+
+  // Published courses use the public detail page. Unpublished courses
+  // 404 on the public detail route (server-rendered, no auth token), so
+  // their cards link to the authorized preview route instead.
+  const detailUrl = isPublished
+    ? ROUTES.COURSE_DETAIL(course.id)
+    : ROUTES.COURSE_PREVIEW(course.id);
 
   // Close the dropdown when clicking outside.
   useEffect(() => {
@@ -114,8 +153,15 @@ export const CourseCard: React.FC<CourseCardProps> = ({
     };
   }, [isDropdownOpen]);
 
-  // Stable visual fallback based on the course title.
-  const titleSeed = course.title?.charCodeAt(0) || 0;
+  // Stable visual fallback based on the full course title (hashing the
+  // whole title spreads courses across the tints; the first character
+  // alone clustered almost everything into a few tints). Still an
+  // honest placeholder: no cover-image URL exists in the API, so no
+  // real imagery is faked here.
+  const titleSeed = Array.from(course.title ?? "").reduce(
+    (acc, ch) => (acc * 31 + ch.charCodeAt(0)) >>> 0,
+    7,
+  );
 
   const fallbackThemes = [
     {
@@ -150,10 +196,12 @@ export const CourseCard: React.FC<CourseCardProps> = ({
     heightClass,
     iconSize = "h-12 w-12",
     imageSizes,
+    showPricePill = false,
   }: {
     heightClass: string;
     iconSize?: string;
     imageSizes?: string;
+    showPricePill?: boolean;
   }) => (
     <div
       className={cn(
@@ -161,12 +209,13 @@ export const CourseCard: React.FC<CourseCardProps> = ({
         heightClass,
       )}
     >
-      {thumbnailUrl ? (
+      {coverImage ? (
         <Image
-          src={thumbnailUrl}
+          src={coverImage}
           alt={`${course.title} course thumbnail`}
           fill
           className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+          onError={() => setCoverFailed(true)}
           sizes={
             imageSizes ||
             "(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
@@ -182,12 +231,12 @@ export const CourseCard: React.FC<CourseCardProps> = ({
         >
           <div className="absolute inset-0 bg-gradient-to-t from-black/[0.04] to-transparent" />
 
-          <div className="relative flex flex-col items-center gap-2">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/40 bg-white/40 shadow-sm backdrop-blur-sm dark:border-white/10 dark:bg-slate-900/30">
+          <div className="relative flex flex-col items-center gap-2.5">
+            <div className="flex h-20 w-20 items-center justify-center rounded-2xl border border-white/40 bg-white/40 shadow-sm backdrop-blur-sm dark:border-white/10 dark:bg-slate-900/30">
               <BookOpen className={cn(iconSize, theme.foreground)} />
             </div>
 
-            <span className="max-w-[80%] text-center text-xs font-semibold tracking-wide text-slate-500/80 dark:text-slate-400/80 line-clamp-1">
+            <span className="max-w-[80%] text-center text-xs font-bold tracking-wide text-slate-600/90 dark:text-slate-300/90 line-clamp-1">
               {categoryName || "Learning"}
             </span>
           </div>
@@ -195,7 +244,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
       )}
 
       {/* Image contrast overlay */}
-      {thumbnailUrl && (
+      {coverImage && (
         <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-black/10 pointer-events-none" />
       )}
 
@@ -207,9 +256,31 @@ export const CourseCard: React.FC<CourseCardProps> = ({
 
       {/* Category */}
       {categoryName && (
-        <div className="absolute bottom-3 left-3 z-10 max-w-[calc(100%-24px)]">
-          <span className="inline-flex max-w-full items-center rounded-lg border border-white/20 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-sm backdrop-blur-md dark:bg-slate-900/90 dark:text-slate-200">
+        <div
+          className={cn(
+            "absolute bottom-3 left-3 z-10",
+            showPricePill
+              ? "max-w-[calc(100%-116px)]"
+              : "max-w-[calc(100%-24px)]",
+          )}
+        >  <span className="inline-flex max-w-full items-center rounded-lg border border-white/20 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-sm backdrop-blur-md dark:bg-slate-900/90 dark:text-slate-200">
             <span className="truncate">{categoryName}</span>
+          </span>
+        </div>
+      )}
+
+      {/* Price at a glance — real price from the course, never invented */}
+      {showPricePill && (
+        <div className="absolute bottom-3 right-3 z-10">
+          <span
+            className={cn(
+              "inline-flex items-center rounded-full px-3 py-1 text-xs font-bold shadow-sm",
+              priceText === "Free"
+                ? "bg-emerald-600 text-white"
+                : "bg-white/95 text-slate-900 dark:bg-slate-900/95 dark:text-white",
+            )}
+          >
+            {priceText}
           </span>
         </div>
       )}
@@ -262,7 +333,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
       ) : (
         <span
           className={cn(
-            "flex shrink-0 items-center justify-center rounded-full bg-orange-50 font-bold text-orange-600 dark:bg-orange-950/40 dark:text-orange-400",
+            "flex shrink-0 items-center justify-center rounded-full bg-[#FFF7ED] font-bold text-[#C2410C] dark:bg-orange-950/40 dark:text-orange-400",
             `h-${avatarSize} w-${avatarSize}`,
             avatarSize <= 6 ? "text-[9px]" : "text-xs",
           )}
@@ -284,6 +355,16 @@ export const CourseCard: React.FC<CourseCardProps> = ({
       </div>
     </div>
   );
+
+  const Institution = () => {
+    if (!institutionName) return null;
+    return (
+      <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+        <Building2 className="h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">{institutionName}</span>
+      </p>
+    );
+  };
 
   const MetaItem = ({
     icon: Icon,
@@ -326,32 +407,27 @@ export const CourseCard: React.FC<CourseCardProps> = ({
     </div>
   );
 
-  const WishlistButton = ({ size = "h-9 w-9" }: { size?: string }) => (
-    <button
-      type="button"
-      onClick={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        setIsWishlisted((previous) => !previous);
-      }}
-      className={cn(
-        "flex items-center justify-center rounded-full backdrop-blur-md transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2",
-        size,
-        isWishlisted
-          ? "bg-rose-500 text-white shadow-lg shadow-rose-500/20"
-          : "bg-white/90 text-slate-600 hover:bg-rose-50 hover:text-rose-500 dark:bg-slate-900/90 dark:text-slate-300 dark:hover:bg-rose-950/50",
-      )}
-      aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
-      aria-pressed={isWishlisted}
-    >
-      <Heart
-        className={cn(
-          "h-4 w-4 transition-transform",
-          isWishlisted && "scale-110 fill-current",
+  // Age range (from the Skills stage) and provider chips. Shown only
+  // when the course carries the value; nothing is invented here.
+  const CourseChips = () => {
+    if (!ageRangeLabel && !providerLabel) return null;
+
+    return (
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        {ageRangeLabel && (
+          <span className="inline-flex items-center rounded-full bg-[#FFEDD5] px-2.5 py-0.5 text-[11px] font-semibold text-[#9A3412] dark:bg-orange-950/40 dark:text-orange-300">
+            {ageRangeLabel}
+          </span>
         )}
-      />
-    </button>
-  );
+
+        {providerLabel && (
+          <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            {providerLabel}
+          </span>
+        )}
+      </div>
+    );
+  };
 
   const ShareButton = ({ size = "h-9 w-9" }: { size?: string }) => {
     const handleShare = async (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -396,6 +472,22 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   const OwnerMenu = () => {
     if (!showManageButton || !showActions) return null;
 
+    // Lifecycle actions follow the backend rules: withdraw only while
+    // awaiting review; delete only for draft / revision_required /
+    // rejected (the backend also blocks it when enrollments exist, and
+    // the caller surfaces that message); archive for any non-archived
+    // course except drafts and awaiting-review ones.
+    const canWithdraw = isCourseUnderReview(course.status);
+    const canDelete =
+      course.status === "draft" ||
+      course.status === "revision_required" ||
+      course.status === "rejected";
+    const canArchive =
+      course.status !== "archived" &&
+      course.status !== "draft" &&
+      !isCourseUnderReview(course.status);
+    const canEditDetails = isCourseEditable(course.status);
+
     return (
       <div className="relative" ref={dropdownRef}>
         <button
@@ -424,27 +516,66 @@ export const CourseCard: React.FC<CourseCardProps> = ({
               Manage Course
             </Link>
 
-            <Link
-              href={ROUTES.EDUCATOR_COURSE_EDIT(course.id)}
-              className="flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-slate-700 transition-colors hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-700"
-              role="menuitem"
-              onClick={() => setIsDropdownOpen(false)}
-            >
-              <FileText className="h-4 w-4" />
-              Edit Details
-            </Link>
+            {canEditDetails && (
+              <Link
+                href={ROUTES.EDUCATOR_COURSE_EDIT(course.id)}
+                className="flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-slate-700 transition-colors hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-700"
+                role="menuitem"
+                onClick={() => setIsDropdownOpen(false)}
+              >
+                <FileText className="h-4 w-4" />
+                Edit Details
+              </Link>
+            )}
 
-            <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
+            {(canWithdraw || canArchive || canDelete) && (
+              <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
+            )}
 
-            <button
-              type="button"
-              className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm text-amber-600 transition-colors hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/20"
-              role="menuitem"
-              onClick={() => setIsDropdownOpen(false)}
-            >
-              <Archive className="h-4 w-4" />
-              Archive
-            </button>
+            {canWithdraw && onWithdraw && (
+              <button
+                type="button"
+                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm text-amber-600 transition-colors hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/20"
+                role="menuitem"
+                onClick={() => {
+                  setIsDropdownOpen(false);
+                  onWithdraw(course);
+                }}
+              >
+                <Undo2 className="h-4 w-4" />
+                Withdraw from review
+              </button>
+            )}
+
+            {canArchive && onArchive && (
+              <button
+                type="button"
+                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm text-amber-600 transition-colors hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/20"
+                role="menuitem"
+                onClick={() => {
+                  setIsDropdownOpen(false);
+                  onArchive(course);
+                }}
+              >
+                <Archive className="h-4 w-4" />
+                Archive
+              </button>
+            )}
+
+            {canDelete && onDelete && (
+              <button
+                type="button"
+                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/20"
+                role="menuitem"
+                onClick={() => {
+                  setIsDropdownOpen(false);
+                  onDelete(course);
+                }}
+              >
+                <Trash2 className="h-4 w-4" />
+                Delete
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -489,13 +620,14 @@ export const CourseCard: React.FC<CourseCardProps> = ({
           className="flex min-w-0 flex-1 items-center gap-3 p-3 sm:gap-4 sm:p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-500"
         >
           <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl sm:h-24 sm:w-24">
-            {thumbnailUrl ? (
+            {coverImage ? (
               <Image
-                src={thumbnailUrl}
+                src={coverImage}
                 alt=""
                 fill
                 sizes="96px"
                 className="object-cover transition-transform duration-300 group-hover:scale-105"
+                onError={() => setCoverFailed(true)}
               />
             ) : (
               <div
@@ -515,7 +647,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
 
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
-              <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 transition-colors group-hover:text-[#FF6000] dark:text-white">
+              <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 transition-colors group-hover:text-[#C2410C] dark:text-white">
                 {course.title}
               </h3>
 
@@ -529,6 +661,12 @@ export const CourseCard: React.FC<CourseCardProps> = ({
             </p>
 
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              {ageRangeLabel && (
+                <span className="text-xs font-semibold text-[#9A3412] dark:text-orange-300">
+                  {ageRangeLabel}
+                </span>
+              )}
+
               {modulesCount > 0 && (
                 <MetaItem icon={BookOpen}>
                   {modulesCount} {modulesCount === 1 ? "module" : "modules"}
@@ -548,7 +686,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
 
         <div className="hidden shrink-0 flex-col items-center justify-center gap-2 border-l border-slate-100 px-3 dark:border-slate-800 sm:flex">
           <LevelBadge level={course.level} size="xs" variant="soft" />
-          <ArrowRight className="h-4 w-4 text-[#FF6000]" />
+          <ArrowRight className="h-4 w-4 text-[#C2410C]" />
         </div>
       </article>
     );
@@ -563,14 +701,13 @@ export const CourseCard: React.FC<CourseCardProps> = ({
       <article
         className={cn(
           baseClasses,
-          "rounded-3xl shadow-sm hover:-translate-y-1 hover:border-slate-300 hover:shadow-xl dark:hover:border-slate-700",
+          "shadow-sm hover:-translate-y-1 hover:border-slate-300 hover:shadow-xl dark:hover:border-slate-700",
         )}
       >
         <div className="relative">
           <Thumbnail heightClass="h-56 sm:h-64" iconSize="h-14 w-14" />
 
           <div className="absolute right-3 top-3 z-10 flex flex-col gap-2">
-            <WishlistButton />
             <ShareButton />
           </div>
 
@@ -586,7 +723,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
 
         <div className="flex flex-1 flex-col p-5 sm:p-6">
           <div className="mb-3 flex items-start justify-between gap-3">
-            <h3 className="line-clamp-2 text-xl font-bold leading-snug text-slate-900 transition-colors group-hover:text-[#FF6000] dark:text-white">
+            <h3 className="line-clamp-2 text-xl font-bold leading-snug text-slate-900 transition-colors group-hover:text-[#C2410C] dark:text-white">
               {course.title}
             </h3>
 
@@ -596,6 +733,8 @@ export const CourseCard: React.FC<CourseCardProps> = ({
           <p className="mb-5 line-clamp-3 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
             {description}
           </p>
+
+          <CourseChips />
 
           <CourseMeta />
 
@@ -613,6 +752,8 @@ export const CourseCard: React.FC<CourseCardProps> = ({
               </p>
             </div>
           </div>
+
+          <Institution />
 
           {updatedAgo && (
             <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
@@ -643,17 +784,16 @@ export const CourseCard: React.FC<CourseCardProps> = ({
       )}
     >
       <div className="relative">
-        <Thumbnail heightClass="h-44 sm:h-48" />
+        <Thumbnail heightClass="h-48 sm:h-52" showPricePill />
 
         <div className="absolute right-2.5 top-2.5 z-10 flex flex-col gap-1.5">
-          <WishlistButton size="h-8 w-8" />
           <ShareButton size="h-8 w-8" />
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col p-4 sm:p-5">
+      <div className="flex flex-1 flex-col p-5">
         {/* Title */}
-        <h3 className="mb-2 line-clamp-2 min-h-[2.75rem] text-base font-bold leading-snug text-slate-900 transition-colors group-hover:text-[#FF6000] dark:text-white">
+        <h3 className="mb-2 line-clamp-2 min-h-[3.5rem] text-lg font-extrabold leading-snug text-slate-900 transition-colors group-hover:text-[#C2410C] dark:text-white">
           {course.title}
         </h3>
 
@@ -661,6 +801,8 @@ export const CourseCard: React.FC<CourseCardProps> = ({
         <p className="mb-4 line-clamp-2 min-h-[2.5rem] text-sm leading-relaxed text-slate-500 dark:text-slate-400">
           {description}
         </p>
+
+        <CourseChips />
 
         {/* Course information */}
         <CourseMeta compact />
@@ -686,15 +828,24 @@ export const CourseCard: React.FC<CourseCardProps> = ({
           <Educator />
 
           <div className="shrink-0 text-right">
-            <p className="text-[10px] text-slate-400 dark:text-slate-500">
-              Price
+            <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              Course price
             </p>
 
-            <p className="text-sm font-bold text-slate-900 dark:text-white">
+            <p
+              className={cn(
+                "text-base font-extrabold",
+                priceText === "Free"
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-slate-900 dark:text-white",
+              )}
+            >
               {priceText}
             </p>
           </div>
         </div>
+
+        <Institution />
 
         {updatedAgo && (
           <p className="mt-3 text-[10px] text-slate-400 dark:text-slate-500">
@@ -703,11 +854,11 @@ export const CourseCard: React.FC<CourseCardProps> = ({
         )}
       </div>
 
-      {/* Footer */}
+      {/* Footer — the primary action is the full-width course CTA */}
       {showActions && (
-        <div className="flex items-center gap-2 border-t border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/30 sm:p-4">
+        <div className="flex items-center gap-2 border-t border-slate-100 p-4 dark:border-slate-800">
+          <CourseButton large />
           <OwnerMenu />
-          <CourseButton />
         </div>
       )}
     </article>
