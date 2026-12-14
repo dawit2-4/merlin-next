@@ -81,6 +81,14 @@ func (r *GormAuthRepository) Update(ctx context.Context, user *domain.User) erro
 	return r.db.WithContext(ctx).Save(user).Error
 }
 
+// UpdateUserFullName sets users.full_name, the display name joined by
+// course queries (educator_name, learner roster). The column is not part
+// of the User struct, so it is updated by name.
+func (r *GormAuthRepository) UpdateUserFullName(ctx context.Context, userID uuid.UUID, fullName string) error {
+	return r.db.WithContext(ctx).Model(&domain.User{}).Where("id = ?", userID).
+		Update("full_name", fullName).Error
+}
+
 func (r *GormAuthRepository) UpdateFailedAttempts(ctx context.Context, userID uuid.UUID, attempts int, lockedUntil *time.Time) error {
 	return r.db.WithContext(ctx).Model(&domain.User{}).Where("id = ?", userID).Updates(map[string]interface{}{
 		"failed_login_attempts": attempts,

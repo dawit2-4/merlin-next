@@ -14,6 +14,9 @@ import type {
   CourseModule,
   Lesson,
   Enrollment,
+  CourseStudent,
+  EnrollmentProgressSummary,
+  UserCourseReview,
   LessonProgress,
   CourseCertificate,
   CourseReview,
@@ -480,6 +483,46 @@ export const courseService = {
 
   async getEnrollment(enrollmentId: string): Promise<Enrollment> {
     const res = await apiRequest<Enrollment>(`/enrollments/${enrollmentId}`, {
+      method: "GET",
+    });
+
+    return res.data!;
+  },
+
+  /**
+   * Enrolled learners of a course (course owner / institution
+   * representative only; the backend enforces this and returns 403 for
+   * anyone else). Name, status, enrolled date and progress percent —
+   * no email or phone is exposed.
+   */
+  async listCourseStudents(courseId: string): Promise<CourseStudent[]> {
+    const res = await apiRequest<CourseStudent[]>(
+      `/courses/${courseId}/students`,
+      { method: "GET" },
+    );
+
+    return res.data!;
+  },
+
+  /**
+   * The signed-in learner's enrollments with course titles and lesson
+   * counts (My Progress page), newest enrollment first.
+   */
+  async listEnrollmentProgress(): Promise<EnrollmentProgressSummary[]> {
+    const res = await apiRequest<EnrollmentProgressSummary[]>(
+      "/enrollments/progress",
+      { method: "GET" },
+    );
+
+    return res.data!;
+  },
+
+  /**
+   * The signed-in learner's own course reviews with course titles,
+   * newest first (My Reviews page).
+   */
+  async listMyReviews(): Promise<UserCourseReview[]> {
+    const res = await apiRequest<UserCourseReview[]>("/courses/my-reviews", {
       method: "GET",
     });
 

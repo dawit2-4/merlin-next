@@ -57,6 +57,7 @@ import type {
   CourseModule,
   CourseReview,
   CourseReviewHistory,
+  CourseStudent,
   CourseVersion,
   Lesson,
   LessonMaterial,
@@ -69,6 +70,7 @@ import {
 import { formatDate, formatDuration, formatPrice } from "@/utils/formatters";
 import { cn } from "@/utils/cn";
 import { ROUTES } from "@/constants/routes";
+import { useTranslation } from "@/i18n/LanguageContext";
 
 const buttonBase =
   "inline-flex items-center justify-center gap-2 rounded-[12px] px-4 py-2.5 text-sm font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98]";
@@ -79,6 +81,7 @@ export default function EducatorCourseManagePage() {
   const { id } = useParams() as { id: string };
   const router = useRouter();
   const { isAuthenticated, activeRole } = useAuth();
+  const { t } = useTranslation();
 
   const [modules, setModules] = useState<CourseModule[]>([]);
   const [lessonsByModule, setLessonsByModule] = useState<Map<string, Lesson[]>>(
@@ -88,6 +91,16 @@ export default function EducatorCourseManagePage() {
     Map<string, LessonMaterial[]>
   >(new Map());
   const [reviews, setReviews] = useState<CourseReview[]>([]);
+
+  // Enrolled learners roster (GET /courses/:id/students, owner-only).
+  // studentsError stays separate from the page error so a roster failure
+  // shows an honest section-level error instead of an empty list.
+  const [students, setStudents] = useState<CourseStudent[]>([]);
+  const [studentsLoading, setStudentsLoading] = useState(true);
+  const [studentsError, setStudentsError] = useState<string | null>(null);
+  const [studentStatusFilter, setStudentStatusFilter] = useState<
+    "all" | "active" | "completed" | "withdrawn"
+  >("all");
 
   // Full course record (was previously only title/description/category).
   // The extra fields are real API fields used by the Stitch overview,
@@ -154,6 +167,24 @@ export default function EducatorCourseManagePage() {
   // UpdateCourse and module/lesson/material writes in those states.
   const canEdit = isCourseEditable(courseStatus);
 
+  // Enrolled learners roster, filtered by the status chips.
+  const studentCounts = useMemo(
+    () => ({
+      all: students.length,
+      active: students.filter((s) => s.status === "active").length,
+      completed: students.filter((s) => s.status === "completed").length,
+      withdrawn: students.filter((s) => s.status === "withdrawn").length,
+    }),
+    [students],
+  );
+  const visibleStudents = useMemo(
+    () =>
+      studentStatusFilter === "all"
+        ? students
+        : students.filter((s) => s.status === studentStatusFilter),
+    [students, studentStatusFilter],
+  );
+
   // --------------------------------------------------
   // Fetch course + modules + reviews
   // --------------------------------------------------
@@ -163,12 +194,25 @@ export default function EducatorCourseManagePage() {
       setLoading(true);
       setError(null);
 
-      const [courseData, moduleList, reviewList, versionList] = await Promise.all([
-        courseService.getCourse(id),
-        courseService.listCourseModules(id),
-        courseService.listCourseReviews(id).catch(() => [] as CourseReview[]),
-        courseService.listCourseVersions(id).catch(() => [] as CourseVersion[]),
-      ]);
+      setStudentsLoading(true);
+      setStudentsError(null);
+      const [courseData, moduleList, reviewList, versionList, studentList] =
+        await Promise.all([
+          courseService.getCourse(id),
+          courseService.listCourseModules(id),
+          courseService.listCourseReviews(id).catch(() => [] as CourseReview[]),
+          courseService.listCourseVersions(id).catch(() => [] as CourseVersion[]),
+          courseService.listCourseStudents(id).catch((err: unknown) => {
+            setStudentsError(
+              err instanceof Error
+                ? err.message
+                : "Failed to load enrolled learners.",
+            );
+            return [] as CourseStudent[];
+          }),
+        ]);
+      setStudents(studentList || []);
+      setStudentsLoading(false);
 
       setCourse(courseData);
       setVersions(versionList || []);
@@ -1387,17 +1431,16 @@ export default function EducatorCourseManagePage() {
                 <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
                   <div className="rounded-[12px] bg-[#F8FAFC] p-4 ring-1 ring-[#E2E8F0]">
                     <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#64748B]">
-                      <Users size={13} /> Learners
+                      <Users size={13} /> {t("students.statLabel")}
                     </p>
-                    {/* The backend never populates students_count (no
-                        code sets it), so the real value is always 0.
-                        Show "—" with an honest note instead of a
-                        number that is always zero. */}
+                    {/* students_count is populated by the backend
+                        (active + completed enrollments) on the course
+                        detail response. */}
                     <p className="mt-1 text-[28px] leading-[36px] font-bold text-[#1E293B]">
-                      —
+                      {(course.students_count ?? 0).toLocaleString()}
                     </p>
                     <p className="text-xs text-[#64748B]">
-                      Enrollment data not available yet
+                      {t("students.statCaption")}
                     </p>
                   </div>
                   <div className="rounded-[12px] bg-[#F8FAFC] p-4 ring-1 ring-[#E2E8F0]">
@@ -1440,29 +1483,146 @@ export default function EducatorCourseManagePage() {
               </section>
             )}
 
-            {/* Enrolled Learners — honest unavailable state (Stitch View 3
-                shows a roster table, but no per-course enrollment list
-                endpoint exists: GET /courses/:id/enrollments is not
-                routed and ListEnrollments is learner-scoped only). No
-                fake rows, no invented counts. */}
+            {/* Enrolled Learners — real roster from
+                GET /courses/:id/students (owner-only; name, status,
+                enrolled date, progress percent; no email/phone). */}
             <section className="rounded-[12px] border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[#FFF7ED] text-[#C2410C]">
                   <Users size={16} />
                 </span>
-                <h3 className="text-[18px] leading-[26px] font-bold text-[#1E293B]">
-                  Enrolled Learners
-                </h3>
+                <h3 className="text-[18px] leading-[26px] font-bold text-[#1E293B]">{t("students.title")}</h3>
+                {!studentsLoading && !studentsError && (
+                  <span className="rounded-full bg-[#FFEDD5] px-2.5 py-0.5 text-xs font-bold text-[#9A3412]">
+                    {studentCounts.all.toLocaleString()}
+                  </span>
+                )}
+                <div className="ms-auto flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ["all", "status.all"],
+                      ["active", "status.active"],
+                      ["completed", "status.completed"],
+                      ["withdrawn", "status.withdrawn"],
+                    ] as const
+                  ).map(([value, labelKey]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setStudentStatusFilter(value)}
+                      aria-pressed={studentStatusFilter === value}
+                      className={cn(
+                        "rounded-full px-3 py-1 text-xs font-bold transition-colors",
+                        studentStatusFilter === value
+                          ? "bg-[#1E293B] text-white"
+                          : "bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]",
+                      )}
+                    >
+                      {t(labelKey)} · {studentCounts[value].toLocaleString()}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="mt-4 rounded-[12px] border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-8 text-center">
-                <p className="text-sm font-bold text-[#1E293B]">
-                  No enrollment data available yet
-                </p>
-                <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-[#475569]">
-                  Learner enrollment details are not available for this
-                  course.
-                </p>
-              </div>
+
+              {studentsLoading ? (
+                <div className="mt-4 space-y-2" aria-label={t("students.loading")}>
+                  {[0, 1, 2].map((i) => (
+                    <div
+                      key={i}
+                      className="h-14 animate-pulse rounded-[12px] bg-[#F1F5F9]"
+                    />
+                  ))}
+                </div>
+              ) : studentsError ? (
+                <div className="mt-4 rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] px-4 py-6 text-center">
+                  <p className="text-sm font-bold text-[#991B1B]">{t("students.loadErrorTitle")}</p>
+                  <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-[#7F1D1D]">
+                    {studentsError}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={fetchModules}
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-[8px] border border-[#FECACA] bg-white px-3 py-1.5 text-sm font-bold text-[#991B1B] transition-colors hover:bg-[#FEF2F2]"
+                  >
+                    <RefreshCw size={14} /> {t("common.tryAgain")}
+                  </button>
+                </div>
+              ) : visibleStudents.length === 0 ? (
+                <div className="mt-4 rounded-[12px] border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-8 text-center">
+                  <p className="text-sm font-bold text-[#1E293B]">
+                    {students.length === 0
+                      ? t("students.emptyTitle")
+                      : t("students.emptyStatusTitle")}
+                  </p>
+                  <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-[#475569]">
+                    {students.length === 0
+                      ? t("students.emptyBody")
+                      : t("students.emptyStatusBody")}
+                  </p>
+                </div>
+              ) : (
+                <ul className="mt-4 divide-y divide-[#E2E8F0]">
+                  {visibleStudents.map((student) => (
+                    <li
+                      key={student.enrollment_id}
+                      className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FFEDD5] text-sm font-bold text-[#9A3412]">
+                        {(student.learner_name || "L").trim().charAt(0).toUpperCase()}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-[#1E293B]">
+                          {student.learner_name || t("role.learner")}
+                        </p>
+                        <p className="text-xs text-[#64748B]">
+                          {t("students.enrolledOn", { date: formatDate(student.enrolled_at) })}
+                          {student.completed_at
+                            ? ` · ${t("students.completedOn", { date: formatDate(student.completed_at) })}`
+                            : ""}
+                        </p>
+                      </div>
+                      <span
+                        className={cn(
+                          "rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide",
+                          student.status === "completed" &&
+                            "bg-[#D1FAE5] text-[#047857]",
+                          student.status === "active" &&
+                            "bg-[#EEF2FF] text-[#4F46E5]",
+                          student.status !== "completed" &&
+                            student.status !== "active" &&
+                            "bg-[#F1F5F9] text-[#64748B]",
+                        )}
+                      >
+                        {student.status === "completed"
+                          ? t("status.completed")
+                          : student.status === "active"
+                            ? t("status.active")
+                            : t("status.withdrawn")}
+                      </span>
+                      <div className="flex w-32 items-center gap-2">
+                        <div
+                          className="h-2 flex-1 overflow-hidden rounded-full bg-[#E2E8F0]"
+                          role="progressbar"
+                          aria-valuenow={student.progress}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-label={t("students.progressLabel", { name: student.learner_name || t("role.learner") })}
+                        >
+                          <div
+                            className="h-full rounded-full bg-[#FF7A00] transition-all duration-300"
+                            style={{
+                              width: `${Math.min(100, Math.max(0, student.progress))}%`,
+                            }}
+                          />
+                        </div>
+                        <span className="w-9 text-end text-xs font-bold text-[#475569]">
+                          {student.progress}%
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
 
             {/* Metadata & access — real course record fields only. No

@@ -222,11 +222,38 @@ export const authService = {
     return res.data!;
   },
 
+  /**
+   * Edit the signed-in learner's own profile (name, grade level).
+   * Owner-only on the backend via the JWT; email and date of birth are
+   * not editable through this endpoint.
+   */
+  async updateLearnerProfile(payload: {
+    first_name?: string;
+    last_name?: string;
+    grade_level?: string;
+  }): Promise<LearnerProfile> {
+    const res = await apiRequest<LearnerProfile>("/auth/profiles/learner/me", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+    // Keep the stored session's learner profile in sync, mirroring
+    // createLearnerProfile.
+    const stored = this.getStoredSession();
+    if (stored.user && res.data) {
+      stored.user.learner_profile = res.data;
+      localStorage.setItem("adadinext_user", JSON.stringify(stored.user));
+    }
+    return res.data!;
+  },
+
   async getUser(id: string): Promise<User> {
     const res = await apiRequest<User>(`/auth/users/${id}`, {
       method: "GET",
     });
-    if (res.data) {
+    // Only the signed-in user's own record may refresh the stored
+    // session — fetching anyone else must never overwrite it.
+    const stored = this.getStoredSession();
+    if (res.data && stored.user && stored.user.id === id) {
       localStorage.setItem("adadinext_user", JSON.stringify(res.data));
     }
     return res.data!;

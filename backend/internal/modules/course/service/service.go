@@ -71,6 +71,12 @@ type Service interface {
 	ListDuplicateActiveEnrollments(ctx context.Context, adminID uuid.UUID) ([]domain.DuplicateActiveEnrollment, error)
 	GetEnrollment(ctx context.Context, enrollmentID uuid.UUID, userID uuid.UUID) (*domain.Enrollment, error)
 	ListEnrollments(ctx context.Context, learnerID uuid.UUID) ([]domain.Enrollment, error)
+	// ListCourseStudents returns a course's enrolled learners for the
+	// course owner only: the educator who owns the course, or an
+	// institution representative of the course's own institution.
+	// Anyone else gets ErrUnauthorized; a missing course gets
+	// ErrCourseNotFound.
+	ListCourseStudents(ctx context.Context, courseID uuid.UUID, requesterID uuid.UUID) ([]domain.CourseStudent, error)
 
 	// Lesson progress
 	UpdateLessonProgress(ctx context.Context, userID uuid.UUID, enrollmentID uuid.UUID, lessonID uuid.UUID, completed bool) (*domain.LessonProgress, error)
@@ -78,6 +84,9 @@ type Service interface {
 	// GetEnrollmentProgress recalculates and returns the persisted progress
 	// percentage for an enrollment (completed/total lessons * 100).
 	GetEnrollmentProgress(ctx context.Context, userID uuid.UUID, enrollmentID uuid.UUID) (int, error)
+	// ListEnrollmentProgress returns the learner's own enrollments with
+	// course titles and version-pinned lesson counts for My Progress.
+	ListEnrollmentProgress(ctx context.Context, learnerID uuid.UUID) ([]domain.EnrollmentProgressSummary, error)
 
 	// Certificates
 	IssueCertificate(ctx context.Context, userID uuid.UUID, enrollmentID uuid.UUID) (*domain.CourseCertificate, error)
@@ -87,6 +96,9 @@ type Service interface {
 	CreateReview(ctx context.Context, userID uuid.UUID, courseID uuid.UUID, input CreateReviewInput) (*domain.CourseReview, error)
 	UpdateReview(ctx context.Context, userID uuid.UUID, reviewID uuid.UUID, input UpdateReviewInput) (*domain.CourseReview, error)
 	ListReviews(ctx context.Context, courseID uuid.UUID) ([]domain.CourseReview, error)
+	// ListMyReviews returns the learner's own reviews with course titles,
+	// newest first, for the My Reviews page.
+	ListMyReviews(ctx context.Context, userID uuid.UUID) ([]domain.UserCourseReview, error)
 	ListCategories(ctx context.Context) ([]domain.CourseCategory, error)
 
 	// Materials
@@ -1457,6 +1469,39 @@ func (s *courseService) ListEnrollments(ctx context.Context, learnerID uuid.UUID
 	return s.repo.ListEnrollmentsByLearner(ctx, learnerID)
 }
 
+// ListCourseStudents returns a course's enrolled learners (name, status,
+// enrolled date, progress percent) for the course owner. Authorization is
+// enforced here, in the backend: only the educator who owns the course,
+// or an institution representative of the course's own institution, may
+// see the roster. The institution is always taken from the course row,
+// never from a client-supplied ID. Platform admins are deliberately not
+// included — the roster belongs to the course owner.
+func (s *courseService) ListCourseStudents(ctx context.Context, courseID uuid.UUID, requesterID uuid.UUID) ([]domain.CourseStudent, error) {
+	course, err := s.repo.GetCourseByID(ctx, courseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
+	if requesterID == uuid.Nil {
+		return nil, ErrUnauthorized
+	}
+	if course.EducatorID != requesterID {
+		// Not the owner: only an institution representative of the
+		// course's own institution may see the roster. Independent
+		// courses have no institution, so nobody else qualifies.
+		if course.InstitutionID == nil {
+			return nil, ErrUnauthorized
+		}
+		isRep, err := s.isInstitutionRepresentative(ctx, *course.InstitutionID, requesterID)
+		if err != nil {
+			return nil, err
+		}
+		if !isRep {
+			return nil, ErrUnauthorized
+		}
+	}
+	return s.repo.ListCourseStudents(ctx, courseID)
+}
+
 // ---------- Lesson progress ----------
 
 func (s *courseService) UpdateLessonProgress(ctx context.Context, userID uuid.UUID, enrollmentID uuid.UUID, lessonID uuid.UUID, completed bool) (*domain.LessonProgress, error) {
@@ -1533,19 +1578,23 @@ func (s *courseService) GetLessonProgress(ctx context.Context, userID uuid.UUID,
 // copy — a newer version must not change an existing learner's progress
 // or completion. Unpinned (pre-versioning) enrollments use the live
 // working copy, as before.
-func (s *courseService) recalculateEnrollmentProgress(ctx context.Context, enrollment *domain.Enrollment) error {
+// enrollmentLessonCounts returns (completed, total) lesson counts for an
+// enrollment, using the version the learner is pinned to when there is
+// one. It is the single denominator definition shared by
+// recalculateEnrollmentProgress and the learner progress summary, so the
+// persisted percent and the displayed counts always agree.
+func (s *courseService) enrollmentLessonCounts(ctx context.Context, enrollment *domain.Enrollment) (completedCount int, totalActive int, err error) {
 	lessonIDs := make(map[uuid.UUID]struct{})
-	var totalActive int
 
 	if enrollment.CourseVersionID != nil {
 		versionModules, err := s.repo.ListCourseVersionModules(ctx, *enrollment.CourseVersionID)
 		if err != nil {
-			return err
+			return 0, 0, err
 		}
 		for _, vm := range versionModules {
 			versionLessons, err := s.repo.ListCourseVersionLessons(ctx, vm.ID)
 			if err != nil {
-				return err
+				return 0, 0, err
 			}
 			for _, vl := range versionLessons {
 				totalActive++
@@ -1560,12 +1609,12 @@ func (s *courseService) recalculateEnrollmentProgress(ctx context.Context, enrol
 	} else {
 		modules, err := s.repo.ListModulesByCourse(ctx, enrollment.CourseID)
 		if err != nil {
-			return err
+			return 0, 0, err
 		}
 		for _, m := range modules {
 			moduleLessons, err := s.repo.ListLessonsByModule(ctx, m.ID)
 			if err != nil {
-				return err
+				return 0, 0, err
 			}
 			for _, l := range moduleLessons {
 				totalActive++
@@ -1576,17 +1625,24 @@ func (s *courseService) recalculateEnrollmentProgress(ctx context.Context, enrol
 
 	// Single query for the enrollment's completed lesson IDs; count only
 	// those that still belong to this course (or pinned version).
-	var completedCount int
 	if totalActive > 0 {
 		completedIDs, err := s.repo.ListCompletedLessonIDs(ctx, enrollment.ID)
 		if err != nil {
-			return err
+			return 0, 0, err
 		}
 		for _, id := range completedIDs {
 			if _, ok := lessonIDs[id]; ok {
 				completedCount++
 			}
 		}
+	}
+	return completedCount, totalActive, nil
+}
+
+func (s *courseService) recalculateEnrollmentProgress(ctx context.Context, enrollment *domain.Enrollment) error {
+	completedCount, totalActive, err := s.enrollmentLessonCounts(ctx, enrollment)
+	if err != nil {
+		return err
 	}
 
 	var progress int
@@ -1625,6 +1681,55 @@ func (s *courseService) GetEnrollmentProgress(ctx context.Context, userID uuid.U
 		return 0, fmt.Errorf("failed to recalculate enrollment progress: %w", err)
 	}
 	return enrollment.Progress, nil
+}
+
+// ListEnrollmentProgress returns the learner's own enrollments with
+// course titles and lesson counts for the My Progress page. Counts use
+// the version-pinned denominator (enrollmentLessonCounts), so they agree
+// with the persisted Progress percent. Newest enrollment first.
+func (s *courseService) ListEnrollmentProgress(ctx context.Context, learnerID uuid.UUID) ([]domain.EnrollmentProgressSummary, error) {
+	enrollments, err := s.repo.ListEnrollmentsByLearner(ctx, learnerID)
+	if err != nil {
+		return nil, err
+	}
+	courseIDs := make([]uuid.UUID, 0, len(enrollments))
+	seen := make(map[uuid.UUID]bool, len(enrollments))
+	for _, e := range enrollments {
+		if !seen[e.CourseID] {
+			seen[e.CourseID] = true
+			courseIDs = append(courseIDs, e.CourseID)
+		}
+	}
+	titles, err := s.repo.GetCourseTitles(ctx, courseIDs)
+	if err != nil {
+		return nil, err
+	}
+	summaries := make([]domain.EnrollmentProgressSummary, 0, len(enrollments))
+	for i := range enrollments {
+		e := &enrollments[i]
+		completed, total, err := s.enrollmentLessonCounts(ctx, e)
+		if err != nil {
+			return nil, err
+		}
+		summaries = append(summaries, domain.EnrollmentProgressSummary{
+			EnrollmentID:     e.ID,
+			CourseID:         e.CourseID,
+			CourseTitle:      titles[e.CourseID],
+			Status:           e.Status,
+			EnrolledAt:       e.EnrolledAt,
+			CompletedAt:      e.CompletedAt,
+			Progress:         e.Progress,
+			CompletedLessons: completed,
+			TotalLessons:     total,
+		})
+	}
+	sort.Slice(summaries, func(i, j int) bool {
+		if !summaries[i].EnrolledAt.Equal(summaries[j].EnrolledAt) {
+			return summaries[i].EnrolledAt.After(summaries[j].EnrolledAt)
+		}
+		return summaries[i].EnrollmentID.String() < summaries[j].EnrollmentID.String()
+	})
+	return summaries, nil
 }
 
 // ---------- Certificates ----------
@@ -1745,6 +1850,12 @@ func (s *courseService) UpdateReview(ctx context.Context, userID uuid.UUID, revi
 
 func (s *courseService) ListReviews(ctx context.Context, courseID uuid.UUID) ([]domain.CourseReview, error) {
 	return s.repo.ListReviewsByCourse(ctx, courseID)
+}
+
+// ListMyReviews returns the learner's own reviews with course titles,
+// newest first. Scoped to the requester by construction.
+func (s *courseService) ListMyReviews(ctx context.Context, userID uuid.UUID) ([]domain.UserCourseReview, error) {
+	return s.repo.ListReviewsByUser(ctx, userID)
 }
 
 func (s *courseService) ListCategories(ctx context.Context) ([]domain.CourseCategory, error) {

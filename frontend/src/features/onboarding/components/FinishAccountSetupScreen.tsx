@@ -13,7 +13,6 @@ import {
   CheckCircle2,
   AlertCircle,
   ChevronDown,
-  Sparkles,
   Upload,
   X,
   Building2,
@@ -24,6 +23,8 @@ import { institutionService } from "@/features/institution/services/institutionS
 import { getRequiredCertificate } from "@/utils/verification";
 import { isValidDateOfBirth } from "@/utils/dateOfBirth";
 import { InstitutionOnboardingModal } from "@/features/institution/components/InstitutionOnboardingModal";
+import { useTranslation } from "@/i18n/LanguageContext";
+import type { TranslationKey } from "@/i18n/en";
 
 export type ProfileRole = "student" | "parent" | "educator" | "institution_representative";
 
@@ -84,11 +85,48 @@ const REPRESENTATIVE_TITLES = [
   "Managing Director / Officer",
 ];
 
+const INTEREST_LABEL_KEYS: Record<string, TranslationKey> = {
+  Mathematics: "setup.interest.mathematics",
+  Science: "setup.interest.science",
+  Technology: "setup.interest.technology",
+  Reading: "setup.interest.reading",
+  Arts: "setup.interest.arts",
+  Sports: "setup.interest.sports",
+  History: "setup.interest.history",
+  Coding: "setup.interest.coding",
+};
+
+const RELATION_LABEL_KEYS: Record<string, TranslationKey> = {
+  Mother: "setup.relation.mother",
+  Father: "setup.relation.father",
+  Guardian: "setup.relation.guardian",
+  "Elder Sibling / Mentor": "setup.relation.elderSibling",
+};
+
+const SUBJECT_LABEL_KEYS: Record<string, TranslationKey> = {
+  Mathematics: "setup.subject.mathematics",
+  "Natural Science": "setup.subject.naturalScience",
+  "English & Literature": "setup.subject.englishLiterature",
+  "Computer Science & ICT": "setup.subject.computerScience",
+  "Social Studies": "setup.subject.socialStudies",
+  "Art & Design": "setup.subject.artDesign",
+};
+
+const TITLE_LABEL_KEYS: Record<string, TranslationKey> = {
+  "Principal / Head of Institution": "setup.title.principal",
+  "School Director / President": "setup.title.director",
+  "Academic Dean / Administrator": "setup.title.dean",
+  "Registrar / Official Representative": "setup.title.registrar",
+  "Executive Board Member": "setup.title.board",
+  "Managing Director / Officer": "setup.title.managingDirector",
+};
+
 export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> = ({
   initialRole = "student",
   onSuccess,
   onClose,
 }) => {
+  const { t } = useTranslation();
   const [step, setStep] = useState<1 | 2>(1);
   const [selectedRole, setSelectedRole] = useState<ProfileRole>(initialRole);
   const [showInstModal, setShowInstModal] = useState(false);
@@ -126,6 +164,20 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
   const [docType, setDocType] = useState<string>("");
   const [uploadingDoc, setUploadingDoc] = useState<boolean>(false);
 
+  const certificateDisplayName = (name: string): string => {
+    if (name === "Prior Grade Completion Certificate") {
+      return t("setup.cert.priorGrade");
+    }
+    if (name === "Kindergarten / Early Childhood Certificate") {
+      return t("setup.cert.kindergarten");
+    }
+    const grade = name.match(/^Grade (\d+) Certificate$/);
+    if (grade) return t("setup.cert.grade", { n: grade[1] });
+    const prereq = name.match(/^(.+) Prerequisite Certificate$/);
+    if (prereq) return t("setup.cert.prerequisite", { grade: prereq[1] });
+    return name;
+  };
+
   const handleDocFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -137,7 +189,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
       setDocName(res.file_name || file.name);
       setDocType(getRequiredCertificate(gradeLevel).certificateName);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to upload document.";
+      const msg = err instanceof Error ? err.message : t("setup.error.uploadFailed");
       setError(msg);
     } finally {
       setUploadingDoc(false);
@@ -220,7 +272,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
       setModalInitialStep(1);
       setShowInstModal(true);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to ensure representative profile";
+      const msg = err instanceof Error ? err.message : t("setup.error.repProfile");
       setError(msg);
     } finally {
       setLoading(false);
@@ -307,7 +359,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
   const handleNextStep = () => {
     setError(null);
     if (!selectedRole) {
-      setError("Please choose a profile to continue.");
+      setError(t("setup.error.chooseProfile"));
       return;
     }
     if (typeof window !== "undefined") {
@@ -332,24 +384,24 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
     setError(null);
 
     if (!firstName.trim()) {
-      setError("Please enter your first name.");
+      setError(t("setup.error.firstName"));
       return;
     }
     if (!lastName.trim()) {
-      setError("Please enter your last name.");
+      setError(t("setup.error.lastName"));
       return;
     }
 
     if (selectedRole === "student" && !gradeLevel) {
-      setError("Please select your grade level.");
+      setError(t("setup.error.gradeLevel"));
       return;
     }
     if (selectedRole === "parent" && !parentRelation) {
-      setError("Please select your relationship to the learner.");
+      setError(t("setup.error.relationship"));
       return;
     }
     if (selectedRole === "educator" && !educatorSubject) {
-      setError("Please select your primary teaching specialty.");
+      setError(t("setup.error.specialty"));
       return;
     }
 
@@ -362,19 +414,19 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
     const dobFilledCount = dobParts.filter(Boolean).length;
     let dobFormatted: string | undefined;
     if (selectedRole === "student" && dobFilledCount === 0) {
-      setError("Please enter your date of birth.");
+      setError(t("setup.error.dob"));
       return;
     }
     if (dobFilledCount > 0) {
       if (dobFilledCount < 3) {
-        setError("Please complete your date of birth.");
+        setError(t("setup.error.dobComplete"));
         return;
       }
       if (
         birthYear.trim().length !== 4 ||
         !isValidDateOfBirth(Number(birthYear), Number(birthMonth), Number(birthDay))
       ) {
-        setError("Please enter a valid date of birth.");
+        setError(t("setup.error.dobValid"));
         return;
       }
       dobFormatted = `${birthYear.trim()}-${birthMonth.trim().padStart(2, "0")}-${birthDay.trim().padStart(2, "0")}`;
@@ -382,11 +434,11 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
 
     if (selectedRole === "institution_representative") {
       if (!cityAddress.trim()) {
-        setError("Please enter your city address / location.");
+        setError(t("setup.error.city"));
         return;
       }
       if (!repTitle.trim()) {
-        setError("Please select your representative title / position.");
+        setError(t("setup.error.repTitle"));
         return;
       }
     }
@@ -394,7 +446,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
     // Require document upload for Student profile
     if (selectedRole === "student" && !docUrl) {
       const reqDoc = getRequiredCertificate(gradeLevel).certificateName;
-      setError(`Please upload your ${reqDoc} for administrator verification.`);
+      setError(t("setup.error.uploadDoc", { name: certificateDisplayName(reqDoc) }));
       return;
     }
 
@@ -474,13 +526,13 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
         try {
           await institutionService.createRepresentativeProfile();
         } catch (apiErr: unknown) {
-          const msg = apiErr instanceof Error ? apiErr.message : "Failed to create representative profile on server.";
+          const msg = apiErr instanceof Error ? apiErr.message : t("setup.error.repProfileCreate");
           setError(msg);
           setLoading(false);
           return;
         }
 
-        setSuccessMsg("Personal profile saved! Proceeding to institution setup...");
+        setSuccessMsg(t("setup.success.personalSaved"));
 
         // Check if institution is already registered
         try {
@@ -520,7 +572,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
             // so the payload satisfies CreateLearnerProfilePayload and no
             // cast is needed.
             if (!dobFormatted) {
-              setError("Please enter your date of birth.");
+              setError(t("setup.error.dob"));
               return;
             }
             const payload: CreateLearnerProfilePayload = {
@@ -580,16 +632,16 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
           const msg =
             apiErr instanceof Error
               ? apiErr.message
-              : "Failed to save your profile. Please try again.";
+              : t("setup.error.saveProfile");
           setError(msg);
           return;
         }
       }
 
       if (selectedRole === "student") {
-        setSuccessMsg("Student profile created! Certificate submitted for administrator review.");
+        setSuccessMsg(t("setup.success.studentCreated"));
       } else {
-        setSuccessMsg("Account successfully set up! Directing to your dashboard...");
+        setSuccessMsg(t("setup.success.accountReady"));
       }
 
       setTimeout(() => {
@@ -600,7 +652,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
         }
       }, 1000);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to finish setup.";
+      const msg = err instanceof Error ? err.message : t("setup.error.finishSetup");
       setError(msg);
     } finally {
       setLoading(false);
@@ -629,82 +681,19 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
           className="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5 px-3 py-1.5 rounded-full hover:bg-slate-100 transition-all cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back to Login</span>
+          <span>{t("auth.verify.backToLogin")}</span>
         </Link>
       </header>
 
       {/* Main Content Area */}
       <main className="w-full max-w-4xl mx-auto px-4 py-4 sm:py-6 z-10 flex-1 flex flex-col justify-center relative">
-        {/* Decorative Floating Illustration: Left Analytics / Chart Card (inspired by finish_profile.webp) */}
-        <div className="hidden xl:block absolute -left-20 top-24 pointer-events-none select-none animate-in fade-in slide-in-from-left-6 duration-700">
-          <div className="w-48 bg-white/90 backdrop-blur-sm rounded-2xl p-4 shadow-xl shadow-slate-200/60 border border-slate-100/90 transform -rotate-3 hover:rotate-0 transition-transform">
-            <div className="flex items-center gap-2 mb-3">
-              <div className="w-6 h-6 rounded-lg bg-orange-100 flex items-center justify-center text-primary-hover">
-                <Sparkles className="w-3.5 h-3.5" />
-              </div>
-              <span className="text-[11px] font-bold text-slate-700">Learning Path</span>
-            </div>
-            {/* Visual mini bar chart matching image */}
-            <div className="flex items-end gap-2 h-14 pt-2 border-b border-slate-100">
-              <div className="w-3 bg-orange-400 rounded-t-sm h-[60%]" />
-              <div className="w-3 bg-[#FF6000] rounded-t-sm h-[90%]" />
-              <div className="w-3 bg-amber-300 rounded-t-sm h-[45%]" />
-              <div className="w-3 bg-emerald-400 rounded-t-sm h-[80%]" />
-              <div className="w-3 bg-blue-400 rounded-t-sm h-[65%]" />
-              <div className="w-3 bg-orange-500 rounded-t-sm h-[100%]" />
-            </div>
-            <p className="text-[9px] text-slate-400 mt-2 text-center">Adaptive Curriculum</p>
-          </div>
-        </div>
-
-        {/* Decorative Floating Illustration: Right Donut & Metrics (inspired by finish_profile.webp) */}
-        <div className="hidden xl:block absolute -right-20 top-20 pointer-events-none select-none animate-in fade-in slide-in-from-right-6 duration-700">
-          <div className="w-48 bg-white/90 backdrop-blur-sm rounded-2xl p-4 shadow-xl shadow-slate-200/60 border border-slate-100/90 transform rotate-3 hover:rotate-0 transition-transform">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-bold text-slate-700">Progress Score</span>
-              <span className="text-[10px] font-bold text-primary-hover bg-orange-50 px-2 py-0.5 rounded-full">94%</span>
-            </div>
-            {/* Donut Chart SVG matching the circular ring in image */}
-            <div className="relative w-20 h-20 mx-auto my-2 flex items-center justify-center">
-              <svg className="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
-                <circle cx="18" cy="18" r="14" fill="none" stroke="#E2E8F0" strokeWidth="3.5" />
-                <circle
-                  cx="18"
-                  cy="18"
-                  r="14"
-                  fill="none"
-                  stroke="#FF6000"
-                  strokeWidth="3.5"
-                  strokeDasharray="88, 100"
-                  strokeLinecap="round"
-                />
-                <circle
-                  cx="18"
-                  cy="18"
-                  r="14"
-                  fill="none"
-                  stroke="#10B981"
-                  strokeWidth="3.5"
-                  strokeDasharray="25, 100"
-                  strokeDashoffset="-40"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <GraduationCap className="w-6 h-6 text-primary-hover absolute" />
-            </div>
-            <p className="text-[9px] text-slate-400 text-center">Interactive Mastery</p>
-          </div>
-        </div>
-
         {/* Headline & Subtitle matching finish_profile.webp */}
         <div className="text-center mb-6">
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight font-heading">
-            Finish Account Setup
-          </h1>
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight font-heading">{t("setup.title")}</h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-2 max-w-md mx-auto">
             {step === 1
-              ? "Select the profile you will be registering as to personalize your learning experience."
-              : "Complete your account setup by providing your proper biography info."}
+              ? t("setup.subtitleStep1")
+              : t("setup.subtitleStep2")}
           </p>
         </div>
 
@@ -726,9 +715,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                 className={`text-xs sm:text-sm font-semibold transition-colors ${
                   step === 1 ? "text-slate-900 font-bold" : "text-slate-600"
                 }`}
-              >
-                1. Select Profile
-              </span>
+              >{t("setup.step1")}</span>
               {step === 2 && (
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
               )}
@@ -761,9 +748,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                 className={`text-xs sm:text-sm font-semibold transition-colors ${
                   step === 2 ? "text-slate-900 font-bold" : "text-slate-400"
                 }`}
-              >
-                2. Profile Details
-              </span>
+              >{t("setup.step2")}</span>
             </div>
             {/* Horizontal Indicator Underline Bar */}
             <div
@@ -796,12 +781,8 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
           {step === 1 && (
             <div>
               <div className="mb-5 text-center sm:text-left">
-                <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
-                  Choose Profile Type
-                </h2>
-                <p className="text-xs text-slate-500 mt-1">
-                  Select the role you will be registering as. You can add more profiles later.
-                </p>
+                <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">{t("setup.chooseType")}</h2>
+                <p className="text-xs text-slate-500 mt-1">{t("setup.chooseTypeSubtitle")}</p>
               </div>
 
               {/* 3 Role Options */}
@@ -822,14 +803,10 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-bold text-slate-900">Student</h3>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-primary-hover bg-orange-100/70 px-2 py-0.5 rounded-full">
-                          Learner
-                        </span>
+                        <h3 className="text-sm font-bold text-slate-900">{t("setup.student")}</h3>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-primary-hover bg-orange-100/70 px-2 py-0.5 rounded-full">{t("role.learner")}</span>
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5 leading-snug">
-                        Explore personalized lessons, solve quizzes, and earn badges.
-                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5 leading-snug">{t("setup.studentDesc")}</p>
                     </div>
                   </div>
                   <div
@@ -861,14 +838,10 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-bold text-slate-900">Parent</h3>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-100/70 px-2 py-0.5 rounded-full">
-                          Guardian
-                        </span>
+                        <h3 className="text-sm font-bold text-slate-900">{t("role.parent")}</h3>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-100/70 px-2 py-0.5 rounded-full">{t("setup.guardian")}</span>
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5 leading-snug">
-                        Track your child&apos;s progress, celebrate milestones, and manage goals.
-                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5 leading-snug">{t("setup.parentDesc")}</p>
                     </div>
                   </div>
                   <div
@@ -900,14 +873,10 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-bold text-slate-900">Educator</h3>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-full">
-                          Instructor
-                        </span>
+                        <h3 className="text-sm font-bold text-slate-900">{t("role.educator")}</h3>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-full">{t("setup.instructor")}</span>
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5 leading-snug">
-                        Create curricula, assign exercises, and mentor student classrooms.
-                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5 leading-snug">{t("setup.educatorDesc")}</p>
                     </div>
                   </div>
                   <div
@@ -939,14 +908,10 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-bold text-slate-900">Institution Representative</h3>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 bg-purple-100/70 px-2 py-0.5 rounded-full">
-                          Organization
-                        </span>
+                        <h3 className="text-sm font-bold text-slate-900">{t("setup.institutionRep")}</h3>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 bg-purple-100/70 px-2 py-0.5 rounded-full">{t("setup.organization")}</span>
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5 leading-snug">
-                        Register your institution, upload legal verification documents, and oversee staff.
-                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5 leading-snug">{t("setup.institutionDesc")}</p>
                     </div>
                   </div>
                   <div
@@ -970,7 +935,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                   onClick={handleNextStep}
                   className="w-full max-w-[240px] py-3.5 sm:py-4 px-8 rounded-2xl bg-primary hover:bg-primary-hover active:scale-[0.99] text-on-primary font-semibold text-sm sm:text-base shadow-lg shadow-orange-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <span>Next Step</span>
+                  <span>{t("setup.nextStep")}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -985,28 +950,24 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                 {/* Row 1: First Name & Last Name (2 columns matching image) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80">
                   <div className="p-3.5 bg-slate-50/60 focus-within:bg-white transition-colors">
-                    <label className="block text-[11px] font-semibold text-slate-500">
-                      First Name
-                    </label>
+                    <label className="block text-[11px] font-semibold text-slate-500">{t("setup.firstName")}</label>
                     <input
                       type="text"
                       required
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
-                      placeholder="e.g. Sarah"
+                      placeholder={t("setup.firstNamePlaceholder")}
                       className="w-full text-sm font-semibold text-slate-900 outline-none bg-transparent placeholder:text-slate-300 mt-1"
                     />
                   </div>
                   <div className="p-3.5 bg-slate-50/60 focus-within:bg-white transition-colors">
-                    <label className="block text-[11px] font-semibold text-slate-500">
-                      Last Name
-                    </label>
+                    <label className="block text-[11px] font-semibold text-slate-500">{t("setup.lastName")}</label>
                     <input
                       type="text"
                       required
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
-                      placeholder="e.g. Parker"
+                      placeholder={t("setup.lastNamePlaceholder")}
                       className="w-full text-sm font-semibold text-slate-900 outline-none bg-transparent placeholder:text-slate-300 mt-1"
                     />
                   </div>
@@ -1016,21 +977,17 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                 <div className="p-3.5 bg-white">
                   {selectedRole === "student" && (
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-500">
-                        Select Grade Level
-                      </label>
+                      <label className="block text-[11px] font-semibold text-slate-500">{t("setup.selectGradeLevel")}</label>
                       <div className="relative mt-1">
                         <select
                           value={gradeLevel}
                           onChange={(e) => setGradeLevel(e.target.value)}
                           className="w-full text-sm font-semibold text-slate-900 bg-transparent outline-none appearance-none cursor-pointer pr-8"
                         >
-                          <option value="" disabled>
-                            Select grade level
-                          </option>
+                          <option value="" disabled>{t("setup.selectGradeLevelPlaceholder")}</option>
                           {GRADE_LEVELS.map((g) => (
                             <option key={g} value={g}>
-                              {g}
+                              {t("setup.gradeOption", { n: g.replace("Grade ", "") })}
                             </option>
                           ))}
                         </select>
@@ -1041,21 +998,17 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
 
                   {selectedRole === "parent" && (
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-500">
-                        Relationship to Learner
-                      </label>
+                      <label className="block text-[11px] font-semibold text-slate-500">{t("setup.relationship")}</label>
                       <div className="relative mt-1">
                         <select
                           value={parentRelation}
                           onChange={(e) => setParentRelation(e.target.value)}
                           className="w-full text-sm font-semibold text-slate-900 bg-transparent outline-none appearance-none cursor-pointer pr-8"
                         >
-                          <option value="" disabled>
-                            Select relationship
-                          </option>
+                          <option value="" disabled>{t("setup.selectRelationship")}</option>
                           {PARENT_RELATIONS.map((r) => (
                             <option key={r} value={r}>
-                              {r}
+                              {RELATION_LABEL_KEYS[r] ? t(RELATION_LABEL_KEYS[r]) : r}
                             </option>
                           ))}
                         </select>
@@ -1066,21 +1019,17 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
 
                   {selectedRole === "educator" && (
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-500">
-                        Primary Teaching Specialty
-                      </label>
+                      <label className="block text-[11px] font-semibold text-slate-500">{t("setup.specialty")}</label>
                       <div className="relative mt-1">
                         <select
                           value={educatorSubject}
                           onChange={(e) => setEducatorSubject(e.target.value)}
                           className="w-full text-sm font-semibold text-slate-900 bg-transparent outline-none appearance-none cursor-pointer pr-8"
                         >
-                          <option value="" disabled>
-                            Select teaching specialty
-                          </option>
+                          <option value="" disabled>{t("setup.selectSpecialty")}</option>
                           {EDUCATOR_SUBJECTS.map((s) => (
                             <option key={s} value={s}>
-                              {s}
+                              {SUBJECT_LABEL_KEYS[s] ? t(SUBJECT_LABEL_KEYS[s]) : s}
                             </option>
                           ))}
                         </select>
@@ -1091,21 +1040,17 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
 
                   {selectedRole === "institution_representative" && (
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-500">
-                        Representative Title / Position
-                      </label>
+                      <label className="block text-[11px] font-semibold text-slate-500">{t("setup.repTitle")}</label>
                       <div className="relative mt-1">
                         <select
                           value={repTitle}
                           onChange={(e) => setRepTitle(e.target.value)}
                           className="w-full text-sm font-semibold text-slate-900 bg-transparent outline-none appearance-none cursor-pointer pr-8"
                         >
-                          <option value="" disabled>
-                            Select title / position
-                          </option>
-                          {REPRESENTATIVE_TITLES.map((t) => (
-                            <option key={t} value={t}>
-                              {t}
+                          <option value="" disabled>{t("setup.selectRepTitle")}</option>
+                          {REPRESENTATIVE_TITLES.map((title) => (
+                            <option key={title} value={title}>
+                              {TITLE_LABEL_KEYS[title] ? t(TITLE_LABEL_KEYS[title]) : title}
                             </option>
                           ))}
                         </select>
@@ -1120,16 +1065,16 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                   <div className="p-3.5 bg-white">
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="block text-[11px] font-semibold text-slate-500">
-                        Upload Document:{" "}
+                        {t("setup.uploadDocument")}{" "}
                         <span className="text-slate-900 font-bold">
-                          {getRequiredCertificate(gradeLevel).certificateName}
+                          {certificateDisplayName(getRequiredCertificate(gradeLevel).certificateName)}
                         </span>
                         <span className="text-red-500 ml-0.5">*</span>
                       </label>
                       {docUrl && (
                         <span className="text-[10px] font-bold text-emerald-600 flex items-center gap-1">
                           <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                          <span>Uploaded</span>
+                          <span>{t("setup.uploaded")}</span>
                         </span>
                       )}
                     </div>
@@ -1148,14 +1093,14 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                         <Upload className="w-3.5 h-3.5 text-slate-400" />
                         <span>
                           {uploadingDoc
-                            ? "Uploading..."
+                            ? t("setup.uploading")
                             : docUrl
-                            ? "Change File"
-                            : `Browse ${getRequiredCertificate(gradeLevel).certificateName}`}
+                            ? t("setup.changeFile")
+                            : t("setup.browseDocument", { name: certificateDisplayName(getRequiredCertificate(gradeLevel).certificateName) })}
                         </span>
                       </label>
                       <span className="text-xs text-slate-500 truncate flex-1 font-normal">
-                        {docName || `Select your official certificate (PDF, PNG, JPG)`}
+                        {docName || t("setup.selectCertificate")}
                       </span>
                       {docUrl && (
                         <button
@@ -1166,7 +1111,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                             setDocType("");
                           }}
                           className="text-slate-400 hover:text-red-500 p-1"
-                          title="Remove"
+                          title={t("setup.remove")}
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -1177,28 +1122,24 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
 
                 {/* Row 3: City Address (matching City Address row in image) */}
                 <div className="p-3.5 bg-white">
-                  <label className="block text-[11px] font-semibold text-slate-500">
-                    City Address / Location
-                  </label>
+                  <label className="block text-[11px] font-semibold text-slate-500">{t("setup.cityAddress")}</label>
                   <input
                     type="text"
                     value={cityAddress}
                     onChange={(e) => setCityAddress(e.target.value)}
-                    placeholder="e.g. Addis Ababa, Ethiopia"
+                    placeholder={t("setup.cityPlaceholder")}
                     className="w-full text-sm font-semibold text-slate-900 outline-none bg-transparent placeholder:text-slate-300 mt-1"
                   />
                 </div>
 
                 {/* Row 4: Postal Code / Optional Reference (matching Postal Code row in image) */}
                 <div className="p-3.5 bg-white">
-                  <label className="block text-[11px] font-semibold text-slate-500">
-                    Postal Code / School District
-                  </label>
+                  <label className="block text-[11px] font-semibold text-slate-500">{t("setup.postalCode")}</label>
                   <input
                     type="text"
                     value={postalCode}
                     onChange={(e) => setPostalCode(e.target.value)}
-                    placeholder="e.g. 1000"
+                    placeholder={t("setup.postalPlaceholder")}
                     className="w-full text-sm font-semibold text-slate-900 outline-none bg-transparent placeholder:text-slate-300 mt-1"
                   />
                 </div>
@@ -1207,7 +1148,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                 <div className="p-3.5 bg-slate-50/40">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <label className="text-[11px] font-semibold text-slate-500">
-                      Date of Birth:
+                      {t("setup.dateOfBirth")}
                       {selectedRole === "student" && (
                         <span className="text-red-500 ml-0.5">*</span>
                       )}
@@ -1258,7 +1199,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
               {selectedRole === "student" && (
                 <div className="mt-5">
                   <label className="block text-xs font-bold text-slate-700 mb-2">
-                    Topics & Interests:
+                    {t("setup.topicsInterests")}
                   </label>
                   <div className="flex flex-wrap gap-2">
                     {STUDENT_INTERESTS.map((interest) => {
@@ -1274,7 +1215,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                               : "bg-slate-100 hover:bg-slate-200/80 text-slate-600"
                           }`}
                         >
-                          {interest}
+                          {INTEREST_LABEL_KEYS[interest] ? t(INTEREST_LABEL_KEYS[interest]) : interest}
                         </button>
                       );
                     })}
@@ -1290,7 +1231,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                   className="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1 px-3 py-2 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Change Role</span>
+                  <span>{t("setup.changeRole")}</span>
                 </button>
 
                 <button
@@ -1300,10 +1241,10 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
                 >
                   <span>
                     {loading
-                      ? "Saving Profile..."
+                      ? t("setup.savingProfile")
                       : selectedRole === "institution_representative"
-                      ? "Continue to Institution Setup"
-                      : "Create Account"}
+                      ? t("setup.continueInstitution")
+                      : t("setup.createAccount")}
                   </span>
                   {!loading && <ArrowRight className="w-4 h-4" />}
                 </button>
@@ -1314,9 +1255,7 @@ export const FinishAccountSetupScreen: React.FC<FinishAccountSetupScreenProps> =
       </main>
 
       {/* Bottom Footer */}
-      <footer className="w-full max-w-md mx-auto px-6 py-6 text-center text-[11px] text-slate-400 leading-relaxed z-10">
-        AdadiNEXT Learning Platform &bull; Empowering every learner to imagine, build, and become.
-      </footer>
+      <footer className="w-full max-w-md mx-auto px-6 py-6 text-center text-[11px] text-slate-400 leading-relaxed z-10">{t("auth.verify.footer")}</footer>
 
       {showInstModal && (
         <InstitutionOnboardingModal

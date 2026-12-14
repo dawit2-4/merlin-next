@@ -30,6 +30,7 @@ type mockAuthRepo struct {
 	parentByUser   map[uuid.UUID]*domain.ParentProfile
 	repByUser      map[uuid.UUID]*domain.InstitutionRepresentativeProfile
 	links          map[uuid.UUID][]uuid.UUID // learnerID -> []parentID
+	fullNames      map[uuid.UUID]string      // userID -> users.full_name
 }
 
 func newMockAuthRepo() *mockAuthRepo {
@@ -44,6 +45,7 @@ func newMockAuthRepo() *mockAuthRepo {
 		parentByUser:   make(map[uuid.UUID]*domain.ParentProfile),
 		repByUser:      make(map[uuid.UUID]*domain.InstitutionRepresentativeProfile),
 		links:          make(map[uuid.UUID][]uuid.UUID),
+		fullNames:      make(map[uuid.UUID]string),
 	}
 }
 
@@ -82,6 +84,11 @@ func (m *mockAuthRepo) GetWithProfiles(ctx context.Context, id uuid.UUID) (*doma
 
 func (m *mockAuthRepo) Update(ctx context.Context, u *domain.User) error {
 	m.users[u.ID] = u
+	return nil
+}
+
+func (m *mockAuthRepo) UpdateUserFullName(ctx context.Context, userID uuid.UUID, fullName string) error {
+	m.fullNames[userID] = fullName
 	return nil
 }
 
@@ -491,5 +498,139 @@ func TestCreateInstitutionRepresentativeProfile(t *testing.T) {
 	_, err = svc.CreateInstitutionRepresentativeProfile(ctx, user.ID)
 	if !errors.Is(err, domain.ErrProfileAlreadyExists) {
 		t.Errorf("expected ErrProfileAlreadyExists, got %v", err)
+	}
+}
+
+// TestUpdateLearnerProfile covers the profile-edit endpoint's service:
+// partial updates, validation, grade-change verification reset, and
+// users.full_name sync. The profile is resolved by the authenticated
+// user ID, so there is no way to edit someone else's profile.
+func TestUpdateLearnerProfile(t *testing.T) {
+	ctx := context.Background()
+	repo := newMockAuthRepo()
+	svc := service.NewService(repo, repo, &mockTokenGen{}, nil)
+	userID := uuid.New()
+	verifiedAt := time.Now().Add(-24 * time.Hour)
+	profile := &domain.LearnerProfile{
+		ID: uuid.New(), UserID: userID,
+		FirstName: "Aster", LastName: "Bekele", GradeLevel: "Grade 9",
+		GradeLevelVerified: true, GradeLevelVerifiedAt: &verifiedAt,
+		VerificationStatus: "approved", Status: "active",
+	}
+	if err := repo.CreateLearnerProfile(ctx, profile); err != nil {
+		t.Fatalf("seed profile: %v", err)
+	}
+	str := func(s string) *string { return &s }
+
+	// Partial update: only the first name changes; grade verification
+	// survives because the grade did not change.
+	updated, err := svc.UpdateLearnerProfile(ctx, userID, service.UpdateLearnerProfileInput{
+		FirstName: str("  Aster-Mariam "),
+	})
+	if err != nil {
+		t.Fatalf("update name: %v", err)
+	}
+	if updated.FirstName != "Aster-Mariam" || updated.LastName != "Bekele" || updated.GradeLevel != "Grade 9" {
+		t.Errorf("partial update = %+v, want trimmed first name only", updated)
+	}
+	if !updated.GradeLevelVerified || updated.VerificationStatus != "approved" {
+		t.Errorf("verification must survive a name-only edit, got verified=%v status=%q",
+			updated.GradeLevelVerified, updated.VerificationStatus)
+	}
+	if repo.fullNames[userID] != "Aster-Mariam Bekele" {
+		t.Errorf("full_name sync = %q, want %q", repo.fullNames[userID], "Aster-Mariam Bekele")
+	}
+
+	// Grade change resets verification to pending.
+	updated, err = svc.UpdateLearnerProfile(ctx, userID, service.UpdateLearnerProfileInput{
+		GradeLevel: str("Grade 10"),
+	})
+	if err != nil {
+		t.Fatalf("update grade: %v", err)
+	}
+	if updated.GradeLevel != "Grade 10" || updated.GradeLevelVerified ||
+		updated.GradeLevelVerifiedAt != nil || updated.VerificationStatus != "pending" {
+		t.Errorf("grade change must reset verification, got %+v", updated)
+	}
+
+	// Validation: empty and over-long fields are rejected, nothing saved.
+	if _, err := svc.UpdateLearnerProfile(ctx, userID, service.UpdateLearnerProfileInput{
+		FirstName: str("   "),
+	}); !errors.Is(err, domain.ErrInvalidProfileField) {
+		t.Errorf("blank first name: err = %v, want ErrInvalidProfileField", err)
+	}
+	long := make([]byte, 101)
+	for i := range long {
+		long[i] = 'a'
+	}
+	if _, err := svc.UpdateLearnerProfile(ctx, userID, service.UpdateLearnerProfileInput{
+		LastName: str(string(long)),
+	}); !errors.Is(err, domain.ErrInvalidProfileField) {
+		t.Errorf("over-long last name: err = %v, want ErrInvalidProfileField", err)
+	}
+
+	// A user without a learner profile gets ErrLearnerNotFound — there is
+	// no path to edit another user's profile.
+	if _, err := svc.UpdateLearnerProfile(ctx, uuid.New(), service.UpdateLearnerProfileInput{
+		FirstName: str("Nope"),
+	}); !errors.Is(err, domain.ErrLearnerNotFound) {
+		t.Errorf("missing profile: err = %v, want ErrLearnerNotFound", err)
+	}
+}
+
+// TestUpdateLearnerProfileAtomicity proves a request mixing valid and
+// invalid fields changes nothing: not the profile fields, not the
+// verification state, not users.full_name.
+func TestUpdateLearnerProfileAtomicity(t *testing.T) {
+	ctx := context.Background()
+	repo := newMockAuthRepo()
+	svc := service.NewService(repo, repo, &mockTokenGen{}, nil)
+	userID := uuid.New()
+	verifiedAt := time.Now().Add(-24 * time.Hour)
+	profile := &domain.LearnerProfile{
+		ID: uuid.New(), UserID: userID,
+		FirstName: "Aster", LastName: "Bekele", GradeLevel: "Grade 9",
+		GradeLevelVerified: true, GradeLevelVerifiedAt: &verifiedAt,
+		VerificationStatus: "approved", Status: "active",
+	}
+	if err := repo.CreateLearnerProfile(ctx, profile); err != nil {
+		t.Fatalf("seed profile: %v", err)
+	}
+	repo.fullNames[userID] = "Aster Bekele"
+	str := func(s string) *string { return &s }
+
+	// Valid first name + invalid (blank) last name: nothing may change.
+	if _, err := svc.UpdateLearnerProfile(ctx, userID, service.UpdateLearnerProfileInput{
+		FirstName: str("Changed"),
+		LastName:  str("   "),
+	}); !errors.Is(err, domain.ErrInvalidProfileField) {
+		t.Fatalf("mixed valid/invalid: err = %v, want ErrInvalidProfileField", err)
+	}
+	stored, err := repo.GetLearnerProfileByUserID(ctx, userID)
+	if err != nil {
+		t.Fatalf("reload profile: %v", err)
+	}
+	if stored.FirstName != "Aster" || stored.LastName != "Bekele" || stored.GradeLevel != "Grade 9" {
+		t.Errorf("failed update partially modified the profile: %+v", stored)
+	}
+	if repo.fullNames[userID] != "Aster Bekele" {
+		t.Errorf("failed update changed full_name to %q", repo.fullNames[userID])
+	}
+
+	// Valid grade change + invalid name: the grade and its verification
+	// state must both survive untouched.
+	if _, err := svc.UpdateLearnerProfile(ctx, userID, service.UpdateLearnerProfileInput{
+		FirstName:  str(""),
+		GradeLevel: str("Grade 12"),
+	}); !errors.Is(err, domain.ErrInvalidProfileField) {
+		t.Fatalf("invalid name + grade change: err = %v, want ErrInvalidProfileField", err)
+	}
+	stored, err = repo.GetLearnerProfileByUserID(ctx, userID)
+	if err != nil {
+		t.Fatalf("reload profile: %v", err)
+	}
+	if stored.GradeLevel != "Grade 9" || !stored.GradeLevelVerified ||
+		stored.VerificationStatus != "approved" || stored.GradeLevelVerifiedAt == nil {
+		t.Errorf("failed update touched grade/verification: %+v", stored)
 	}
 }

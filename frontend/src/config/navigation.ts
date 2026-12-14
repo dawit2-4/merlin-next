@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   Award,
   BarChart3,
+  Bell,
   BookOpen,
   CalendarDays,
   Compass,
@@ -14,11 +15,14 @@ import {
   Play,
   Plus,
   ShieldCheck,
+  Star,
   TrendingUp,
+  Trophy,
   UserCheck,
   Users,
 } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
+import type { TranslationKey } from "@/i18n/en";
 
 export type ActiveRole = "student" | "parent" | "educator" | "institution";
 
@@ -32,7 +36,10 @@ export const ROLE_LABELS: Record<ActiveRole, string> = {
 
 export interface NavItem {
   key: string;
+  /** English label; also the fallback when no translation exists. */
   label: string;
+  /** i18n key for the label; the shell renders t(labelKey) when set. */
+  labelKey?: TranslationKey;
   icon: LucideIcon;
   /**
    * Real route. When absent, the item is an in-screen view key that the
@@ -53,6 +60,7 @@ export interface NavItem {
 
 export interface NavGroup {
   label: string;
+  labelKey?: TranslationKey;
   items: NavItem[];
 }
 
@@ -81,52 +89,76 @@ export const DASHBOARD_VIEW_NAV: Partial<Record<ActiveRole, NavItem[]>> = {
    * (/student/enrollments) is the real route for it.
    */
   student: [
-    { key: "dashboard", label: "Overview", icon: LayoutGrid },
+    { key: "dashboard", label: "Overview", labelKey: "nav.overview", icon: LayoutGrid },
     {
       key: "academic-programme",
-      label: "My Programme",
+      label: "My Programme", labelKey: "nav.myProgramme",
       icon: GraduationCap,
       href: ROUTES.STUDENT_ACADEMIC_PROGRAMME,
     },
     {
       key: "academic-courses",
-      label: "My Academic Courses",
+      label: "My Academic Courses", labelKey: "nav.myAcademicCourses",
       icon: BookOpen,
       href: ROUTES.STUDENT_ACADEMIC_COURSES,
     },
     {
       key: "academic-progress",
-      label: "Academic Progress",
+      label: "Academic Progress", labelKey: "nav.academicProgress",
       icon: TrendingUp,
       href: ROUTES.STUDENT_ACADEMIC_PROGRESS,
     },
     {
       key: "explore-courses",
-      label: "Explore Courses",
+      label: "Explore Courses", labelKey: "nav.exploreCourses",
       icon: Compass,
       href: ROUTES.COURSES,
     },
     {
       key: "enrollments",
-      label: "My Enrollments",
+      label: "My Enrollments", labelKey: "nav.myEnrollments",
       icon: FileCheck,
       href: ROUTES.STUDENT_ENROLLMENTS,
     },
     {
       key: "continue-learning",
-      label: "Continue Learning",
+      label: "Continue Learning", labelKey: "nav.continueLearning",
       icon: Play,
       href: ROUTES.STUDENT_CONTINUE_LEARNING,
     },
     {
+      key: "progress",
+      label: "My Progress", labelKey: "nav.myProgress",
+      icon: BarChart3,
+      href: ROUTES.STUDENT_PROGRESS,
+    },
+    {
+      key: "achievements",
+      label: "Achievements", labelKey: "nav.achievements",
+      icon: Trophy,
+      href: ROUTES.STUDENT_ACHIEVEMENTS,
+    },
+    {
       key: "certificates",
-      label: "Certificates",
+      label: "Certificates", labelKey: "nav.certificates",
       icon: Award,
       href: ROUTES.STUDENT_CERTIFICATES,
     },
     {
+      key: "reviews",
+      label: "My Reviews", labelKey: "nav.myReviews",
+      icon: Star,
+      href: ROUTES.STUDENT_REVIEWS,
+    },
+    {
+      key: "notifications",
+      label: "Notifications", labelKey: "nav.notifications",
+      icon: Bell,
+      href: ROUTES.NOTIFICATIONS,
+    },
+    {
       key: "profile",
-      label: "My Profile",
+      label: "My Profile", labelKey: "nav.myProfile",
       icon: UserCheck,
       href: ROUTES.STUDENT_PROFILE,
     },
@@ -140,19 +172,19 @@ export const DASHBOARD_VIEW_NAV: Partial<Record<ActiveRole, NavItem[]>> = {
    * They are not nav items at all now, matching the educator pattern
    * (only views with real content are listed).
    */
-  parent: [{ key: "overview", label: "Overview", icon: Users }],
+  parent: [{ key: "overview", label: "Overview", labelKey: "nav.overview", icon: Users }],
   institution: [
-    { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { key: "invitations", label: "Invitations", icon: Mail },
-    { key: "educator", label: "Educators", icon: Users },
-    { key: "roles", label: "Roles & Permissions", icon: ShieldCheck },
-    { key: "learners", label: "Learners", icon: GraduationCap },
-    { key: "course-review", label: "Course Review", icon: FileCheck },
-    { key: "parent", label: "Parent", icon: UserCheck },
-    { key: "applications", label: "Applications", icon: FileText },
-    { key: "academic", label: "Academic", icon: BookOpen },
-    { key: "calendar", label: "Calendar", icon: CalendarDays },
-    { key: "reports", label: "Reports", icon: BarChart3 },
+    { key: "dashboard", label: "Dashboard", labelKey: "nav.dashboard", icon: LayoutDashboard },
+    { key: "invitations", label: "Invitations", labelKey: "nav.invitations", icon: Mail },
+    { key: "educator", label: "Educators", labelKey: "nav.educators", icon: Users },
+    { key: "roles", label: "Roles & Permissions", labelKey: "nav.rolesPermissions", icon: ShieldCheck },
+    { key: "learners", label: "Learners", labelKey: "nav.learners", icon: GraduationCap },
+    { key: "course-review", label: "Course Review", labelKey: "nav.courseReview", icon: FileCheck },
+    { key: "parent", label: "Parent", labelKey: "role.parent", icon: UserCheck },
+    { key: "applications", label: "Applications", labelKey: "nav.applications", icon: FileText },
+    { key: "academic", label: "Academic", labelKey: "nav.academic", icon: BookOpen },
+    { key: "calendar", label: "Calendar", labelKey: "nav.calendar", icon: CalendarDays },
+    { key: "reports", label: "Reports", labelKey: "nav.reports", icon: BarChart3 },
   ],
 };
 
@@ -165,40 +197,44 @@ export const DASHBOARD_VIEW_NAV: Partial<Record<ActiveRole, NavItem[]>> = {
 export const ROLE_ROUTE_NAV: Record<ActiveRole, NavGroup[]> = {
   student: [
     {
-      label: "Overview",
+      label: "Overview", labelKey: "nav.overview",
       items: [
-        { key: "dashboard", label: "Overview", icon: LayoutGrid, href: ROUTES.DASHBOARD_STUDENT },
+        { key: "dashboard", label: "Overview", labelKey: "nav.overview", icon: LayoutGrid, href: ROUTES.DASHBOARD_STUDENT },
       ],
     },
     {
-      label: "Academic Learning",
+      label: "Academic Learning", labelKey: "nav.academicLearning",
       items: [
-        { key: "academic-programme", label: "My Programme", icon: GraduationCap, href: ROUTES.STUDENT_ACADEMIC_PROGRAMME },
-        { key: "academic-courses", label: "My Academic Courses", icon: BookOpen, href: ROUTES.STUDENT_ACADEMIC_COURSES },
-        { key: "academic-progress", label: "Academic Progress", icon: TrendingUp, href: ROUTES.STUDENT_ACADEMIC_PROGRESS },
+        { key: "academic-programme", label: "My Programme", labelKey: "nav.myProgramme", icon: GraduationCap, href: ROUTES.STUDENT_ACADEMIC_PROGRAMME },
+        { key: "academic-courses", label: "My Academic Courses", labelKey: "nav.myAcademicCourses", icon: BookOpen, href: ROUTES.STUDENT_ACADEMIC_COURSES },
+        { key: "academic-progress", label: "Academic Progress", labelKey: "nav.academicProgress", icon: TrendingUp, href: ROUTES.STUDENT_ACADEMIC_PROGRESS },
       ],
     },
     {
-      label: "Skills & Interests",
+      label: "Skills & Interests", labelKey: "nav.skillsInterests",
       items: [
-        { key: "explore-courses", label: "Explore Courses", icon: Compass, href: ROUTES.COURSES },
-        { key: "enrollments", label: "My Enrollments", icon: FileCheck, href: ROUTES.STUDENT_ENROLLMENTS, matchPrefix: true },
-        { key: "continue-learning", label: "Continue Learning", icon: Play, href: ROUTES.STUDENT_CONTINUE_LEARNING },
-        { key: "certificates", label: "Certificates", icon: Award, href: ROUTES.STUDENT_CERTIFICATES, matchPrefix: true },
+        { key: "explore-courses", label: "Explore Courses", labelKey: "nav.exploreCourses", icon: Compass, href: ROUTES.COURSES },
+        { key: "enrollments", label: "My Enrollments", labelKey: "nav.myEnrollments", icon: FileCheck, href: ROUTES.STUDENT_ENROLLMENTS, matchPrefix: true },
+        { key: "continue-learning", label: "Continue Learning", labelKey: "nav.continueLearning", icon: Play, href: ROUTES.STUDENT_CONTINUE_LEARNING },
+        { key: "progress", label: "My Progress", labelKey: "nav.myProgress", icon: BarChart3, href: ROUTES.STUDENT_PROGRESS },
+        { key: "achievements", label: "Achievements", labelKey: "nav.achievements", icon: Trophy, href: ROUTES.STUDENT_ACHIEVEMENTS },
+        { key: "certificates", label: "Certificates", labelKey: "nav.certificates", icon: Award, href: ROUTES.STUDENT_CERTIFICATES, matchPrefix: true },
+        { key: "reviews", label: "My Reviews", labelKey: "nav.myReviews", icon: Star, href: ROUTES.STUDENT_REVIEWS },
       ],
     },
     {
-      label: "My Profile",
+      label: "Account", labelKey: "nav.account",
       items: [
-        { key: "profile", label: "My Profile", icon: UserCheck, href: ROUTES.STUDENT_PROFILE },
+        { key: "notifications", label: "Notifications", labelKey: "nav.notifications", icon: Bell, href: ROUTES.NOTIFICATIONS },
+        { key: "profile", label: "My Profile", labelKey: "nav.myProfile", icon: UserCheck, href: ROUTES.STUDENT_PROFILE },
       ],
     },
   ],
   parent: [
     {
-      label: "Main",
+      label: "Main", labelKey: "nav.main",
       items: [
-        { key: "dashboard", label: "Dashboard", icon: LayoutGrid, href: ROUTES.DASHBOARD_PARENT },
+        { key: "dashboard", label: "Dashboard", labelKey: "nav.dashboard", icon: LayoutGrid, href: ROUTES.DASHBOARD_PARENT },
       ],
     },
   ],
@@ -225,26 +261,26 @@ export const ROLE_ROUTE_NAV: Record<ActiveRole, NavGroup[]> = {
    */
   educator: [
     {
-      label: "Main",
+      label: "Main", labelKey: "nav.main",
       items: [
-        { key: "dashboard", label: "Overview", icon: LayoutGrid, href: ROUTES.DASHBOARD_EDUCATOR },
-        { key: "courses", label: "My Courses", icon: BookOpen, href: ROUTES.EDUCATOR_COURSES, matchPrefix: true },
-        { key: "create", label: "Create Course", icon: Plus, href: ROUTES.EDUCATOR_COURSE_CREATE },
+        { key: "dashboard", label: "Overview", labelKey: "nav.overview", icon: LayoutGrid, href: ROUTES.DASHBOARD_EDUCATOR },
+        { key: "courses", label: "My Courses", labelKey: "nav.myCourses", icon: BookOpen, href: ROUTES.EDUCATOR_COURSES, matchPrefix: true },
+        { key: "create", label: "Create Course", labelKey: "nav.createCourse", icon: Plus, href: ROUTES.EDUCATOR_COURSE_CREATE },
       ],
     },
     {
-      label: "Insights",
+      label: "Insights", labelKey: "nav.insights",
       items: [
-        { key: "analytics", label: "Earnings & Analytics", icon: BarChart3, href: ROUTES.EDUCATOR_ANALYTICS },
+        { key: "analytics", label: "Earnings & Analytics", labelKey: "nav.earningsAnalytics", icon: BarChart3, href: ROUTES.EDUCATOR_ANALYTICS },
       ],
     },
   ],
   institution: [
     {
-      label: "Main",
+      label: "Main", labelKey: "nav.main",
       items: [
-        { key: "dashboard", label: "Dashboard", icon: LayoutDashboard, href: ROUTES.DASHBOARD_INSTITUTION },
-        { key: "courses", label: "Browse Courses", icon: BookOpen, href: ROUTES.COURSES },
+        { key: "dashboard", label: "Dashboard", labelKey: "nav.dashboard", icon: LayoutDashboard, href: ROUTES.DASHBOARD_INSTITUTION },
+        { key: "courses", label: "Browse Courses", labelKey: "nav.browseCourses", icon: BookOpen, href: ROUTES.COURSES },
       ],
     },
   ],

@@ -33,6 +33,15 @@ type CreateLearnerProfileRequest struct {
 	VerificationDocumentType string `json:"verification_document_type,omitempty" example:"Grade 9 Certificate"`
 }
 
+// UpdateLearnerProfileRequest carries the safe editable learner fields.
+// All fields are optional (PATCH semantics); email and date of birth are
+// deliberately not editable here.
+type UpdateLearnerProfileRequest struct {
+	FirstName  *string `json:"first_name,omitempty" example:"Alice"`
+	LastName   *string `json:"last_name,omitempty" example:"Smith"`
+	GradeLevel *string `json:"grade_level,omitempty" example:"Grade 10"`
+}
+
 type CreateEducatorProfileRequest struct {
 	DisplayName          string `json:"display_name" binding:"required" example:"Dr. John Doe"`
 	Headline             string `json:"headline,omitempty" example:"Senior Mathematics Teacher"`

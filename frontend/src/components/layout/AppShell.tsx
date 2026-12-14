@@ -17,25 +17,23 @@ import { useAuth } from "@/store/AuthContext";
 import { authService } from "@/features/auth/services/authService";
 import { Logo } from "@/components/shared/Logo";
 import { NotificationBell } from "@/features/notification/components/NotificationBell";
-import { STORAGE_KEYS } from "@/constants/storage";
 import {
-  ROLE_LABELS,
   ROLE_ROUTE_NAV,
   type ActiveRole,
   type NavItem,
 } from "@/config/navigation";
 import { useDashboardNavContext } from "./DashboardNavContext";
+import { useTranslation, type LanguageCode } from "@/i18n/LanguageContext";
+import { LANGUAGES } from "@/i18n/translate";
+import type { TranslationKey } from "@/i18n/en";
 import { cn } from "@/utils/cn";
 
-const LANGUAGES = [
-  { code: "en", label: "EN · English" },
-  { code: "am", label: "AM · አማርኛ" },
-  { code: "om", label: "OM · Afaan Oromo" },
-  { code: "ti", label: "TI · ትግርኛ" },
-  { code: "ar", label: "AR · العربية (RTL)" },
-] as const;
-
-type LanguageCode = (typeof LANGUAGES)[number]["code"];
+const ROLE_LABEL_KEYS: Record<ActiveRole, TranslationKey> = {
+  student: "role.learner",
+  parent: "role.parent",
+  educator: "role.educator",
+  institution: "role.institution",
+};
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -88,39 +86,19 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
   const pathname = usePathname();
   const router = useRouter();
   const { nav: registeredNav } = useDashboardNavContext();
+  // Language preference, persistence and lang/dir live in
+  // LanguageProvider; the switcher below drives it, and translated
+  // surfaces re-render through t().
+  const { language, setLanguage, t } = useTranslation();
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [language, setLanguage] = useState<LanguageCode>("en");
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
 
-  // Restore the saved language preference and apply it to the document
-  // (Arabic switches the layout direction to RTL). No translations exist
-  // yet, so this only persists the preference and sets lang/dir.
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const saved = window.localStorage.getItem(STORAGE_KEYS.LANGUAGE) as
-      | LanguageCode
-      | null;
-    if (saved && LANGUAGES.some((l) => l.code === saved)) {
-      setLanguage(saved);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    document.documentElement.lang = language;
-    document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
-  }, [language]);
-
-  const handleLanguageChange = (code: LanguageCode) => {
-    setLanguage(code);
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(STORAGE_KEYS.LANGUAGE, code);
-    }
-  };
+  const itemLabel = (item: NavItem) =>
+    item.labelKey ? t(item.labelKey) : item.label;
 
   // Close the profile menu on outside click.
   useEffect(() => {
@@ -195,10 +173,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
     router.push("/login");
   };
 
+  const activeItem = navItems.find((item) => item.key === activeKey);
   const currentLabel =
     registeredNav?.title ??
-    navItems.find((item) => item.key === activeKey)?.label ??
-    "Dashboard";
+    (activeItem ? itemLabel(activeItem) : t("shell.dashboard"));
 
   const name = displayNameForUser(user);
   const profileLabel = isAuthenticated ? name || user?.email || "" : "";
@@ -213,7 +191,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
         <button
           type="button"
           onClick={() => setMobileOpen(false)}
-          aria-label="Close navigation"
+          aria-label={t("shell.closeNavigation")}
           className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-chrome-muted hover:text-on-chrome lg:hidden"
         >
           <X className="h-5 w-5" />
@@ -224,7 +202,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
           header (logo) and footer (account) are shrink-0, so this nav
           scrolls internally when items exceed the viewport height. */}
       <nav
-        aria-label="Primary Navigation"
+        aria-label={t("shell.primaryNavigation")}
         className="app-sidebar-nav min-h-0 flex-1 overflow-y-auto px-2 py-4"
       >
         {registeredNav ? (
@@ -237,7 +215,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
                   <button
                     type="button"
                     onClick={() => handleSelect(item)}
-                    title={collapsed ? item.label : undefined}
+                    title={collapsed ? itemLabel(item) : undefined}
                     aria-current={isActive ? "page" : undefined}
                     className={cn(
                       "flex min-h-[44px] w-full items-center gap-3 rounded-lg border-s-[3px] px-3 py-2 text-sm font-semibold transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary",
@@ -255,7 +233,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
                       aria-hidden="true"
                     />
                     {!collapsed && (
-                      <span className="truncate">{item.label}</span>
+                      <span className="truncate">{itemLabel(item)}</span>
                     )}
                   </button>
                 </li>
@@ -264,10 +242,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
           </ul>
         ) : (
           fallbackGroups.map((group) => (
-            <div key={group.label} className="mb-6">
+            <div key={group.labelKey ? t(group.labelKey) : group.label} className="mb-6">
               {!collapsed && (
                 <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-[0.96px] text-chrome-muted">
-                  {group.label}
+                  {group.labelKey ? t(group.labelKey) : group.label}
                 </p>
               )}
               <ul className="flex flex-col gap-1">
@@ -279,7 +257,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
                       <button
                         type="button"
                         onClick={() => handleSelect(item)}
-                        title={collapsed ? item.label : undefined}
+                        title={collapsed ? itemLabel(item) : undefined}
                         aria-current={isActive ? "page" : undefined}
                         className={cn(
                           "flex min-h-[44px] w-full items-center gap-3 rounded-lg border-s-[3px] px-3 py-2 text-sm font-semibold transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary",
@@ -297,7 +275,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
                           aria-hidden="true"
                         />
                         {!collapsed && (
-                          <span className="truncate">{item.label}</span>
+                          <span className="truncate">{itemLabel(item)}</span>
                         )}
                       </button>
                     </li>
@@ -314,21 +292,21 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
         {!collapsed ? (
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-xs text-chrome-muted">Signed in as</p>
+              <p className="text-xs text-chrome-muted">{t("shell.signedInAs")}</p>
               <p className="truncate font-mono text-[13px] font-medium text-on-chrome">
-                {profileLabel || "Guest"}
+                {profileLabel || t("shell.guest")}
               </p>
             </div>
             <span className="inline-flex shrink-0 items-center rounded-full bg-[#FF7A00]/15 px-2.5 py-1 text-xs font-medium text-[#FFB366]">
-              {ROLE_LABELS[role]}
+              {t(ROLE_LABEL_KEYS[role])}
             </span>
           </div>
         ) : (
           <span
             className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-[#FF7A00]/15 text-xs font-semibold text-[#FFB366]"
-            title={ROLE_LABELS[role]}
+            title={t(ROLE_LABEL_KEYS[role])}
           >
-            {ROLE_LABELS[role].slice(0, 1)}
+            {t(ROLE_LABEL_KEYS[role]).slice(0, 1)}
           </span>
         )}
       </div>
@@ -339,7 +317,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
     <div className="flex min-h-screen bg-light-canvas text-light-on-canvas">
       {/* Desktop sidebar */}
       <aside
-        aria-label="Primary Navigation"
+        aria-label={t("shell.primaryNavigation")}
         className={cn(
           "fixed inset-y-0 start-0 z-40 hidden shrink-0 bg-chrome text-on-chrome transition-all duration-200 lg:sticky lg:top-0 lg:h-screen lg:max-h-screen lg:block",
           collapsed ? "lg:w-[72px]" : "lg:w-[264px]",
@@ -357,7 +335,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
             aria-hidden="true"
           />
           <aside
-            aria-label="Primary Navigation"
+            aria-label={t("shell.primaryNavigation")}
             className="fixed inset-y-0 start-0 z-50 w-[264px] bg-chrome text-on-chrome shadow-modal animate-drawer-in"
           >
             {sidebarContent}
@@ -373,7 +351,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              aria-label="Open navigation menu"
+              aria-label={t("shell.openNavigation")}
               className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-light-on-surface-secondary hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary lg:hidden"
             >
               <Menu className="h-[22px] w-[22px]" />
@@ -381,7 +359,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
             <button
               type="button"
               onClick={() => setCollapsed((prev) => !prev)}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-label={collapsed ? t("shell.expandSidebar") : t("shell.collapseSidebar")}
               className="hidden h-11 w-11 items-center justify-center rounded-lg text-light-on-surface-secondary hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary lg:inline-flex"
             >
               {collapsed ? (
@@ -393,14 +371,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
 
             {/* Breadcrumb */}
             <nav
-              aria-label="Breadcrumb"
+              aria-label={t("shell.breadcrumb")}
               className="hidden items-center gap-1 text-sm sm:flex"
             >
               <Link
                 href="/dashboard"
                 className="font-semibold text-primary-hover hover:underline"
               >
-                Home
+                {t("shell.home")}
               </Link>
               <ChevronRight
                 className="h-4 w-4 text-light-on-surface-muted"
@@ -427,21 +405,21 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
                 type="search"
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Search courses..."
-                aria-label="Search courses"
+                placeholder={t("shell.searchCourses")}
+                aria-label={t("shell.searchCoursesLabel")}
                 className="h-10 w-full rounded-lg border border-light-border-strong bg-light-surface-subtle ps-10 pe-3 text-sm text-light-on-surface placeholder:text-light-on-surface-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </form>
 
             {/* Language switcher */}
             <label htmlFor="app-language" className="sr-only">
-              Select language
+              {t("common.selectLanguage")}
             </label>
             <select
               id="app-language"
               value={language}
               onChange={(event) =>
-                handleLanguageChange(event.target.value as LanguageCode)
+                setLanguage(event.target.value as LanguageCode)
               }
               className="h-10 cursor-pointer rounded-lg border border-light-border-strong bg-light-surface px-3 text-sm font-semibold text-light-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
             >
@@ -465,7 +443,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
                   type="button"
                   onClick={() => setProfileOpen((prev) => !prev)}
                   aria-expanded={profileOpen}
-                  aria-label="Profile menu"
+                  aria-label={t("shell.profileMenu")}
                   className="flex items-center gap-2 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FF7A00]/15 text-sm font-semibold text-[#FFB366]">
@@ -476,7 +454,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
                       {profileLabel}
                     </span>
                     <span className="block text-xs leading-tight text-light-on-surface-muted">
-                      {ROLE_LABELS[role]}
+                      {t(ROLE_LABEL_KEYS[role])}
                     </span>
                   </span>
                   <ChevronDown
@@ -492,7 +470,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
                         {profileLabel}
                       </p>
                       <p className="text-xs text-light-on-surface-muted">
-                        {ROLE_LABELS[role]}
+                        {t(ROLE_LABEL_KEYS[role])}
                       </p>
                     </div>
                     <Link
@@ -500,14 +478,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
                       onClick={() => setProfileOpen(false)}
                       className="block px-4 py-2 text-sm font-medium text-light-on-surface hover:bg-light-surface-subtle"
                     >
-                      Switch Profile
+                      {t("shell.switchProfile")}
                     </Link>
                     <Link
                       href="/account-setup"
                       onClick={() => setProfileOpen(false)}
                       className="block px-4 py-2 text-sm font-medium text-light-on-surface hover:bg-light-surface-subtle"
                     >
-                      Account Setup
+                      {t("shell.accountSetup")}
                     </Link>
                     <button
                       type="button"
@@ -515,7 +493,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
                       className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-error hover:bg-error-tint"
                     >
                       <LogOut className="h-4 w-4" aria-hidden="true" />
-                      Sign out
+                      {t("common.signOut")}
                     </button>
                   </div>
                 )}
@@ -525,7 +503,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
                 href="/login"
                 className="inline-flex min-h-[44px] items-center rounded-lg bg-primary px-4 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover hover:text-on-primary-hover"
               >
-                Sign In
+                {t("common.signIn")}
               </Link>
             )}
           </div>

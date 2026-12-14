@@ -7,6 +7,7 @@ import { authService, LoginPayload, RegisterPayload, LoginResult } from "@/featu
 import { institutionService } from "@/features/institution/services/institutionService";
 import { apiRequest } from "@/lib/api";
 import { Logo } from "@/components/shared/Logo";
+import { useTranslation } from "@/i18n/LanguageContext";
 
 /**
  * The learning path chosen on the landing page (`?path=academic|skills`).
@@ -57,6 +58,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<"signin" | "signup">(initialTab);
+  const { t } = useTranslation();
   const [email, setEmail] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
@@ -234,28 +236,28 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     const cleanEmail = email.trim().toLowerCase();
 
     if (activeTab === "signin" && isLockedOut) {
-      setError("Too many failed login attempts. Please come back after 5 minutes.");
+      setError(t("auth.error.lockoutWait"));
       return;
     }
 
     if (!cleanEmail || !password) {
-      setError("Email and password are required.");
+      setError(t("auth.error.emailPasswordRequired"));
       return;
     }
 
     if (activeTab === "signup") {
       if (!hasMinLength || !hasUpper || !hasLower || !hasDigit || !hasSpecial) {
         setError(
-          "Password must be at least 8 characters and include uppercase, lowercase, number, and special character (e.g. Adadi@2026!)."
+          t("auth.error.passwordRules")
         );
         return;
       }
       if (password !== confirmPassword) {
-        setError("Passwords do not match.");
+        setError(t("auth.error.passwordsMismatch"));
         return;
       }
       if (!agreeTerms) {
-        setError("Please agree to the Terms of Service and Privacy Policy.");
+        setError(t("auth.error.agreeTerms"));
         return;
       }
     }
@@ -294,7 +296,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             // silent if unverified login
           }
         } catch (err: unknown) {
-          const errMsg = err instanceof Error ? err.message : "Failed to register";
+          const errMsg = err instanceof Error ? err.message : t("auth.error.registerFailed");
           const isDuplicate =
             errMsg.toLowerCase().includes("already registered") ||
             errMsg.toLowerCase().includes("already exists") ||
@@ -302,10 +304,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
           if (isDuplicate) {
             setError(
-              "This email address is already registered. Please sign in to your existing account or use a different email."
+              t("auth.error.emailRegistered")
             );
           } else {
-            setError(errMsg || "Unable to create account. Please try again.");
+            setError(errMsg || t("auth.error.createAccount"));
           }
           setLoading(false);
           return;
@@ -367,9 +369,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             localStorage.setItem("adadinext_lockout_until", String(Date.now() + lockSeconds * 1000));
             localStorage.setItem("adadinext_locked_email", cleanEmail);
           }
-          setError("Too many failed login attempts. Account is locked. Please contact an administrator or wait for lockout cooldown.");
+          setError(t("auth.error.locked"));
         } else {
-          setError("Invalid email or password. Please verify your credentials and try again.");
+          setError(t("auth.error.invalidCredentials"));
         }
         setLoading(false);
         return;
@@ -496,8 +498,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         err instanceof Error
           ? err.message
           : activeTab === "signup"
-          ? "Failed to create account. Please try again."
-          : "Invalid email or password. Please verify credentials.";
+          ? t("auth.error.createFailed")
+          : t("auth.error.invalidCredentialsShort");
       setError(msg);
     } finally {
       setLoading(false);
@@ -523,7 +525,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             className="text-xs font-semibold text-slate-400 hover:text-slate-700 flex items-center gap-1.5 px-3 py-1.5 rounded-full hover:bg-slate-100 transition-all cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Home</span>
+            <span>{t("shell.home")}</span>
           </Link>
         </div>
 
@@ -532,12 +534,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           {/* Headline & Subtitle */}
           <div className="text-center mb-7">
             <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight font-heading">
-              {activeTab === "signin" ? "Welcome Back!" : "Create an Account"}
+              {activeTab === "signin" ? t("auth.welcomeBack") : t("auth.createAnAccount")}
             </h1>
             <p className="text-xs sm:text-sm text-slate-400 mt-2 font-normal">
               {activeTab === "signin"
-                ? "Welcome Back , Please enter Your details."
-                : "Sign up to start your personalized learning journey."}
+                ? t("auth.signInSubtitle")
+                : t("auth.signUpSubtitle")}
             </p>
           </div>
 
@@ -551,9 +553,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   ? "bg-primary text-on-primary shadow-md shadow-orange-500/20"
                   : "text-slate-500 hover:text-slate-800"
               }`}
-            >
-              Sign In
-            </button>
+            >{t("common.signIn")}</button>
             <button
               type="button"
               onClick={() => handleTabChange("signup")}
@@ -562,9 +562,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   ? "bg-primary text-on-primary shadow-md shadow-orange-500/20"
                   : "text-slate-500 hover:text-slate-800"
               }`}
-            >
-              Signup
-            </button>
+            >{t("auth.signupTab")}</button>
           </div>
 
           {/* Error Message */}
@@ -583,9 +581,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <Mail className="w-4 h-4" />
               </div>
               <div className="flex-1 min-w-0">
-                <label htmlFor="signin-email" className="block text-[10px] sm:text-[11px] font-medium text-slate-400 uppercase tracking-wide">
-                  Email Address
-                </label>
+                <label htmlFor="signin-email" className="block text-[10px] sm:text-[11px] font-medium text-slate-400 uppercase tracking-wide">{t("auth.emailAddress")}</label>
                 <input
                   id="signin-email"
                   name="email"
@@ -621,8 +617,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   <Phone className="w-4 h-4" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <label htmlFor="signup-phone" className="block text-[10px] sm:text-[11px] font-medium text-slate-400 uppercase tracking-wide">
-                    Phone Number <span className="text-[9px] text-slate-400 font-normal lowercase">(optional)</span>
+                  <label htmlFor="signup-phone" className="block text-[10px] sm:text-[11px] font-medium text-slate-400 uppercase tracking-wide">{t("auth.phoneNumber")}<span className="text-[9px] text-slate-400 font-normal lowercase">{t("auth.optional")}</span>
                   </label>
                   <input
                     id="signup-phone"
@@ -643,9 +638,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <Lock className="w-4 h-4" />
               </div>
               <div className="flex-1 min-w-0">
-                <label htmlFor="signin-password" className="block text-[10px] sm:text-[11px] font-medium text-slate-400 uppercase tracking-wide">
-                  Password
-                </label>
+                <label htmlFor="signin-password" className="block text-[10px] sm:text-[11px] font-medium text-slate-400 uppercase tracking-wide">{t("auth.password")}</label>
                 <input
                   id="signin-password"
                   name="password"
@@ -662,7 +655,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="text-slate-400 hover:text-slate-600 cursor-pointer flex-shrink-0 p-1"
-                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-label={showPassword ? t("auth.hidePassword") : t("auth.showPassword")}
               >
                 {showPassword ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
               </button>
@@ -672,16 +665,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             {activeTab === "signup" && password && (
               <div className="flex flex-wrap gap-1.5 px-1">
                 <span className={`text-[10px] px-2 py-0.5 rounded-md flex items-center gap-1 ${hasMinLength ? "bg-emerald-50 text-emerald-700 font-medium" : "bg-slate-100 text-slate-500"}`}>
-                  {hasMinLength && <CheckCircle2 className="w-3 h-3" />} 8+ chars
+                  {hasMinLength && <CheckCircle2 className="w-3 h-3" />} {t("auth.passwordRuleLength")}
                 </span>
                 <span className={`text-[10px] px-2 py-0.5 rounded-md flex items-center gap-1 ${hasUpper && hasLower ? "bg-emerald-50 text-emerald-700 font-medium" : "bg-slate-100 text-slate-500"}`}>
-                  {hasUpper && hasLower && <CheckCircle2 className="w-3 h-3" />} Upper &amp; lower
+                  {hasUpper && hasLower && <CheckCircle2 className="w-3 h-3" />} {t("auth.passwordRuleCase")}
                 </span>
                 <span className={`text-[10px] px-2 py-0.5 rounded-md flex items-center gap-1 ${hasDigit ? "bg-emerald-50 text-emerald-700 font-medium" : "bg-slate-100 text-slate-500"}`}>
-                  {hasDigit && <CheckCircle2 className="w-3 h-3" />} 1 number
+                  {hasDigit && <CheckCircle2 className="w-3 h-3" />} {t("auth.passwordRuleNumber")}
                 </span>
                 <span className={`text-[10px] px-2 py-0.5 rounded-md flex items-center gap-1 ${hasSpecial ? "bg-emerald-50 text-emerald-700 font-medium" : "bg-slate-100 text-slate-500"}`}>
-                  {hasSpecial && <CheckCircle2 className="w-3 h-3" />} 1 symbol (!@#$)
+                  {hasSpecial && <CheckCircle2 className="w-3 h-3" />} {t("auth.passwordRuleSymbol")}
                 </span>
               </div>
             )}
@@ -693,9 +686,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   <Lock className="w-4 h-4" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <label className="block text-[10px] sm:text-[11px] font-medium text-slate-400 uppercase tracking-wide">
-                    Confirm Password
-                  </label>
+                  <label className="block text-[10px] sm:text-[11px] font-medium text-slate-400 uppercase tracking-wide">{t("auth.confirmPassword")}</label>
                   <input
                     type={showConfirmPassword ? "text" : "password"}
                     required
@@ -712,7 +703,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                   className="text-slate-400 hover:text-slate-600 cursor-pointer flex-shrink-0 p-1"
-                  aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                  aria-label={showConfirmPassword ? t("auth.hideConfirmPassword") : t("auth.showConfirmPassword")}
                 >
                   {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -742,7 +733,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     }}
                     className="w-4 h-4 rounded border-slate-300 text-primary-hover focus:ring-[#FF6000] accent-[#FF6000]"
                   />
-                  <span className="text-slate-500 font-medium text-xs">Remember me</span>
+                  <span className="text-slate-500 font-medium text-xs">{t("auth.rememberMe")}</span>
                 </label>
               </div>
             ) : (
@@ -755,8 +746,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     className="w-4 h-4 mt-0.5 rounded border-slate-300 text-primary-hover focus:ring-[#FF6000] accent-[#FF6000]"
                   />
                   <span className="text-slate-500 font-medium text-[11px] sm:text-xs leading-tight">
-                    I agree to the <span className="text-primary-hover font-semibold">Terms of Service</span> and{" "}
-                    <span className="text-primary-hover font-semibold">Privacy Policy</span>
+                    {t("auth.agreeLead")}{" "}
+                    <span className="text-primary-hover font-semibold">{t("auth.agreeTerms")}</span> {t("auth.agreeAnd")}{" "}
+                    <span className="text-primary-hover font-semibold">{t("auth.agreePrivacy")}</span>
                   </span>
                 </label>
               </div>
@@ -776,11 +768,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <span>
                   {loading
                     ? activeTab === "signin"
-                      ? "Signing In..."
-                      : "Creating Account..."
+                      ? t("auth.signingIn")
+                      : t("auth.creatingAccount")
                     : activeTab === "signin"
-                    ? "Sign In"
-                    : "Sign Up"}
+                    ? t("common.signIn")
+                    : t("common.signUp")}
                 </span>
               </button>
             </div>
@@ -789,25 +781,21 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <div className="text-center text-xs text-slate-500 pt-1">
               {activeTab === "signin" ? (
                 <span>
-                  Don&apos;t have an account?{" "}
+                  {t("auth.noAccount")}{" "}
                   <button
                     type="button"
                     onClick={() => handleTabChange("signup")}
                     className="text-primary-hover font-bold hover:underline cursor-pointer"
-                  >
-                    Sign up
-                  </button>
+                  >{t("auth.signUpLink")}</button>
                 </span>
               ) : (
                 <span>
-                  Already have an account?{" "}
+                  {t("landing.hero.haveAccount")}{" "}
                   <button
                     type="button"
                     onClick={() => handleTabChange("signin")}
                     className="text-primary-hover font-bold hover:underline cursor-pointer"
-                  >
-                    Sign in
-                  </button>
+                  >{t("landing.hero.signIn")}</button>
                 </span>
               )}
             </div>
@@ -816,9 +804,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         </div>
 
         {/* Bottom Disclaimer Note matching login.webp */}
-        <p className="text-[11px] sm:text-xs text-slate-400 max-w-md mx-auto text-center leading-relaxed">
-          Join the millions of smart learners who trust us to manage their education. Log in to access your personalized dashboard, track your learning performance, and make informed learning decisions.
-        </p>
+        <p className="text-[11px] sm:text-xs text-slate-400 max-w-md mx-auto text-center leading-relaxed">{t("auth.disclaimer")}</p>
       </div>
 
       {/* Right Column: Hero Section filling the entire right half */}
@@ -924,21 +910,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <span className="text-white">Adadi</span>
             <span className="text-primary-hover ml-0.5">NEXT</span>
           </h2>
-          <p className="text-sm sm:text-base font-medium text-slate-200 mt-2 sm:mt-2.5 max-w-[340px] leading-snug">
-            One Login. A world of Learning.
-          </p>
+          <p className="text-sm sm:text-base font-medium text-slate-200 mt-2 sm:mt-2.5 max-w-[340px] leading-snug">{t("auth.heroTagline")}</p>
           <ul className="space-y-1.5 sm:space-y-2 mt-3 sm:mt-4">
             <li className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#FFAE33] tracking-wide uppercase">
               <span className="text-primary-hover font-bold text-sm sm:text-base select-none shrink-0">→</span>
-              <span>Academic Excellence.</span>
+              <span>{t("auth.heroAcademic")}</span>
             </li>
             <li className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#FFAE33] tracking-wide uppercase">
               <span className="text-primary-hover font-bold text-sm sm:text-base select-none shrink-0">→</span>
-              <span>Skills and Interests.</span>
+              <span>{t("auth.heroSkills")}</span>
             </li>
             <li className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#FFAE33] tracking-wide uppercase">
               <span className="text-primary-hover font-bold text-sm sm:text-base select-none shrink-0">→</span>
-              <span>For every Stage of Life.</span>
+              <span>{t("auth.heroEveryStage")}</span>
             </li>
           </ul>
         </div>

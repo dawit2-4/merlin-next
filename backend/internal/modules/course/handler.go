@@ -69,8 +69,11 @@ func (h *Handler) RegisterAuthenticatedRoutes(rg *gin.RouterGroup) {
 	rg.PUT("/courses/:id/modules/:moduleId/lessons/:lessonId", h.UpdateLesson)
 	rg.DELETE("/courses/:id/modules/:moduleId/lessons/:lessonId", h.DeleteLesson)
 	rg.GET("/courses/:id/modules/:moduleId/lessons/:lessonId", h.GetLesson)
+	rg.GET("/courses/:id/students", h.ListCourseStudents)
+	rg.GET("/courses/my-reviews", h.ListMyReviews)
 	rg.POST("/courses/:id/enroll", h.EnrollInCourse)
 	rg.GET("/enrollments", h.ListEnrollments)
+	rg.GET("/enrollments/progress", h.ListEnrollmentProgress)
 	rg.GET("/enrollments/:enrollmentId", h.GetEnrollment)
 	rg.POST("/enrollments/:enrollmentId/lessons/:lessonId/progress", h.UpdateLessonProgress)
 	rg.GET("/enrollments/:enrollmentId/lessons/:lessonId/progress", h.GetLessonProgress)
@@ -1219,6 +1222,75 @@ func (h *Handler) ListEnrollments(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, "Enrollments retrieved successfully", enrollments)
+}
+
+// ListCourseStudents returns the enrolled learners of a course for its
+// owner (the educator, or an institution representative of the course's
+// institution). Authorization is enforced in the service.
+func (h *Handler) ListCourseStudents(c *gin.Context) {
+	userID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+
+	courseID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid course ID", "id must be a valid UUID")
+		return
+	}
+
+	students, err := h.service.ListCourseStudents(c.Request.Context(), courseID, userID)
+	if err != nil {
+		if errors.Is(err, service.ErrCourseNotFound) {
+			response.Error(c, http.StatusNotFound, "Course not found", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrUnauthorized) {
+			response.Error(c, http.StatusForbidden, "Forbidden", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to list course students", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Course students retrieved successfully", students)
+}
+
+// ListEnrollmentProgress returns the signed-in learner's enrollments with
+// course titles and lesson counts for the My Progress page.
+func (h *Handler) ListEnrollmentProgress(c *gin.Context) {
+	userID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+
+	progress, err := h.service.ListEnrollmentProgress(c.Request.Context(), userID)
+	if err != nil {
+		response.Error(c, http.StatusInternalServerError, "Failed to list enrollment progress", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Enrollment progress retrieved successfully", progress)
+}
+
+// ListMyReviews returns the signed-in learner's own course reviews with
+// course titles, newest first.
+func (h *Handler) ListMyReviews(c *gin.Context) {
+	userID, ok := getUserID(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+
+	reviews, err := h.service.ListMyReviews(c.Request.Context(), userID)
+	if err != nil {
+		response.Error(c, http.StatusInternalServerError, "Failed to list your reviews", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Your reviews retrieved successfully", reviews)
 }
 
 func (h *Handler) GetEnrollment(c *gin.Context) {

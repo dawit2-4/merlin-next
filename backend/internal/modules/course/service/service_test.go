@@ -33,6 +33,8 @@ type mockCourseRepo struct {
 	reviewHistory []domain.CourseReviewHistory
 	// admins maps userID -> platform admin.
 	admins map[uuid.UUID]bool
+	// learnerNames maps learner userID -> display name (users.full_name).
+	learnerNames map[uuid.UUID]string
 	// completedIDsCalls counts ListCompletedLessonIDs calls.
 	completedIDsCalls int
 	// versions / version content (P3) and storage uploads (P2).
@@ -60,6 +62,7 @@ func newMockCourseRepo() *mockCourseRepo {
 		entitlements:  make(map[uuid.UUID]*domain.CourseEntitlement),
 		reviewHistory: nil,
 		admins:        make(map[uuid.UUID]bool),
+		learnerNames:  make(map[uuid.UUID]string),
 		versions:             make(map[uuid.UUID]*domain.CourseVersion),
 		versionModules:       make(map[uuid.UUID]*domain.CourseVersionModule),
 		versionLessons:       make(map[uuid.UUID]*domain.CourseVersionLesson),
@@ -358,6 +361,41 @@ func (m *mockCourseRepo) ListEnrollmentsByCourse(ctx context.Context, courseID u
 	return enrollments, nil
 }
 
+func (m *mockCourseRepo) ListCourseStudents(ctx context.Context, courseID uuid.UUID) ([]domain.CourseStudent, error) {
+	students := []domain.CourseStudent{}
+	for _, e := range m.enrollments {
+		if e.CourseID != courseID {
+			continue
+		}
+		students = append(students, domain.CourseStudent{
+			EnrollmentID: e.ID,
+			LearnerID:    e.LearnerID,
+			LearnerName:  m.learnerNames[e.LearnerID],
+			Status:       e.Status,
+			EnrolledAt:   e.EnrolledAt,
+			CompletedAt:  e.CompletedAt,
+			Progress:     e.Progress,
+		})
+	}
+	sort.Slice(students, func(i, j int) bool {
+		if !students[i].EnrolledAt.Equal(students[j].EnrolledAt) {
+			return students[i].EnrolledAt.Before(students[j].EnrolledAt)
+		}
+		return students[i].EnrollmentID.String() < students[j].EnrollmentID.String()
+	})
+	return students, nil
+}
+
+func (m *mockCourseRepo) GetCourseTitles(ctx context.Context, courseIDs []uuid.UUID) (map[uuid.UUID]string, error) {
+	titles := make(map[uuid.UUID]string, len(courseIDs))
+	for _, id := range courseIDs {
+		if c, ok := m.courses[id]; ok {
+			titles[id] = c.Title
+		}
+	}
+	return titles, nil
+}
+
 /* ---------- Lesson progress ---------- */
 
 func (m *mockCourseRepo) CreateLessonProgress(ctx context.Context, progress *domain.LessonProgress) error {
@@ -438,6 +476,31 @@ func (m *mockCourseRepo) UpdateReview(ctx context.Context, review *domain.Course
 
 func (m *mockCourseRepo) ListReviewsByCourse(ctx context.Context, courseID uuid.UUID) ([]domain.CourseReview, error) {
 	return nil, nil
+}
+
+func (m *mockCourseRepo) ListReviewsByUser(ctx context.Context, userID uuid.UUID) ([]domain.UserCourseReview, error) {
+	reviews := []domain.UserCourseReview{}
+	for _, r := range m.reviews {
+		if r.UserID != userID {
+			continue
+		}
+		title := ""
+		if c, ok := m.courses[r.CourseID]; ok {
+			title = c.Title
+		}
+		reviews = append(reviews, domain.UserCourseReview{
+			ID: r.ID, CourseID: r.CourseID, CourseTitle: title,
+			Rating: r.Rating, Title: r.Title, Comment: r.Comment,
+			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		})
+	}
+	sort.Slice(reviews, func(i, j int) bool {
+		if !reviews[i].CreatedAt.Equal(reviews[j].CreatedAt) {
+			return reviews[i].CreatedAt.After(reviews[j].CreatedAt)
+		}
+		return reviews[i].ID.String() > reviews[j].ID.String()
+	})
+	return reviews, nil
 }
 
 /* ---------- Course materials ---------- */
@@ -4541,5 +4604,244 @@ func TestUploadWithoutStoreFailsClearly(t *testing.T) {
 	png := []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}
 	if _, err := svc.UploadCourseCover(ctx, educatorID, course.ID, service.UploadFileInput{FileName: "c.png", Data: png}); !errors.Is(err, service.ErrStorageNotConfigured) {
 		t.Errorf("expected ErrStorageNotConfigured, got %v", err)
+	}
+}
+
+// TestListCourseStudentsAccess covers the educator student list: the
+// course owner and an institution representative of the course's own
+// institution may see the roster; another educator, a representative of a
+// different institution, a platform admin, and an anonymous requester may
+// not. A missing course is ErrCourseNotFound.
+func TestListCourseStudentsAccess(t *testing.T) {
+	ctx := context.Background()
+	educatorID := uuid.New()
+	otherEducatorID := uuid.New()
+	repID := uuid.New()
+	otherRepID := uuid.New()
+	adminID := uuid.New()
+	institutionID := uuid.New()
+	otherInstitutionID := uuid.New()
+	learnerA := uuid.New()
+	learnerB := uuid.New()
+	learnerC := uuid.New()
+
+	repo := newMockCourseRepo()
+	repo.admins[adminID] = true
+	repo.memberships[institutionID] = map[uuid.UUID]bool{repID: true}
+	repo.memberships[otherInstitutionID] = map[uuid.UUID]bool{otherRepID: true}
+	repo.learnerNames[learnerA] = "Aster Bekele"
+	repo.learnerNames[learnerB] = "Bereket Tadesse"
+	repo.learnerNames[learnerC] = "Chaltu Lemma"
+	svc := service.NewService(repo)
+
+	course := &domain.Course{
+		ID: uuid.New(), Title: "Roster Course", Slug: "roster-course",
+		EducatorID: educatorID, InstitutionID: &institutionID,
+		ProviderType: domain.ProviderTypeInstitution, Status: domain.CourseStatusPublished,
+	}
+	if err := repo.CreateCourse(ctx, course); err != nil {
+		t.Fatalf("seed course: %v", err)
+	}
+	now := time.Now()
+	completedAt := now.Add(-24 * time.Hour)
+	if err := repo.CreateEnrollment(ctx, &domain.Enrollment{
+		ID: uuid.New(), CourseID: course.ID, LearnerID: learnerB,
+		Status: domain.EnrollmentStatusCompleted, EnrolledAt: now.Add(-48 * time.Hour),
+		CompletedAt: &completedAt, Progress: 100,
+	}); err != nil {
+		t.Fatalf("seed enrollment B: %v", err)
+	}
+	if err := repo.CreateEnrollment(ctx, &domain.Enrollment{
+		ID: uuid.New(), CourseID: course.ID, LearnerID: learnerA,
+		Status: domain.EnrollmentStatusActive, EnrolledAt: now.Add(-time.Hour), Progress: 40,
+	}); err != nil {
+		t.Fatalf("seed enrollment A: %v", err)
+	}
+	// Withdrawn learners stay on the roster (the UI filters by status);
+	// they are only excluded from students_count, not from the list.
+	if err := repo.CreateEnrollment(ctx, &domain.Enrollment{
+		ID: uuid.New(), CourseID: course.ID, LearnerID: learnerC,
+		Status: domain.EnrollmentStatusWithdrawn, EnrolledAt: now.Add(-72 * time.Hour), Progress: 10,
+	}); err != nil {
+		t.Fatalf("seed enrollment C: %v", err)
+	}
+
+	// Owner sees the roster, oldest enrollment first, with names/progress.
+	students, err := svc.ListCourseStudents(ctx, course.ID, educatorID)
+	if err != nil {
+		t.Fatalf("owner list: %v", err)
+	}
+	if len(students) != 3 {
+		t.Fatalf("owner list len = %d, want 3", len(students))
+	}
+	if students[0].LearnerName != "Chaltu Lemma" || students[0].Status != domain.EnrollmentStatusWithdrawn || students[0].Progress != 10 {
+		t.Errorf("first student = %+v, want withdrawn Chaltu at 10%%", students[0])
+	}
+	if students[1].LearnerName != "Bereket Tadesse" || students[1].Status != domain.EnrollmentStatusCompleted || students[1].Progress != 100 {
+		t.Errorf("second student = %+v, want completed Bereket at 100%%", students[1])
+	}
+	if students[2].LearnerName != "Aster Bekele" || students[2].Status != domain.EnrollmentStatusActive || students[2].Progress != 40 {
+		t.Errorf("third student = %+v, want active Aster at 40%%", students[2])
+	}
+
+	// Institution representative of the course's institution may list.
+	if _, err := svc.ListCourseStudents(ctx, course.ID, repID); err != nil {
+		t.Errorf("institution representative list: %v", err)
+	}
+
+	// Everyone else is refused.
+	for name, requester := range map[string]uuid.UUID{
+		"other educator":        otherEducatorID,
+		"other institution rep": otherRepID,
+		"platform admin":        adminID,
+		"enrolled learner":      learnerA,
+		"anonymous":             uuid.Nil,
+	} {
+		if _, err := svc.ListCourseStudents(ctx, course.ID, requester); !errors.Is(err, service.ErrUnauthorized) {
+			t.Errorf("%s: err = %v, want ErrUnauthorized", name, err)
+		}
+	}
+
+	// Missing course.
+	if _, err := svc.ListCourseStudents(ctx, uuid.New(), educatorID); !errors.Is(err, service.ErrCourseNotFound) {
+		t.Errorf("missing course: err = %v, want ErrCourseNotFound", err)
+	}
+
+	// Independent course: only the owner; no institution audience exists.
+	indCourse := &domain.Course{
+		ID: uuid.New(), Title: "Independent Roster", Slug: "independent-roster",
+		EducatorID: educatorID, ProviderType: domain.ProviderTypeIndependent,
+		Status: domain.CourseStatusPublished,
+	}
+	if err := repo.CreateCourse(ctx, indCourse); err != nil {
+		t.Fatalf("seed independent course: %v", err)
+	}
+	if students, err := svc.ListCourseStudents(ctx, indCourse.ID, educatorID); err != nil || len(students) != 0 {
+		t.Errorf("independent owner list = %v, %v; want empty, nil", students, err)
+	}
+	if _, err := svc.ListCourseStudents(ctx, indCourse.ID, repID); !errors.Is(err, service.ErrUnauthorized) {
+		t.Errorf("independent rep: err = %v, want ErrUnauthorized", err)
+	}
+}
+
+// TestListEnrollmentProgress covers the My Progress summary: course
+// titles, version-agnostic lesson counts that agree with the persisted
+// percent, newest-first ordering, and strict scoping to the learner.
+func TestListEnrollmentProgress(t *testing.T) {
+	ctx := context.Background()
+	educatorID := uuid.New()
+	learnerID := uuid.New()
+	otherLearnerID := uuid.New()
+	repo := newMockCourseRepo()
+	svc := service.NewService(repo)
+
+	course := newTestCourse(educatorID)
+	course.Title = "Progress Course"
+	course.Status = domain.CourseStatusPublished
+	if err := repo.CreateCourse(ctx, course); err != nil {
+		t.Fatalf("seed course: %v", err)
+	}
+	module := newTestModule(course.ID)
+	if err := repo.CreateModule(ctx, module); err != nil {
+		t.Fatalf("seed module: %v", err)
+	}
+	lessonA := newTestLesson(module.ID)
+	lessonB := newTestLesson(module.ID)
+	lessonC := newTestLesson(module.ID)
+	lessonD := newTestLesson(module.ID)
+	for _, l := range []*domain.Lesson{lessonA, lessonB, lessonC, lessonD} {
+		if err := repo.CreateLesson(ctx, l); err != nil {
+			t.Fatalf("seed lesson: %v", err)
+		}
+	}
+
+	enrollment := seedEnrollment(repo, course.ID, learnerID)
+	enrollment.Progress = 50
+	enrollment.EnrolledAt = time.Now().Add(-time.Hour)
+	for _, l := range []*domain.Lesson{lessonA, lessonB} {
+		if err := repo.CreateLessonProgress(ctx, &domain.LessonProgress{
+			ID: uuid.New(), EnrollmentID: enrollment.ID, LessonID: l.ID, IsCompleted: true,
+		}); err != nil {
+			t.Fatalf("seed progress: %v", err)
+		}
+	}
+	// Another learner's enrollment in the same course must not leak in.
+	seedEnrollment(repo, course.ID, otherLearnerID)
+
+	summaries, err := svc.ListEnrollmentProgress(ctx, learnerID)
+	if err != nil {
+		t.Fatalf("list progress: %v", err)
+	}
+	if len(summaries) != 1 {
+		t.Fatalf("summaries len = %d, want 1 (own enrollments only)", len(summaries))
+	}
+	s := summaries[0]
+	if s.CourseTitle != "Progress Course" || s.CompletedLessons != 2 || s.TotalLessons != 4 || s.Progress != 50 {
+		t.Errorf("summary = %+v, want title + 2/4 lessons at 50%%", s)
+	}
+	if s.Status != domain.EnrollmentStatusActive {
+		t.Errorf("status = %q, want active", s.Status)
+	}
+
+	// A learner with no enrollments gets an empty list, not an error.
+	empty, err := svc.ListEnrollmentProgress(ctx, uuid.New())
+	if err != nil || len(empty) != 0 {
+		t.Errorf("empty learner = %v, %v; want empty, nil", empty, err)
+	}
+}
+
+// TestListMyReviews covers the My Reviews list: own reviews only, course
+// titles attached, newest first. Editing stays owner-only via the
+// existing UpdateReview.
+func TestListMyReviews(t *testing.T) {
+	ctx := context.Background()
+	educatorID := uuid.New()
+	learnerID := uuid.New()
+	otherLearnerID := uuid.New()
+	repo := newMockCourseRepo()
+	svc := service.NewService(repo)
+
+	courseA := newTestCourse(educatorID)
+	courseA.Title = "Course A"
+	courseB := newTestCourse(educatorID)
+	courseB.Title = "Course B"
+	for _, c := range []*domain.Course{courseA, courseB} {
+		if err := repo.CreateCourse(ctx, c); err != nil {
+			t.Fatalf("seed course: %v", err)
+		}
+	}
+	now := time.Now()
+	older := &domain.CourseReview{
+		ID: uuid.New(), CourseID: courseA.ID, UserID: learnerID,
+		Rating: 4, Title: "Good", Comment: "Solid course",
+		CreatedAt: now.Add(-48 * time.Hour), UpdatedAt: now.Add(-48 * time.Hour),
+	}
+	newer := &domain.CourseReview{
+		ID: uuid.New(), CourseID: courseB.ID, UserID: learnerID,
+		Rating: 5, Title: "Great", Comment: "Loved it",
+		CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
+	}
+	other := &domain.CourseReview{
+		ID: uuid.New(), CourseID: courseA.ID, UserID: otherLearnerID,
+		Rating: 2, Title: "Meh", CreatedAt: now, UpdatedAt: now,
+	}
+	for _, r := range []*domain.CourseReview{older, newer, other} {
+		if err := repo.CreateReview(ctx, r); err != nil {
+			t.Fatalf("seed review: %v", err)
+		}
+	}
+
+	reviews, err := svc.ListMyReviews(ctx, learnerID)
+	if err != nil {
+		t.Fatalf("list my reviews: %v", err)
+	}
+	if len(reviews) != 2 {
+		t.Fatalf("reviews len = %d, want 2 (own reviews only)", len(reviews))
+	}
+	if reviews[0].ID != newer.ID || reviews[0].CourseTitle != "Course B" {
+		t.Errorf("first review = %+v, want newest (Course B)", reviews[0])
+	}
+	if reviews[1].ID != older.ID || reviews[1].CourseTitle != "Course A" {
+		t.Errorf("second review = %+v, want older (Course A)", reviews[1])
 	}
 }

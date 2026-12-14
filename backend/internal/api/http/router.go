@@ -147,6 +147,11 @@ func NewRouter(cfg *config.Config, db *database.Database) *gin.Engine {
 			courseAuth.POST("/:id/archive", cHandler.ArchiveCourse)
 			courseAuth.POST("/:id/withdraw", cHandler.WithdrawCourse)
 			courseAuth.GET("/:id/review-history", cHandler.ListCourseReviewHistory)
+			// Enrolled learners roster (course owner / institution
+			// representative only; enforced in the service).
+			courseAuth.GET("/:id/students", cHandler.ListCourseStudents)
+			// The signed-in learner's own reviews (My Reviews page).
+			courseAuth.GET("/my-reviews", cHandler.ListMyReviews)
 			courseAuth.POST("/:id/submit-review", cHandler.SubmitCourseForReview)
 			courseAuth.POST("/:id/submit-institution-review", cHandler.SubmitCourseForInstitutionReview)
 			courseAuth.POST("/:id/modules", cHandler.CreateCourseModule)
@@ -203,6 +208,9 @@ func NewRouter(cfg *config.Config, db *database.Database) *gin.Engine {
 			enrollmentAuth := apiV1.Group("/enrollments")
 			enrollmentAuth.Use(middleware.Authenticate(jwtManager))
 			enrollmentAuth.GET("", cHandler.ListEnrollments)
+			// Learner progress summary (My Progress page): own
+			// enrollments with course titles and lesson counts.
+			enrollmentAuth.GET("/progress", cHandler.ListEnrollmentProgress)
 			enrollmentAuth.GET("/:enrollmentId", cHandler.GetEnrollment)
 			enrollmentAuth.POST("/:enrollmentId/lessons/:lessonId/progress", cHandler.UpdateLessonProgress)
 			enrollmentAuth.GET("/:enrollmentId/lessons/:lessonId/progress", cHandler.GetLessonProgress)

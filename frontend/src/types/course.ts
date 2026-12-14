@@ -178,6 +178,55 @@ export interface CourseVersion {
   updated_at: string;
 }
 
+/**
+ * One enrolled learner of a course, from GET /courses/:id/students
+ * (course owner / institution representative only). The API returns no
+ * email or phone — display name and enrollment facts only. `progress`
+ * is the persisted percentage (0–100).
+ */
+export interface CourseStudent {
+  enrollment_id: string;
+  learner_id: string;
+  learner_name: string;
+  status: EnrollmentStatus;
+  enrolled_at: string;
+  completed_at?: string;
+  progress: number;
+}
+
+/**
+ * One of the signed-in learner's enrollments with course title and
+ * lesson counts, from GET /enrollments/progress (My Progress page).
+ * Counts use the version-pinned denominator, so they agree with the
+ * persisted `progress` percent.
+ */
+export interface EnrollmentProgressSummary {
+  enrollment_id: string;
+  course_id: string;
+  course_title: string;
+  status: EnrollmentStatus;
+  enrolled_at: string;
+  completed_at?: string;
+  progress: number;
+  completed_lessons: number;
+  total_lessons: number;
+}
+
+/**
+ * One of the signed-in learner's own reviews with the course title,
+ * from GET /courses/my-reviews (My Reviews page).
+ */
+export interface UserCourseReview {
+  id: string;
+  course_id: string;
+  course_title: string;
+  rating: number;
+  title?: string;
+  comment?: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface LessonProgress {
   id: string;
   enrollment_id: string;

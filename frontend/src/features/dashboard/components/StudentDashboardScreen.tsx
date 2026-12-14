@@ -95,36 +95,16 @@ export const StudentDashboardScreen: React.FC = () => {
           });
           setCoursesById(byId);
 
-          // Fetch educator names for matched courses (cache by educator_id)
-          const educatorIds = new Set<string>();
-          enrollmentList.forEach((e) => {
-            const course = byId[e.course_id];
-            if (course && course.educator_id) {
-              educatorIds.add(course.educator_id);
+          // Educator display names ride on the course payload itself
+          // (educator_name). Never fetch another user's account record
+          // for a name — that endpoint is owner-only and private.
+          const names: Record<string, string> = {};
+          courseList.courses.forEach((c) => {
+            if (c.educator_id && c.educator_name) {
+              names[c.educator_id] = c.educator_name;
             }
           });
-
-          const namePromises: Promise<void>[] = [];
-          educatorIds.forEach((eduId) => {
-            namePromises.push(
-              authService
-                .getUser(eduId)
-                .then((eduUser) => {
-                  const name =
-                    eduUser.educator_profile?.display_name || eduUser.email;
-
-                  setEducatorNames((prev) => ({
-                    ...prev,
-                    [eduId]: name,
-                  }));
-                })
-                .catch(() => {
-                  // Leave educator name unset if lookup fails
-                }),
-            );
-          });
-
-          return Promise.all(namePromises);
+          setEducatorNames(names);
         })
         .catch((err) => {
           console.warn("Could not fetch enrollment data:", err);

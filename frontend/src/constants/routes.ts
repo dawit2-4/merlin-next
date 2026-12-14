@@ -49,6 +49,11 @@ export const ROUTES = {
   STUDENT_CERTIFICATES: "/student/certificates",
   STUDENT_CERTIFICATE: (enrollmentId: string) =>
     `/student/certificates/${enrollmentId}`,
+  STUDENT_PROGRESS: "/student/progress",
+  STUDENT_ACHIEVEMENTS: "/student/achievements",
+  STUDENT_REVIEWS: "/student/reviews",
+  // Cross-role notifications inbox (the bell links here for every role).
+  NOTIFICATIONS: "/notifications",
 
   // Public course learning
   COURSE_LEARN: (courseId: string, lessonId: string) =>

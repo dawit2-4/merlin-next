@@ -64,6 +64,13 @@ type CourseRepository interface {
 	SoftDeleteEnrollment(ctx context.Context, id uuid.UUID) error
 	ListEnrollmentsByLearner(ctx context.Context, learnerID uuid.UUID) ([]Enrollment, error)
 	ListEnrollmentsByCourse(ctx context.Context, courseID uuid.UUID) ([]Enrollment, error)
+	// ListCourseStudents returns a course's enrolled learners with display
+	// names (single join, oldest enrollment first) for the course owner's
+	// student list. No email/phone is selected.
+	ListCourseStudents(ctx context.Context, courseID uuid.UUID) ([]CourseStudent, error)
+	// GetCourseTitles returns course titles by ID in a single query
+	// (missing IDs are simply absent from the map).
+	GetCourseTitles(ctx context.Context, courseIDs []uuid.UUID) (map[uuid.UUID]string, error)
 
 	// Lesson progress
 	CreateLessonProgress(ctx context.Context, progress *LessonProgress) error
@@ -82,6 +89,9 @@ type CourseRepository interface {
 	GetReviewByCourseAndUser(ctx context.Context, courseID, userID uuid.UUID) (*CourseReview, error)
 	UpdateReview(ctx context.Context, review *CourseReview) error
 	ListReviewsByCourse(ctx context.Context, courseID uuid.UUID) ([]CourseReview, error)
+	// ListReviewsByUser returns the learner's own reviews with course
+	// titles (single join, newest first) for the My Reviews page.
+	ListReviewsByUser(ctx context.Context, userID uuid.UUID) ([]UserCourseReview, error)
 
 	// Course materials
 	CreateCourseMaterial(ctx context.Context, material *CourseMaterial) error

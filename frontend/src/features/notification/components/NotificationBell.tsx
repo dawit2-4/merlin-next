@@ -8,28 +8,35 @@ import {
   Clock,
   Info,
 } from "lucide-react";
+import Link from "next/link";
 import {
   notificationService,
   type AppNotification,
 } from "@/features/notification/services/notificationService";
+import { ROUTES } from "@/constants/routes";
 import { cn } from "@/utils/cn";
+import { useTranslation } from "@/i18n/LanguageContext";
+import type { TranslationKey } from "@/i18n/en";
 
-function formatTimeAgo(dateString: string): string {
+function formatTimeAgo(
+  dateString: string,
+  t: (key: TranslationKey, params?: Record<string, string | number>) => string,
+): string {
   try {
     const now = new Date();
     const date = new Date(dateString);
     const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
 
-    if (isNaN(diffInSeconds) || diffInSeconds < 60) return "Just now";
+    if (isNaN(diffInSeconds) || diffInSeconds < 60) return t("notifications.justNow");
     const diffInMinutes = Math.floor(diffInSeconds / 60);
-    if (diffInMinutes < 60) return `${diffInMinutes}m ago`;
+    if (diffInMinutes < 60) return t("notifications.minutesAgo", { count: diffInMinutes });
     const diffInHours = Math.floor(diffInMinutes / 60);
-    if (diffInHours < 24) return `${diffInHours}h ago`;
+    if (diffInHours < 24) return t("notifications.hoursAgo", { count: diffInHours });
     const diffInDays = Math.floor(diffInHours / 24);
-    if (diffInDays < 7) return `${diffInDays}d ago`;
+    if (diffInDays < 7) return t("notifications.daysAgo", { count: diffInDays });
     return date.toLocaleDateString();
   } catch {
-    return "Recent";
+    return t("notifications.recent");
   }
 }
 
@@ -64,6 +71,7 @@ export const NotificationBell: React.FC<{
   variant?: "circle" | "plain";
   className?: string;
 }> = ({ variant = "circle", className }) => {
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -131,7 +139,7 @@ export const NotificationBell: React.FC<{
             ? "flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900 relative"
             : "relative rounded-full p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
         }
-        aria-label="Notifications"
+        aria-label={t("nav.notifications")}
         aria-expanded={isOpen}
       >
         <Bell className="h-4 w-4" />
@@ -144,10 +152,10 @@ export const NotificationBell: React.FC<{
         <div className="absolute right-0 z-50 mt-2 w-80 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xl animate-in fade-in slide-in-from-top-2 sm:w-96">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-bold text-slate-900">Notifications</h3>
+              <h3 className="text-sm font-bold text-slate-900">{t("nav.notifications")}</h3>
               {unreadCount > 0 && (
                 <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-semibold text-primary-hover">
-                  {unreadCount} new
+                  {t("notifications.newCount", { count: unreadCount })}
                 </span>
               )}
             </div>
@@ -156,17 +164,13 @@ export const NotificationBell: React.FC<{
                 type="button"
                 onClick={handleMarkAllAsRead}
                 className="text-xs font-medium text-primary-hover transition-colors hover:text-[#E85500]"
-              >
-                Mark all as read
-              </button>
+              >{t("notifications.markAllRead")}</button>
             )}
           </div>
 
           <div className="my-2 max-h-80 divide-y divide-slate-100 overflow-y-auto">
             {notifications.length === 0 ? (
-              <div className="py-8 text-center text-xs text-slate-400">
-                No notifications yet.
-              </div>
+              <div className="py-8 text-center text-xs text-slate-400">{t("notifications.bellEmpty")}</div>
             ) : (
               notifications.map((item) => (
                 <div
@@ -194,7 +198,7 @@ export const NotificationBell: React.FC<{
                           {item.title}
                         </p>
                         <span className="whitespace-nowrap text-[10px] text-slate-400">
-                          {formatTimeAgo(item.created_at)}
+                          {formatTimeAgo(item.created_at, t)}
                         </span>
                       </div>
                       <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">
@@ -206,6 +210,12 @@ export const NotificationBell: React.FC<{
               ))
             )}
           </div>
+
+          <Link
+            href={ROUTES.NOTIFICATIONS}
+            onClick={() => setIsOpen(false)}
+            className="block border-t border-slate-100 pt-3 text-center text-xs font-bold text-primary-hover transition-colors hover:text-[#E85500]"
+          >{t("notifications.viewAll")}</Link>
         </div>
       )}
     </div>

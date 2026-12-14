@@ -2,6 +2,7 @@
 
 import React from "react";
 import clsx from "clsx";
+import { useTranslation } from "@/i18n/LanguageContext";
 
 export type StepKey = "account" | "verify" | "profile" | "dashboard";
 
@@ -11,11 +12,11 @@ interface FlowStepperProps {
   className?: string;
 }
 
-const STEPS: { key: StepKey; label: string }[] = [
-  { key: "account", label: "Account" },
-  { key: "verify", label: "Verify" },
-  { key: "profile", label: "Profile" },
-  { key: "dashboard", label: "Dashboard" },
+const STEPS: { key: StepKey; labelKey: "auth.step.account" | "auth.step.verify" | "auth.step.profile" | "auth.step.dashboard" }[] = [
+  { key: "account", labelKey: "auth.step.account" },
+  { key: "verify", labelKey: "auth.step.verify" },
+  { key: "profile", labelKey: "auth.step.profile" },
+  { key: "dashboard", labelKey: "auth.step.dashboard" },
 ];
 
 export const FlowStepper: React.FC<FlowStepperProps> = ({
@@ -23,6 +24,7 @@ export const FlowStepper: React.FC<FlowStepperProps> = ({
   completedSteps = [],
   className = "",
 }) => {
+  const { t } = useTranslation();
   const currentIndex = STEPS.findIndex((s) => s.key === currentStep);
 
   return (
@@ -65,7 +67,7 @@ export const FlowStepper: React.FC<FlowStepperProps> = ({
                   !isCurrent && !isCompleted && "text-slate-400"
                 )}
               >
-                {step.label}
+                {t(step.labelKey)}
               </span>
             </div>
           );

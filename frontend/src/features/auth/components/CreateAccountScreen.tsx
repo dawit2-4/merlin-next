@@ -7,6 +7,7 @@ import { User, Phone, Lock, Eye, EyeOff, ArrowRight, AlertCircle, Check } from "
 import { authService, RegisterPayload } from "@/features/auth/services/authService";
 import { FlowModalWrapper } from "@/components/ui/FlowModalWrapper";
 import { Logo } from "@/components/shared/Logo";
+import { useTranslation } from "@/i18n/LanguageContext";
 
 interface CreateAccountScreenProps {
   onSuccess?: (accountData: RegisterPayload & { userId?: string }) => void;
@@ -19,6 +20,7 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
   onNavigateLogin,
   onClose,
 }) => {
+  const { t } = useTranslation();
   const [email, setEmail] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
@@ -42,19 +44,19 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
     setError(null);
 
     if (!email) {
-      setError("Email address is required.");
+      setError(t("auth.error.emailRequired"));
       return;
     }
 
     if (!hasMinLength || !hasUpper || !hasLower || !hasDigit || !hasSpecial) {
       setError(
-        "Password must be at least 8 characters and include uppercase, lowercase, number, and special character (e.g. Adadi@2026!)."
+        t("auth.error.passwordRules")
       );
       return;
     }
 
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      setError(t("auth.error.passwordsMismatch"));
       return;
     }
 
@@ -71,7 +73,7 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
       try {
         registeredUser = await authService.register(payload);
       } catch (err: unknown) {
-        const errMsg = err instanceof Error ? err.message : "Failed to register";
+        const errMsg = err instanceof Error ? err.message : t("auth.error.registerFailed");
         const isDuplicate =
           errMsg.toLowerCase().includes("already registered") ||
           errMsg.toLowerCase().includes("already exists") ||
@@ -79,10 +81,10 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
 
         if (isDuplicate) {
           setError(
-            "This email address is already registered. Please sign in to your existing account or use a different email."
+            t("auth.error.emailRegistered")
           );
         } else {
-          setError(errMsg || "Unable to create account. Please try again.");
+          setError(errMsg || t("auth.error.createAccount"));
         }
         setLoading(false);
         return;
@@ -122,7 +124,7 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
         window.location.href = `/verify-email?email=${encodeURIComponent(payload.email)}${redirectSuffix}`;
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Unable to create account. Please try again.";
+      const msg = err instanceof Error ? err.message : t("auth.error.createAccount");
       setError(msg);
     } finally {
       setLoading(false);
@@ -142,12 +144,8 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
 
         {/* Headline */}
         <div className="mt-2 mb-6">
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-            Create Your Account
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Enter your basic information to get started.
-          </p>
+          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">{t("auth.createYourAccount")}</h1>
+          <p className="text-xs text-slate-500 mt-1">{t("auth.createAccountSubtitle")}</p>
         </div>
 
         {/* Error message */}
@@ -163,8 +161,7 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
           <div className="space-y-4">
             {/* Email Address */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-slate-700">
-                Email address <span className="text-red-500">*</span>
+              <label className="block text-xs font-semibold text-slate-700">{t("auth.emailAddressLabel")}<span className="text-red-500">*</span>
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -183,8 +180,7 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
 
             {/* Phone Number (Optional) */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-slate-700">
-                Phone number <span className="text-slate-400 font-normal">(optional)</span>
+              <label className="block text-xs font-semibold text-slate-700">{t("auth.phoneNumberLabel")}<span className="text-slate-400 font-normal">{t("auth.optional")}</span>
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -202,8 +198,7 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
 
             {/* Password */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-slate-700">
-                Password <span className="text-red-500">*</span>
+              <label className="block text-xs font-semibold text-slate-700">{t("auth.password")}<span className="text-red-500">*</span>
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -214,7 +209,7 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Create a strong password"
+                  placeholder={t("auth.createStrongPassword")}
                   className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#FF6000]/20 focus:border-[#FF6000] transition-all"
                 />
                 <button
@@ -230,16 +225,16 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
               {password && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   <span className={`text-[10px] px-2 py-0.5 rounded-md flex items-center gap-1 ${hasMinLength ? "bg-emerald-50 text-emerald-700 font-medium" : "bg-slate-100 text-slate-500"}`}>
-                    {hasMinLength && <Check className="w-3 h-3" />} 8+ chars
+                    {hasMinLength && <Check className="w-3 h-3" />} {t("auth.passwordRuleLength")}
                   </span>
                   <span className={`text-[10px] px-2 py-0.5 rounded-md flex items-center gap-1 ${hasUpper && hasLower ? "bg-emerald-50 text-emerald-700 font-medium" : "bg-slate-100 text-slate-500"}`}>
-                    {hasUpper && hasLower && <Check className="w-3 h-3" />} Upper &amp; lower
+                    {hasUpper && hasLower && <Check className="w-3 h-3" />} {t("auth.passwordRuleCase")}
                   </span>
                   <span className={`text-[10px] px-2 py-0.5 rounded-md flex items-center gap-1 ${hasDigit ? "bg-emerald-50 text-emerald-700 font-medium" : "bg-slate-100 text-slate-500"}`}>
-                    {hasDigit && <Check className="w-3 h-3" />} 1 number
+                    {hasDigit && <Check className="w-3 h-3" />} {t("auth.passwordRuleNumber")}
                   </span>
                   <span className={`text-[10px] px-2 py-0.5 rounded-md flex items-center gap-1 ${hasSpecial ? "bg-emerald-50 text-emerald-700 font-medium" : "bg-slate-100 text-slate-500"}`}>
-                    {hasSpecial && <Check className="w-3 h-3" />} 1 symbol (!@#$)
+                    {hasSpecial && <Check className="w-3 h-3" />} {t("auth.passwordRuleSymbol")}
                   </span>
                 </div>
               )}
@@ -247,8 +242,7 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
 
             {/* Confirm Password */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-slate-700">
-                Confirm password <span className="text-red-500">*</span>
+              <label className="block text-xs font-semibold text-slate-700">{t("auth.confirmPasswordLabel")}<span className="text-red-500">*</span>
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -259,7 +253,7 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Confirm your password"
+                  placeholder={t("auth.confirmYourPassword")}
                   className={`w-full pl-10 pr-10 py-2.5 rounded-xl border bg-white text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 transition-all ${
                     confirmPassword && !passwordsMatch
                       ? "border-red-300 focus:ring-red-200 focus:border-red-500"
@@ -284,24 +278,20 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
               disabled={loading}
               className="w-full py-3.5 px-6 rounded-2xl bg-primary hover:bg-primary-hover disabled:bg-orange-300 text-on-primary font-semibold text-sm shadow-button hover:shadow-orange-400/40 transition-all flex items-center justify-center gap-2 active:scale-[0.99] cursor-pointer"
             >
-              <span>{loading ? "Creating Account..." : "Sign Up"}</span>
+              <span>{loading ? t("auth.creatingAccount") : t("common.signUp")}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
 
             <div className="text-center text-xs text-slate-500">
-              Already have an account?{" "}
+              {t("landing.hero.haveAccount")}{" "}
               {onNavigateLogin ? (
                 <button
                   type="button"
                   onClick={onNavigateLogin}
                   className="text-primary-hover font-semibold hover:underline"
-                >
-                  Sign in
-                </button>
+                >{t("landing.hero.signIn")}</button>
               ) : (
-                <Link href="/login" className="text-primary-hover font-semibold hover:underline">
-                  Sign in
-                </Link>
+                <Link href="/login" className="text-primary-hover font-semibold hover:underline">{t("landing.hero.signIn")}</Link>
               )}
             </div>
           </div>

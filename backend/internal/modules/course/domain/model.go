@@ -130,6 +130,10 @@ type Course struct {
 	// Populated via joins, not stored in DB
 	EducatorName     string    `gorm:"-" json:"educator_name,omitempty"`
 	InstitutionName  string    `gorm:"-" json:"institution_name,omitempty"`
+	// StudentsCount is the number of active + completed enrollments,
+	// populated by a subquery in GetCourseByID/GetCourseBySlug only
+	// (list queries leave it 0). Withdrawn enrollments do not count.
+	StudentsCount    int64     `gorm:"-" json:"students_count"`
 	Price            *float64  `gorm:"type:decimal(12,2)" json:"price,omitempty"`
 	Currency         string    `gorm:"type:varchar(3);not null;default:'USD'" json:"currency"`
 	Status           string    `gorm:"type:varchar(30);not null;default:'draft';index" json:"status"`
@@ -228,6 +232,40 @@ func (Enrollment) TableName() string {
 	return "enrollments"
 }
 
+// CourseStudent is one enrolled learner of a course, as shown to the
+// course owner (educator or institution representative) on the manage
+// page. It deliberately carries no email or phone: there is no precedent
+// in the platform for exposing a learner's contact details to an
+// educator, so only the display name and enrollment facts are returned.
+// Progress is the persisted percentage (0-100) maintained by
+// recalculateEnrollmentProgress.
+type CourseStudent struct {
+	EnrollmentID uuid.UUID  `json:"enrollment_id"`
+	LearnerID    uuid.UUID  `json:"learner_id"`
+	LearnerName  string     `json:"learner_name"`
+	Status       string     `json:"status"`
+	EnrolledAt   time.Time  `json:"enrolled_at"`
+	CompletedAt  *time.Time `json:"completed_at,omitempty"`
+	Progress     int        `json:"progress"`
+}
+
+// EnrollmentProgressSummary is one enrollment of the signed-in learner
+// with its course title and lesson counts, for the learner's My Progress
+// page. CompletedLessons/TotalLessons use the same version-pinned
+// denominator as recalculateEnrollmentProgress, so the counts and the
+// persisted Progress percent always agree.
+type EnrollmentProgressSummary struct {
+	EnrollmentID     uuid.UUID  `json:"enrollment_id"`
+	CourseID         uuid.UUID  `json:"course_id"`
+	CourseTitle      string     `json:"course_title"`
+	Status           string     `json:"status"`
+	EnrolledAt       time.Time  `json:"enrolled_at"`
+	CompletedAt      *time.Time `json:"completed_at,omitempty"`
+	Progress         int        `json:"progress"`
+	CompletedLessons int        `json:"completed_lessons"`
+	TotalLessons     int        `json:"total_lessons"`
+}
+
 // LessonProgress tracks lesson completion per enrollment. Source of truth for enrollment progress.
 type LessonProgress struct {
 	ID          uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
@@ -278,6 +316,19 @@ type CourseReview struct {
 // TableName returns the table name for CourseReview.
 func (CourseReview) TableName() string {
 	return "course_reviews"
+}
+
+// UserCourseReview is one of the signed-in learner's own reviews with the
+// reviewed course's title, for the learner's My Reviews page.
+type UserCourseReview struct {
+	ID          uuid.UUID `json:"id"`
+	CourseID    uuid.UUID `json:"course_id"`
+	CourseTitle string    `json:"course_title"`
+	Rating      int       `json:"rating"`
+	Title       string    `json:"title,omitempty"`
+	Comment     string    `json:"comment,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 // CourseMaterial represents a file attached to a course.

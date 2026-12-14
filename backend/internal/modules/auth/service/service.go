@@ -24,6 +24,15 @@ type CreateLearnerInput struct {
 	VerificationDocumentType string
 }
 
+// UpdateLearnerProfileInput carries the safe, editable learner profile
+// fields. Nil fields are left unchanged. Email, date of birth, and
+// verification fields are deliberately not editable here.
+type UpdateLearnerProfileInput struct {
+	FirstName  *string
+	LastName   *string
+	GradeLevel *string
+}
+
 type CreateEducatorInput struct {
 	DisplayName          string
 	Headline             string
@@ -56,6 +65,10 @@ type Service interface {
 	ResendVerification(ctx context.Context, email string) error
 
 	CreateLearnerProfile(ctx context.Context, userID uuid.UUID, input CreateLearnerInput) (*domain.LearnerProfile, error)
+	// UpdateLearnerProfile edits the signed-in learner's own profile
+	// (name, grade level). Owner-only by construction: the profile is
+	// loaded by the authenticated user ID, never a client-supplied one.
+	UpdateLearnerProfile(ctx context.Context, userID uuid.UUID, input UpdateLearnerProfileInput) (*domain.LearnerProfile, error)
 	CreateEducatorProfile(ctx context.Context, userID uuid.UUID, input CreateEducatorInput) (*domain.EducatorProfile, error)
 	CreateParentProfile(ctx context.Context, userID uuid.UUID) (*domain.ParentProfile, error)
 	CreateInstitutionRepresentativeProfile(ctx context.Context, userID uuid.UUID) (*domain.InstitutionRepresentativeProfile, error)
@@ -350,6 +363,71 @@ func (s *authService) CreateLearnerProfile(ctx context.Context, userID uuid.UUID
 		return nil, err
 	}
 
+	return profile, nil
+}
+
+// UpdateLearnerProfile edits the signed-in learner's own profile. Only
+// the safe plain fields are editable: first name, last name, grade
+// level. Email (needs a verification flow), date of birth, and the
+// verification fields are never touched. Changing the grade level
+// resets grade verification to pending — a verified claim must not
+// survive changing the grade it was verified for. users.full_name is
+// kept in sync so course rosters and cards show the current name.
+func (s *authService) UpdateLearnerProfile(ctx context.Context, userID uuid.UUID, input UpdateLearnerProfileInput) (*domain.LearnerProfile, error) {
+	profile, err := s.profileRepo.GetLearnerProfileByUserID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	clean := func(value *string, field string, maxLen int) (string, bool, error) {
+		if value == nil {
+			return "", false, nil
+		}
+		trimmed := strings.TrimSpace(*value)
+		if trimmed == "" {
+			return "", false, fmt.Errorf("%w: %s must not be empty", domain.ErrInvalidProfileField, field)
+		}
+		if len([]rune(trimmed)) > maxLen {
+			return "", false, fmt.Errorf("%w: %s must be at most %d characters", domain.ErrInvalidProfileField, field, maxLen)
+		}
+		return trimmed, true, nil
+	}
+
+	// Validate every provided field before mutating anything, so a
+	// request mixing valid and invalid fields changes nothing at all.
+	firstName, firstProvided, err := clean(input.FirstName, "first_name", 100)
+	if err != nil {
+		return nil, err
+	}
+	lastName, lastProvided, err := clean(input.LastName, "last_name", 100)
+	if err != nil {
+		return nil, err
+	}
+	gradeLevel, gradeProvided, err := clean(input.GradeLevel, "grade_level", 50)
+	if err != nil {
+		return nil, err
+	}
+
+	if firstProvided {
+		profile.FirstName = firstName
+	}
+	if lastProvided {
+		profile.LastName = lastName
+	}
+	if gradeProvided && gradeLevel != profile.GradeLevel {
+		profile.GradeLevel = gradeLevel
+		profile.GradeLevelVerified = false
+		profile.GradeLevelVerifiedAt = nil
+		profile.VerificationStatus = "pending"
+	}
+
+	if err := s.profileRepo.UpdateLearnerProfile(ctx, profile); err != nil {
+		return nil, err
+	}
+	fullName := strings.TrimSpace(profile.FirstName + " " + profile.LastName)
+	if err := s.userRepo.UpdateUserFullName(ctx, userID, fullName); err != nil {
+		return nil, err
+	}
 	return profile, nil
 }
 

@@ -4,7 +4,6 @@ import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/store/AuthContext";
-import { authService } from "@/features/auth/services/authService";
 import { courseService } from "@/features/course/services/courseService";
 import type { Course, Enrollment } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
@@ -49,25 +48,15 @@ export default function StudentContinueLearningPage() {
       });
       setCoursesById(byId);
 
-      const educatorIds = new Set<string>();
-      enrollmentList.forEach((e) => {
-        const course = byId[e.course_id];
-        if (course && course.educator_id) {
-          educatorIds.add(course.educator_id);
+      // Educator display names ride on the course payload itself
+      // (educator_name). Never fetch another user's account record for
+      // a name — that endpoint is owner-only and carries private data.
+      const names: Record<string, string> = {};
+      courseList.courses.forEach((c) => {
+        if (c.educator_id && c.educator_name) {
+          names[c.educator_id] = c.educator_name;
         }
       });
-      const names: Record<string, string> = {};
-      await Promise.all(
-        Array.from(educatorIds).map(async (eduId) => {
-          try {
-            const eduUser = await authService.getUser(eduId);
-            names[eduId] =
-              eduUser.educator_profile?.display_name || eduUser.email;
-          } catch {
-            // Leave educator name unset if lookup fails
-          }
-        }),
-      );
       setEducatorNames(names);
     } catch (err) {
       setError(

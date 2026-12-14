@@ -43,9 +43,12 @@ func (r *GormNotificationRepository) ListByUserID(ctx context.Context, userID uu
 		limit = 20
 	}
 
+	// id is the stable tiebreaker: notifications created in the same
+	// instant must keep one deterministic order across offset pages,
+	// otherwise load-more can duplicate or skip rows.
 	err := r.db.WithContext(ctx).
 		Where("user_id = ?", userID).
-		Order("created_at DESC").
+		Order("created_at DESC, id DESC").
 		Limit(limit).
 		Offset(offset).
 		Find(&notifs).Error
@@ -57,9 +60,19 @@ func (r *GormNotificationRepository) ListByUserID(ctx context.Context, userID uu
 }
 
 func (r *GormNotificationRepository) MarkAsRead(ctx context.Context, notifID uuid.UUID, userID uuid.UUID) error {
-	return r.db.WithContext(ctx).Model(&domain.Notification{}).
+	// Scoped to the owner: another user's notification matches no row.
+	// Zero rows affected means "not yours or does not exist" — reported
+	// as not-found so the API never claims a success that did not happen.
+	result := r.db.WithContext(ctx).Model(&domain.Notification{}).
 		Where("id = ? AND user_id = ?", notifID, userID).
-		Update("is_read", true).Error
+		Update("is_read", true)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return domain.ErrNotificationNotFound
+	}
+	return nil
 }
 
 func (r *GormNotificationRepository) MarkAllAsRead(ctx context.Context, userID uuid.UUID) error {

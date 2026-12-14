@@ -1,4 +1,4 @@
-﻿import type { Metadata } from "next";
+import type { Metadata } from "next";
 import {
   Plus_Jakarta_Sans,
   JetBrains_Mono,
@@ -8,6 +8,7 @@ import {
 import localFont from "next/font/local";
 import "./globals.css";
 import { AuthProvider } from "@/store/AuthContext";
+import { LanguageProvider } from "@/i18n/LanguageContext";
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -65,7 +66,9 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen bg-light-canvas text-light-on-canvas`}
       >
-        <AuthProvider>{children}</AuthProvider>
+        <LanguageProvider>
+          <AuthProvider>{children}</AuthProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

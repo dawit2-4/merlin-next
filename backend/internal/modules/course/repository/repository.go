@@ -91,10 +91,12 @@ func (r *GormCourseRepository) CreateCourse(ctx context.Context, course *domain.
 
 func (r *GormCourseRepository) GetCourseByID(ctx context.Context, id uuid.UUID) (*domain.Course, error) {
 	var course domain.Course
-	// Join with users (educators) and institutions to get names
+	// Join with users (educators) and institutions to get names; the
+	// subquery counts current students (active + completed enrollments).
 	err := r.dbFromCtx(ctx).
 		Table("courses c").
-		Select("c.*, u.full_name as educator_name, i.name as institution_name").
+		Select("c.*, u.full_name as educator_name, i.name as institution_name, " +
+			"(SELECT COUNT(*) FROM enrollments e WHERE e.course_id = c.id AND e.deleted_at IS NULL AND e.status IN ('active', 'completed')) AS students_count").
 		Joins("LEFT JOIN users u ON u.id = c.educator_id").
 		Joins("LEFT JOIN institutions i ON i.id = c.institution_id").
 		Where("c.deleted_at IS NULL AND c.id = ?", id).
@@ -113,7 +115,8 @@ func (r *GormCourseRepository) GetCourseBySlug(ctx context.Context, slug string)
 	var course domain.Course
 	err := r.dbFromCtx(ctx).
 		Table("courses c").
-		Select("c.*, u.full_name as educator_name, i.name as institution_name").
+		Select("c.*, u.full_name as educator_name, i.name as institution_name, " +
+			"(SELECT COUNT(*) FROM enrollments e WHERE e.course_id = c.id AND e.deleted_at IS NULL AND e.status IN ('active', 'completed')) AS students_count").
 		Joins("LEFT JOIN users u ON u.id = c.educator_id").
 		Joins("LEFT JOIN institutions i ON i.id = c.institution_id").
 		Where("c.deleted_at IS NULL AND LOWER(c.slug) = LOWER(?)", slug).
@@ -345,6 +348,27 @@ func (r *GormCourseRepository) ListEnrollmentsByCourse(ctx context.Context, cour
 	return enrollments, err
 }
 
+// ListCourseStudents returns a course's enrolled learners with display
+// names in a single query (enrollments LEFT JOIN users), oldest
+// enrollment first. Email/phone are deliberately not selected.
+func (r *GormCourseRepository) ListCourseStudents(ctx context.Context, courseID uuid.UUID) ([]domain.CourseStudent, error) {
+	var students []domain.CourseStudent
+	err := r.dbFromCtx(ctx).
+		Table("enrollments e").
+		Select("e.id AS enrollment_id, e.learner_id AS learner_id, " +
+			"COALESCE(u.full_name, '') AS learner_name, e.status AS status, " +
+			"e.enrolled_at AS enrolled_at, e.completed_at AS completed_at, " +
+			"e.progress AS progress").
+		Joins("LEFT JOIN users u ON u.id = e.learner_id").
+		Where("e.deleted_at IS NULL AND e.course_id = ?", courseID).
+		Order("e.enrolled_at ASC, e.created_at ASC, e.id ASC").
+		Scan(&students).Error
+	if students == nil {
+		students = []domain.CourseStudent{}
+	}
+	return students, err
+}
+
 // ---------- Lesson progress ----------
 
 func (r *GormCourseRepository) CreateLessonProgress(ctx context.Context, progress *domain.LessonProgress) error {
@@ -432,6 +456,50 @@ func (r *GormCourseRepository) ListReviewsByCourse(ctx context.Context, courseID
 	var reviews []domain.CourseReview
 	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_id = ?", courseID).Find(&reviews).Error
 	return reviews, err
+}
+
+// ListReviewsByUser returns the learner's own reviews with course titles
+// in a single query, newest first.
+func (r *GormCourseRepository) ListReviewsByUser(ctx context.Context, userID uuid.UUID) ([]domain.UserCourseReview, error) {
+	var reviews []domain.UserCourseReview
+	err := r.dbFromCtx(ctx).
+		Table("course_reviews r").
+		Select("r.id AS id, r.course_id AS course_id, COALESCE(c.title, '') AS course_title, " +
+			"r.rating AS rating, r.title AS title, r.comment AS comment, " +
+			"r.created_at AS created_at, r.updated_at AS updated_at").
+		Joins("LEFT JOIN courses c ON c.id = r.course_id").
+		Where("r.deleted_at IS NULL AND r.user_id = ?", userID).
+		Order("r.created_at DESC, r.id DESC").
+		Scan(&reviews).Error
+	if reviews == nil {
+		reviews = []domain.UserCourseReview{}
+	}
+	return reviews, err
+}
+
+// GetCourseTitles returns course titles by ID in a single query.
+func (r *GormCourseRepository) GetCourseTitles(ctx context.Context, courseIDs []uuid.UUID) (map[uuid.UUID]string, error) {
+	titles := make(map[uuid.UUID]string, len(courseIDs))
+	if len(courseIDs) == 0 {
+		return titles, nil
+	}
+	type row struct {
+		ID    uuid.UUID
+		Title string
+	}
+	var rows []row
+	err := r.dbFromCtx(ctx).
+		Table("courses").
+		Select("id, title").
+		Where("deleted_at IS NULL AND id IN ?", courseIDs).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		titles[r.ID] = r.Title
+	}
+	return titles, nil
 }
 
 // ---------- Course materials ----------

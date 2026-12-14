@@ -26,7 +26,9 @@ import (
 
 // mockAuthService allows custom behavior for tests.
 type mockAuthService struct {
-	createRepProfileFn func(ctx context.Context, userID uuid.UUID) (*domain.InstitutionRepresentativeProfile, error)
+	createRepProfileFn     func(ctx context.Context, userID uuid.UUID) (*domain.InstitutionRepresentativeProfile, error)
+	getUserWithProfilesFn  func(ctx context.Context, id uuid.UUID) (*domain.User, error)
+	updateLearnerProfileFn func(ctx context.Context, userID uuid.UUID, input authService.UpdateLearnerProfileInput) (*domain.LearnerProfile, error)
 }
 
 func (m *mockAuthService) Register(ctx context.Context, email, password string, phoneNumber *string) (*domain.User, error) {
@@ -39,6 +41,9 @@ func (m *mockAuthService) GetUserByID(ctx context.Context, id uuid.UUID) (*domai
 	return nil, nil
 }
 func (m *mockAuthService) GetUserWithProfiles(ctx context.Context, id uuid.UUID) (*domain.User, error) {
+	if m.getUserWithProfilesFn != nil {
+		return m.getUserWithProfilesFn(ctx, id)
+	}
 	return nil, nil
 }
 func (m *mockAuthService) VerifyEmail(ctx context.Context, email, code string) (*domain.User, error) {
@@ -48,6 +53,12 @@ func (m *mockAuthService) ResendVerification(ctx context.Context, email string) 
 	return nil
 }
 func (m *mockAuthService) CreateLearnerProfile(ctx context.Context, userID uuid.UUID, input authService.CreateLearnerInput) (*domain.LearnerProfile, error) {
+	return nil, nil
+}
+func (m *mockAuthService) UpdateLearnerProfile(ctx context.Context, userID uuid.UUID, input authService.UpdateLearnerProfileInput) (*domain.LearnerProfile, error) {
+	if m.updateLearnerProfileFn != nil {
+		return m.updateLearnerProfileFn(ctx, userID, input)
+	}
 	return nil, nil
 }
 func (m *mockAuthService) CreateEducatorProfile(ctx context.Context, userID uuid.UUID, input authService.CreateEducatorInput) (*domain.EducatorProfile, error) {
@@ -577,5 +588,167 @@ func TestDirectInstitutionRepresentativeProfileRoutes(t *testing.T) {
 
 	if unauthRecorder.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 Unauthorized without auth header, got %d", unauthRecorder.Code)
+	}
+}
+
+// ---------- Hardening: GET /auth/users/:id is authenticated + owner-only ----------
+
+// The full user record carries email, phone, date of birth and
+// verification documents, so it must never be served anonymously or to
+// another user. Admins have their own /admin/users/:id endpoint.
+func TestGetUserWithProfiles_RequiresAuthAndOwnership(t *testing.T) {
+	jwtManager := security.NewJWTManager("test-jwt-secret-key-32-bytes-long!", time.Hour)
+	ownerID := uuid.New()
+	otherID := uuid.New()
+	ownerToken := generateValidToken(t, jwtManager, ownerID, "owner@example.com")
+
+	serviceCalls := 0
+	mockSvc := &mockAuthService{
+		getUserWithProfilesFn: func(ctx context.Context, id uuid.UUID) (*domain.User, error) {
+			serviceCalls++
+			return &domain.User{ID: id, Email: "owner@example.com"}, nil
+		},
+	}
+	router := setupTestRouter(mockSvc, jwtManager)
+
+	// Unauthenticated: 401, service never reached.
+	req, _ := http.NewRequest(http.MethodGet, "/api/v1/auth/users/"+ownerID.String(), nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("unauthenticated: expected 401, got %d. Body: %s", w.Code, w.Body.String())
+	}
+	if serviceCalls != 0 {
+		t.Errorf("unauthenticated request reached the service (%d calls)", serviceCalls)
+	}
+
+	// Authenticated as someone else: 403, service never reached.
+	req, _ = http.NewRequest(http.MethodGet, "/api/v1/auth/users/"+otherID.String(), nil)
+	req.Header.Set("Authorization", "Bearer "+ownerToken)
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusForbidden {
+		t.Errorf("other account: expected 403, got %d. Body: %s", w.Code, w.Body.String())
+	}
+	if serviceCalls != 0 {
+		t.Errorf("cross-account request reached the service (%d calls)", serviceCalls)
+	}
+
+	// Own account: 200.
+	req, _ = http.NewRequest(http.MethodGet, "/api/v1/auth/users/"+ownerID.String(), nil)
+	req.Header.Set("Authorization", "Bearer "+ownerToken)
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("own account: expected 200, got %d. Body: %s", w.Code, w.Body.String())
+	}
+	if serviceCalls != 1 {
+		t.Errorf("own-account request: service calls = %d, want 1", serviceCalls)
+	}
+}
+
+// ---------- Hardening: PATCH /auth/profiles/learner/me payload rules ----------
+
+func TestUpdateMyLearnerProfile_RequiresAuth(t *testing.T) {
+	jwtManager := security.NewJWTManager("test-jwt-secret-key-32-bytes-long!", time.Hour)
+	serviceCalls := 0
+	mockSvc := &mockAuthService{
+		updateLearnerProfileFn: func(ctx context.Context, userID uuid.UUID, input authService.UpdateLearnerProfileInput) (*domain.LearnerProfile, error) {
+			serviceCalls++
+			return &domain.LearnerProfile{ID: uuid.New(), UserID: userID}, nil
+		},
+	}
+	router := setupTestRouter(mockSvc, jwtManager)
+
+	req, _ := http.NewRequest(http.MethodPatch, "/api/v1/auth/profiles/learner/me",
+		bytes.NewBufferString(`{"first_name":"Aster"}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("unauthenticated: expected 401, got %d. Body: %s", w.Code, w.Body.String())
+	}
+	if serviceCalls != 0 {
+		t.Errorf("unauthenticated request reached the service (%d calls)", serviceCalls)
+	}
+}
+
+// Protected fields smuggled into the payload (email, date of birth,
+// verification state, a foreign user_id) and wrong-typed values must be
+// rejected before the service is ever called.
+func TestUpdateMyLearnerProfile_RejectsProtectedAndInvalidFields(t *testing.T) {
+	jwtManager := security.NewJWTManager("test-jwt-secret-key-32-bytes-long!", time.Hour)
+	userID := uuid.New()
+	token := generateValidToken(t, jwtManager, userID, "learner@example.com")
+
+	serviceCalls := 0
+	mockSvc := &mockAuthService{
+		updateLearnerProfileFn: func(ctx context.Context, uID uuid.UUID, input authService.UpdateLearnerProfileInput) (*domain.LearnerProfile, error) {
+			serviceCalls++
+			return &domain.LearnerProfile{ID: uuid.New(), UserID: uID}, nil
+		},
+	}
+	router := setupTestRouter(mockSvc, jwtManager)
+
+	payloads := map[string]string{
+		"email change":           `{"email":"attacker@example.com"}`,
+		"date of birth change":   `{"date_of_birth":"2000-01-01"}`,
+		"verification bypass":    `{"grade_level":"Grade 12","verification_status":"approved","grade_level_verified":true}`,
+		"foreign user id":        `{"user_id":"` + uuid.New().String() + `","first_name":"Aster"}`,
+		"wrong type first name":  `{"first_name":123}`,
+		"wrong type grade level": `{"grade_level":10}`,
+		"unknown field":          `{"nickname":"Ash"}`,
+		"malformed json":         `{"first_name":`,
+	}
+	for name, payload := range payloads {
+		req, _ := http.NewRequest(http.MethodPatch, "/api/v1/auth/profiles/learner/me",
+			bytes.NewBufferString(payload))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Code == http.StatusOK {
+			t.Errorf("%s: expected rejection, got 200. Body: %s", name, w.Body.String())
+		}
+	}
+	if serviceCalls != 0 {
+		t.Errorf("rejected payloads reached the service (%d calls)", serviceCalls)
+	}
+}
+
+func TestUpdateMyLearnerProfile_ValidPayloadForwarded(t *testing.T) {
+	jwtManager := security.NewJWTManager("test-jwt-secret-key-32-bytes-long!", time.Hour)
+	userID := uuid.New()
+	token := generateValidToken(t, jwtManager, userID, "learner@example.com")
+
+	var capturedUserID uuid.UUID
+	var capturedInput authService.UpdateLearnerProfileInput
+	mockSvc := &mockAuthService{
+		updateLearnerProfileFn: func(ctx context.Context, uID uuid.UUID, input authService.UpdateLearnerProfileInput) (*domain.LearnerProfile, error) {
+			capturedUserID = uID
+			capturedInput = input
+			return &domain.LearnerProfile{ID: uuid.New(), UserID: uID}, nil
+		},
+	}
+	router := setupTestRouter(mockSvc, jwtManager)
+
+	req, _ := http.NewRequest(http.MethodPatch, "/api/v1/auth/profiles/learner/me",
+		bytes.NewBufferString(`{"first_name":"Aster","last_name":"Bekele","grade_level":"Grade 10"}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("valid payload: expected 200, got %d. Body: %s", w.Code, w.Body.String())
+	}
+	// The profile updated is always the JWT user's — there is no ID in
+	// the path or body that could redirect the update.
+	if capturedUserID != userID {
+		t.Errorf("service called with user %s, want JWT user %s", capturedUserID, userID)
+	}
+	if capturedInput.FirstName == nil || *capturedInput.FirstName != "Aster" ||
+		capturedInput.LastName == nil || *capturedInput.LastName != "Bekele" ||
+		capturedInput.GradeLevel == nil || *capturedInput.GradeLevel != "Grade 10" {
+		t.Errorf("forwarded input = %+v, want the three safe fields", capturedInput)
 	}
 }

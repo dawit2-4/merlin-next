@@ -15,6 +15,9 @@ type UserRepository interface {
 	GetByPhoneNumber(ctx context.Context, phone string) (*User, error)
 	GetWithProfiles(ctx context.Context, id uuid.UUID) (*User, error)
 	Update(ctx context.Context, user *User) error
+	// UpdateUserFullName sets users.full_name (the display name joined by
+	// course queries; not part of the User struct).
+	UpdateUserFullName(ctx context.Context, userID uuid.UUID, fullName string) error
 	UpdateFailedAttempts(ctx context.Context, userID uuid.UUID, attempts int, lockedUntil *time.Time) error
 
 	// Email Verification Tokens

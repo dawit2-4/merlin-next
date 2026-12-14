@@ -1,10 +1,12 @@
 package notification
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
 	"github.com/adadiko-org/NEXT/backend/internal/infrastructure/response"
+	"github.com/adadiko-org/NEXT/backend/internal/modules/notification/domain"
 	"github.com/adadiko-org/NEXT/backend/internal/modules/notification/service"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -83,6 +85,12 @@ func (h *Handler) MarkAsRead(c *gin.Context) {
 	}
 
 	if err := h.service.MarkAsRead(c.Request.Context(), notifID, userID); err != nil {
+		if errors.Is(err, domain.ErrNotificationNotFound) {
+			// Another user's notification and a nonexistent ID look
+			// identical here on purpose.
+			response.Error(c, http.StatusNotFound, "Notification not found", err.Error())
+			return
+		}
 		response.Error(c, http.StatusInternalServerError, "Failed to mark notification as read", err.Error())
 		return
 	}

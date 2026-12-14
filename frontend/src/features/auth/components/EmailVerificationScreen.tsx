@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CheckCircle2, ArrowLeft, AlertCircle, ArrowRight } from "lucide-react";
 import { authService } from "@/features/auth/services/authService";
 import { Logo } from "@/components/shared/Logo";
+import { useTranslation } from "@/i18n/LanguageContext";
 
 interface EmailVerificationScreenProps {
   email?: string;
@@ -17,6 +18,7 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
   onSuccess,
   onClose,
 }) => {
+  const { t } = useTranslation();
   const [email, setEmail] = useState(initialEmail || "you@example.com");
   const [otp, setOtp] = useState<string[]>(["", "", "", "", "", ""]);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
@@ -170,12 +172,12 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
       await authService.resendVerification(email);
       setCountdown(55);
       setCanResend(false);
-      setSuccessMsg("Fresh verification code dispatched to your inbox.");
+      setSuccessMsg(t("auth.verify.freshCode"));
       setTimeout(() => setSuccessMsg(null), 4000);
     } catch {
       setCountdown(55);
       setCanResend(false);
-      setSuccessMsg("Verification code re-sent! Check your inbox.");
+      setSuccessMsg(t("auth.verify.resent"));
       setTimeout(() => setSuccessMsg(null), 4000);
     }
   };
@@ -185,7 +187,7 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
     setError(null);
 
     if (verificationCode.length < 6) {
-      setError("Please enter the complete 6-digit verification code.");
+      setError(t("auth.verify.enterComplete"));
       return;
     }
 
@@ -196,7 +198,7 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
         code: verificationCode.trim(),
       });
 
-      setSuccessMsg("Email verified successfully! Taking you to profile setup...");
+      setSuccessMsg(t("auth.verify.success"));
       if (typeof window !== "undefined") {
         localStorage.setItem("adadinext_email_verified", "true");
         localStorage.setItem("adadinext_step_2_completed", "true");
@@ -206,7 +208,7 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
         handleProceed();
       }, 1000);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Invalid verification code. Please check your email.";
+      const msg = err instanceof Error ? err.message : t("auth.verify.invalid");
       setError(msg);
     } finally {
       setLoading(false);
@@ -230,7 +232,7 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
           className="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5 px-3.5 py-2 rounded-full hover:bg-slate-100 border border-transparent hover:border-slate-200 transition-all cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back to Login</span>
+          <span>{t("auth.verify.backToLogin")}</span>
         </Link>
       </header>
 
@@ -280,15 +282,11 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
           </div>
 
           {/* Title matching email_verification.png */}
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight font-heading">
-            Verify your email
-          </h1>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight font-heading">{t("auth.verify.title")}</h1>
 
           {/* Subtitle / Email Address (clean text without edit button) */}
           <div className="mt-2.5 mb-2">
-            <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-              Please enter the 6-digit verification code sent to
-            </p>
+            <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">{t("auth.verify.subtitle")}</p>
             <div className="inline-flex items-center mt-1.5 bg-slate-100/90 px-3.5 py-1.5 rounded-xl">
               <span className="text-xs sm:text-sm font-bold text-slate-900 break-all">{email}</span>
             </div>
@@ -344,7 +342,7 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
                 disabled={loading || verificationCode.length < 6}
                 className="w-full max-w-[260px] py-3.5 sm:py-4 px-8 rounded-2xl bg-primary hover:bg-primary-hover active:scale-[0.99] disabled:bg-orange-300 disabled:shadow-none text-on-primary font-semibold text-sm sm:text-base shadow-lg shadow-orange-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
-                <span>{loading ? "Verifying..." : "Confirm"}</span>
+                <span>{loading ? t("auth.verify.verifying") : t("auth.verify.confirm")}</span>
                 {!loading && <ArrowRight className="w-4 h-4" />}
               </button>
             </div>
@@ -353,45 +351,42 @@ export const EmailVerificationScreen: React.FC<EmailVerificationScreenProps> = (
           {/* Footer Resend Row matching email_verification.png */}
           <div className="mt-7 pt-2 text-xs text-slate-500 flex flex-col items-center justify-center gap-1.5">
             <div className="flex items-center gap-1.5">
-              <span>Didn&apos;t receive email?</span>
+              <span>{t("auth.verify.noEmail")}</span>
               {countdown > 0 ? (
                 <span className="font-medium text-slate-400">
-                  You can resend code in <strong className="text-slate-700 font-bold">{countdown}s</strong>
+                  {t("auth.verify.resendIn", { count: countdown })}
                 </span>
               ) : (
                 <button
                   type="button"
                   onClick={handleResend}
                   className="font-bold text-primary-hover hover:text-[#E85500] hover:underline cursor-pointer transition-colors"
-                >
-                  Resend code
-                </button>
+                >{t("auth.verify.resend")}</button>
               )}
             </div>
 
             {/* Resend note */}
-            <p className="text-[11px] text-slate-400 mt-2">
-              Check your inbox for the verification code.
-            </p>
+            <p className="text-[11px] text-slate-400 mt-2">{t("auth.verify.checkInbox")}</p>
           </div>
         </div>
 
-        {/* Development Quick Skip */}
-        <div className="text-center mt-4">
-          <button
-            type="button"
-            onClick={handleProceed}
-            className="text-xs text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
-          >
-            Skip verification for testing &rarr;
-          </button>
-        </div>
+        {/* Development-only quick skip for local testing (e.g. no SMTP
+            configured). Never rendered in a production build. */}
+        {process.env.NODE_ENV === "development" && (
+          <div className="text-center mt-4">
+            <button
+              type="button"
+              onClick={handleProceed}
+              className="text-xs text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+            >
+              {t("auth.verify.skip")}
+            </button>
+          </div>
+        )}
       </main>
 
       {/* Bottom Disclaimer */}
-      <footer className="w-full max-w-md mx-auto px-6 py-6 text-center text-[11px] text-slate-400 leading-relaxed z-10">
-        AdadiNEXT Learning Platform &bull; Empowering every learner to imagine, build, and become.
-      </footer>
+      <footer className="w-full max-w-md mx-auto px-6 py-6 text-center text-[11px] text-slate-400 leading-relaxed z-10">{t("auth.verify.footer")}</footer>
     </div>
   );
 };

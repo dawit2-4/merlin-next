@@ -20,4 +20,5 @@ var (
 	ErrInvalidVerificationCode  = errors.New("invalid or expired verification code or token")
 	ErrEmailAlreadyVerified     = errors.New("email is already verified")
 	ErrAccountLocked            = errors.New("account is temporarily locked due to too many failed login attempts")
+	ErrInvalidProfileField      = errors.New("invalid profile field")
 )

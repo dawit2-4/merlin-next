@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -38,7 +39,16 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 		auth.POST("/register", h.Register)
 		auth.POST("/login", h.Login)
 		auth.GET("/lockout-status", h.CheckLockoutStatus)
-		auth.GET("/users/:id", h.GetUserWithProfiles)
+		// Full user record incl. profiles (email, phone, date of birth):
+		// authenticated and owner-only. The handler also fails closed
+		// without a user context, so the no-JWT branch below can never
+		// serve it anonymously.
+		if h.jwtManager != nil {
+			authUsers := auth.Group("", middleware.Authenticate(h.jwtManager))
+			authUsers.GET("/users/:id", h.GetUserWithProfiles)
+		} else {
+			auth.GET("/users/:id", h.GetUserWithProfiles)
+		}
 		auth.POST("/verify-email", h.VerifyEmail)
 		auth.GET("/verify-email", h.VerifyEmailGet)
 		auth.POST("/resend-verification", h.ResendVerification)
@@ -58,11 +68,15 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 				authProfiles.POST("/institution-representative", h.CreateInstitutionRepresentativeProfile)
 				authProfiles.GET("/institution-representative/me", h.GetMyInstitutionRepresentativeProfile)
 				authProfiles.GET("/institution-representative", h.GetMyInstitutionRepresentativeProfile)
+				// Edit own learner profile (owner-only via JWT user ID;
+				// the handler also fails closed without a user context).
+				authProfiles.PATCH("/learner/me", h.UpdateMyLearnerProfile)
 			} else {
 				profiles.POST("/institution-representative/:user_id", h.CreateInstitutionRepresentativeProfile)
 				profiles.POST("/institution-representative", h.CreateInstitutionRepresentativeProfile)
 				profiles.GET("/institution-representative/me", h.GetMyInstitutionRepresentativeProfile)
 				profiles.GET("/institution-representative", h.GetMyInstitutionRepresentativeProfile)
+				profiles.PATCH("/learner/me", h.UpdateMyLearnerProfile)
 			}
 		}
 
@@ -266,19 +280,39 @@ func (h *Handler) ResendVerification(c *gin.Context) {
 
 // GetUserWithProfiles godoc
 // @Summary      Get user by ID
-// @Description  Get user account details along with any attached profiles (Learner, Educator, Parent)
+// @Description  Get user account details along with any attached profiles (Learner, Educator, Parent). Owner-only: the authenticated user may only retrieve their own record. Admins use /admin/users/{id} instead.
 // @Tags         auth
 // @Produce      json
 // @Param        id path string true "User UUID"
 // @Success      200 {object} response.Response{data=domain.User}
 // @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Failure      403 {object} response.Response
 // @Failure      404 {object} response.Response
 // @Router       /auth/users/{id} [get]
 func (h *Handler) GetUserWithProfiles(c *gin.Context) {
+	// The response carries private information (email, phone, date of
+	// birth, verification documents), so it is owner-only and fails
+	// closed without an authenticated user context.
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID format is invalid")
+		return
+	}
+
 	idStr := c.Param("id")
 	userID, err := uuid.Parse(idStr)
 	if err != nil {
 		response.Error(c, http.StatusBadRequest, "Invalid user ID format", err.Error())
+		return
+	}
+	if userID != authUserID {
+		response.Error(c, http.StatusForbidden, "Forbidden", "You can only access your own account")
 		return
 	}
 
@@ -538,6 +572,63 @@ func (h *Handler) GetMyInstitutionRepresentativeProfile(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, "Institution representative profile retrieved successfully", profile)
+}
+
+// UpdateMyLearnerProfile godoc
+// @Summary      Update my learner profile
+// @Description  Edit the signed-in learner's own profile (first name, last name, grade level). Owner-only: the profile is resolved from the JWT user ID, never a client-supplied ID. Email and date of birth are not editable here.
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request body UpdateLearnerProfileRequest true "Editable learner profile fields"
+// @Success      200 {object} response.Response{data=domain.LearnerProfile}
+// @Failure      400 {object} response.Response
+// @Failure      401 {object} response.Response
+// @Failure      404 {object} response.Response
+// @Router       /auth/profiles/learner/me [patch]
+func (h *Handler) UpdateMyLearnerProfile(c *gin.Context) {
+	val, exists := c.Get("userID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "Authentication required", "User not authenticated")
+		return
+	}
+	authUserID, ok := val.(uuid.UUID)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, "Invalid user context", "User ID format is invalid")
+		return
+	}
+
+	// Strict decoding: unknown fields (email, date_of_birth,
+	// verification_status, user_id, ...) and wrong types are rejected
+	// outright instead of being silently ignored, so a manipulated
+	// payload can never smuggle a protected field past this endpoint.
+	var req UpdateLearnerProfileRequest
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
+		response.ValidationError(c, err)
+		return
+	}
+
+	profile, err := h.service.UpdateLearnerProfile(c.Request.Context(), authUserID, service.UpdateLearnerProfileInput{
+		FirstName:  req.FirstName,
+		LastName:   req.LastName,
+		GradeLevel: req.GradeLevel,
+	})
+	if err != nil {
+		if errors.Is(err, domain.ErrLearnerNotFound) || errors.Is(err, domain.ErrUserNotFound) {
+			response.Error(c, http.StatusNotFound, "Learner profile not found", err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrInvalidProfileField) {
+			response.Error(c, http.StatusBadRequest, "Invalid profile field", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to update learner profile", err.Error())
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Learner profile updated successfully", profile)
 }
 
 // LinkParent godoc

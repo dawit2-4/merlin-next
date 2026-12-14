@@ -58,10 +58,15 @@ func TestEducatorPublishIsNotRouted(t *testing.T) {
 
 type stubCourseService struct {
 	service.Service
-	listModules func(ctx context.Context, courseID, userID uuid.UUID) ([]domain.CourseModule, error)
-	canView     func(ctx context.Context, userID, courseID uuid.UUID) (bool, error)
-	isPreview   func(ctx context.Context, filePath string) (bool, error)
-	getLesson   func(ctx context.Context, lessonID, userID uuid.UUID, enrollmentID *uuid.UUID) (*domain.Lesson, error)
+	listModules  func(ctx context.Context, courseID, userID uuid.UUID) ([]domain.CourseModule, error)
+	canView      func(ctx context.Context, userID, courseID uuid.UUID) (bool, error)
+	isPreview    func(ctx context.Context, filePath string) (bool, error)
+	getLesson    func(ctx context.Context, lessonID, userID uuid.UUID, enrollmentID *uuid.UUID) (*domain.Lesson, error)
+	listStudents func(ctx context.Context, courseID, requesterID uuid.UUID) ([]domain.CourseStudent, error)
+}
+
+func (s *stubCourseService) ListCourseStudents(ctx context.Context, courseID, requesterID uuid.UUID) ([]domain.CourseStudent, error) {
+	return s.listStudents(ctx, courseID, requesterID)
 }
 
 func (s *stubCourseService) ListCourseModules(ctx context.Context, courseID, userID uuid.UUID) ([]domain.CourseModule, error) {
@@ -298,5 +303,80 @@ func TestParseCourseListFilters(t *testing.T) {
 	filters = parse("provider_type=institution")
 	if filters["provider_type"] != "institution" {
 		t.Errorf("expected provider_type institution, got %v", filters["provider_type"])
+	}
+}
+
+/* ---------- Hardening: roster endpoint status mapping + field hygiene ---------- */
+
+// The roster handler must map service outcomes to 401/403/404/200 and
+// the serialized roster must never carry learner email or date of birth.
+func TestListCourseStudentsHandler(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	ownerID := uuid.New()
+	strangerID := uuid.New()
+	courseID := uuid.New()
+	missingCourseID := uuid.New()
+
+	var seenRequester uuid.UUID
+	stub := &stubCourseService{
+		listStudents: func(ctx context.Context, cID, requesterID uuid.UUID) ([]domain.CourseStudent, error) {
+			seenRequester = requesterID
+			if cID == missingCourseID {
+				return nil, service.ErrCourseNotFound
+			}
+			if requesterID != ownerID {
+				return nil, service.ErrUnauthorized
+			}
+			return []domain.CourseStudent{
+				{EnrollmentID: uuid.New(), LearnerID: uuid.New(), LearnerName: "Aster Bekele", Status: "active", Progress: 40},
+			}, nil
+		},
+	}
+	h := NewHandler(stub)
+	router := gin.New()
+	router.Use(testUserMiddleware)
+	router.GET("/api/v1/courses/:id/students", h.ListCourseStudents)
+
+	get := func(path, user string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		if user != "" {
+			req.Header.Set("X-Test-User", user)
+		}
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w
+	}
+
+	// Unauthenticated: 401 before the service is consulted.
+	if w := get("/api/v1/courses/"+courseID.String()+"/students", ""); w.Code != http.StatusUnauthorized {
+		t.Errorf("anonymous: expected 401, got %d (%s)", w.Code, w.Body.String())
+	}
+
+	// Authenticated non-owner: 403.
+	if w := get("/api/v1/courses/"+courseID.String()+"/students", strangerID.String()); w.Code != http.StatusForbidden {
+		t.Errorf("stranger: expected 403, got %d (%s)", w.Code, w.Body.String())
+	}
+
+	// Nonexistent course: 404.
+	if w := get("/api/v1/courses/"+missingCourseID.String()+"/students", ownerID.String()); w.Code != http.StatusNotFound {
+		t.Errorf("missing course: expected 404, got %d (%s)", w.Code, w.Body.String())
+	}
+
+	// Owner: 200, identity forwarded, and no private fields serialized.
+	w := get("/api/v1/courses/"+courseID.String()+"/students", ownerID.String())
+	if w.Code != http.StatusOK {
+		t.Fatalf("owner: expected 200, got %d (%s)", w.Code, w.Body.String())
+	}
+	if seenRequester != ownerID {
+		t.Errorf("handler passed requester %v to the service, want owner %v", seenRequester, ownerID)
+	}
+	body := w.Body.String()
+	if !strings.Contains(body, "Aster Bekele") {
+		t.Errorf("owner response missing roster entry: %s", body)
+	}
+	for _, leaked := range []string{"email", "date_of_birth", "phone"} {
+		if strings.Contains(body, leaked) {
+			t.Errorf("roster response leaks %q: %s", leaked, body)
+		}
 	}
 }
