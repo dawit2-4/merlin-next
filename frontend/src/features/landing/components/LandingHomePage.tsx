@@ -47,25 +47,27 @@ export const LandingHomePage: React.FC = () => {
       {/* ========================================================================= */}
       {/* 1. FLOATING ISLAND NAVBAR                                                 */}
       {/* ========================================================================= */}
-      <div className="fixed top-4 inset-x-0 z-50 px-4 sm:px-6 max-w-6xl mx-auto pointer-events-none">
-        <header className="pointer-events-auto bg-white/95 backdrop-blur-md rounded-full border border-slate-200/90 shadow-md shadow-slate-200/50 px-4 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between transition-all">
+      <div className="fixed top-4 inset-x-0 z-50 px-4 sm:px-6 max-w-7xl mx-auto pointer-events-none">
+        <header className="pointer-events-auto bg-white/95 backdrop-blur-md rounded-full border border-slate-200/90 shadow-md shadow-slate-200/50 px-4 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-4 transition-all">
           {/* Left: Brand Logo */}
           <div className="flex-shrink-0">
             <Logo size="sm" />
           </div>
 
-          {/* Center: Navigation Links */}
-          <nav className="hidden lg:flex items-center space-x-7 text-xs sm:text-sm font-semibold text-slate-600">
-            <Link href="#areas" className="hover:text-primary transition-colors">{t("landing.nav.platform")}</Link>
-            <Link href="#academic" className="hover:text-primary transition-colors">{t("nav.academicLearning")}</Link>
-            <Link href="#skills" className="hover:text-primary transition-colors">{t("nav.skillsInterests")}</Link>
-            <Link href="#programmes" className="hover:text-primary transition-colors">{t("landing.nav.programmes")}</Link>
-            <Link href="#how-it-works" className="hover:text-primary transition-colors">{t("landing.nav.howItWorks")}</Link>
-            <Link href="#parents" className="hover:text-primary transition-colors">{t("landing.nav.forParents")}</Link>
+          {/* Center: Navigation Links. Full nav only from xl up: six links
+              plus logo and actions cannot fit one line below ~1280px, so
+              narrower widths use the menu button instead of wrapping. */}
+          <nav className="hidden xl:flex items-center gap-5 2xl:gap-7 text-[13px] 2xl:text-sm font-semibold text-slate-600">
+            <Link href="#areas" className="whitespace-nowrap hover:text-primary transition-colors">{t("landing.nav.platform")}</Link>
+            <Link href="#academic" className="whitespace-nowrap hover:text-primary transition-colors">{t("nav.academicLearning")}</Link>
+            <Link href="#skills" className="whitespace-nowrap hover:text-primary transition-colors">{t("nav.skillsInterests")}</Link>
+            <Link href="#programmes" className="whitespace-nowrap hover:text-primary transition-colors">{t("landing.nav.programmes")}</Link>
+            <Link href="#how-it-works" className="whitespace-nowrap hover:text-primary transition-colors">{t("landing.nav.howItWorks")}</Link>
+            <Link href="#parents" className="whitespace-nowrap hover:text-primary transition-colors">{t("landing.nav.forParents")}</Link>
           </nav>
 
           {/* Right: Action Buttons */}
-          <div className="hidden sm:flex items-center space-x-3">
+          <div className="hidden xl:flex items-center gap-2 flex-shrink-0">
             <label htmlFor="landing-language" className="sr-only">
               {t("common.selectLanguage")}
             </label>
@@ -75,7 +77,7 @@ export const LandingHomePage: React.FC = () => {
               onChange={(event) =>
                 setLanguage(event.target.value as LanguageCode)
               }
-              className="cursor-pointer rounded-full border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 focus:border-primary focus:outline-none"
+              className="cursor-pointer whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 focus:border-primary focus:outline-none"
             >
               {LANGUAGES.map((option) => (
                 <option key={option.code} value={option.code}>
@@ -85,19 +87,19 @@ export const LandingHomePage: React.FC = () => {
             </select>
             <Link
               href="/login?tab=signin"
-              className="text-xs sm:text-sm font-bold text-slate-600 hover:text-slate-900 px-3.5 py-2 rounded-full hover:bg-slate-100 transition-colors"
+              className="whitespace-nowrap text-[13px] 2xl:text-sm font-bold text-slate-600 hover:text-slate-900 px-3 py-2 rounded-full hover:bg-slate-100 transition-colors"
             >{t("common.signIn")}</Link>
             <Link
               href="/login?tab=signup"
-              className="px-5 py-2 sm:py-2.5 rounded-lg bg-primary hover:bg-primary-hover hover:text-on-primary-hover text-on-primary text-xs sm:text-sm font-bold shadow-md shadow-primary/25 transition-all active:scale-[0.98]"
+              className="whitespace-nowrap px-4 2xl:px-5 py-2.5 rounded-lg bg-primary hover:bg-primary-hover hover:text-on-primary-hover text-on-primary text-[13px] 2xl:text-sm font-bold shadow-md shadow-primary/25 transition-all active:scale-[0.98]"
             >{t("common.getStarted")}</Link>
           </div>
 
-          {/* Mobile Menu Button */}
-          <div className="sm:hidden flex items-center gap-2">
+          {/* Menu Button (below xl, where the full nav cannot fit) */}
+          <div className="xl:hidden flex items-center gap-2 flex-shrink-0">
             <Link
               href="/login?tab=signup"
-              className="px-3.5 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-bold"
+              className="whitespace-nowrap px-3.5 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-bold"
             >{t("common.getStarted")}</Link>
             <button
               type="button"
@@ -112,7 +114,7 @@ export const LandingHomePage: React.FC = () => {
 
         {/* Mobile Dropdown */}
         {mobileMenuOpen && (
-          <div className="sm:hidden mt-2 pointer-events-auto bg-white rounded-3xl border border-slate-200/90 shadow-xl p-5 space-y-3">
+          <div className="xl:hidden mt-2 pointer-events-auto bg-white rounded-3xl border border-slate-200/90 shadow-xl p-5 space-y-3">
             <nav className="flex flex-col space-y-2.5 text-sm font-semibold text-slate-700">
               <Link href="#areas" onClick={() => setMobileMenuOpen(false)} className="py-1 hover:text-primary">{t("landing.nav.platform")}</Link>
               <Link href="#academic" onClick={() => setMobileMenuOpen(false)} className="py-1 hover:text-primary">{t("nav.academicLearning")}</Link>

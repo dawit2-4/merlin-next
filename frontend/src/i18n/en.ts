@@ -307,6 +307,8 @@ export const en = {
   "auth.error.createFailed": "Failed to create account. Please try again.",
   "auth.error.invalidCredentialsShort":
     "Invalid email or password. Please verify credentials.",
+  "auth.error.serverUnreachable":
+    "Can't connect to the server right now. Please check your connection and try again.",
   "auth.error.emailRequired": "Email address is required.",
   "auth.error.passwordRules":
     "Password must be at least 8 characters and include uppercase, lowercase, number, and special character (e.g. Adadi@2026!).",

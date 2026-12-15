@@ -370,6 +370,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             localStorage.setItem("adadinext_locked_email", cleanEmail);
           }
           setError(t("auth.error.locked"));
+        } else if (
+          (err as { status?: number })?.status === 0 ||
+          ((err as { status?: number })?.status ?? 0) >= 500
+        ) {
+          // Network failure (status 0: backend unreachable) or a server
+          // error must not be reported as wrong credentials.
+          setError(t("auth.error.serverUnreachable"));
         } else {
           setError(t("auth.error.invalidCredentials"));
         }

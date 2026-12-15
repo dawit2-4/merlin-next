@@ -72,7 +72,7 @@ export const Logo: React.FC<LogoProps> = ({
 
       {/* 2. Text "AdadiNext" aside with different color combination for Adadi and Next */}
       {showText && (
-        <div className="flex flex-col leading-none select-none text-left">
+        <div className="flex flex-col leading-none select-none text-left whitespace-nowrap">
           <div className={`${config.textSize} font-black tracking-tight font-heading flex items-baseline`}>
             <span
               className={`transition-colors ${

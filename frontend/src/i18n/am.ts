@@ -303,6 +303,8 @@ export const am: Partial<Record<TranslationKey, string>> = {
   "auth.error.createFailed": "መለያ መፍጠር አልተሳካም። እባክዎ እንደገና ይሞክሩ።",
   "auth.error.invalidCredentialsShort":
     "የተሳሳተ ኢሜይል ወይም የይለፍ ቃል። እባክዎ መረጃዎን ያረጋግጡ።",
+  "auth.error.serverUnreachable":
+    "ከአገልጋዩ ጋር መገናኘት አልተቻለም። እባክዎ ግንኙነትዎን ያረጋግጡና እንደገና ይሞክሩ።",
   "auth.error.emailRequired": "የኢሜይል አድራሻ ያስፈልጋል።",
   "auth.error.passwordRules":
     "የይለፍ ቃል ቢያንስ 8 ቁምፊዎች ሆኖ ትልቅ ፊደል፣ ትንሽ ፊደል፣ ቁጥርና ልዩ ምልክት መያዝ አለበት (ለምሳሌ Adadi@2026!)።",
