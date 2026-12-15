@@ -127,13 +127,19 @@ type Course struct {
 	// P3: pointers to the current (editable draft) and published versions.
 	CurrentVersionID   *uuid.UUID `gorm:"type:uuid;index" json:"current_version_id,omitempty"`
 	PublishedVersionID *uuid.UUID `gorm:"type:uuid;index" json:"published_version_id,omitempty"`
-	// Populated via joins, not stored in DB
-	EducatorName     string    `gorm:"-" json:"educator_name,omitempty"`
-	InstitutionName  string    `gorm:"-" json:"institution_name,omitempty"`
+	// Populated via joins/subquery, not stored in DB. These must be
+	// read-only (`->`), NOT `gorm:"-"`: Scan only assigns selected
+	// columns to Readable fields with a matching DBName, and `gorm:"-"`
+	// makes a field non-readable with no DBName, so the selected values
+	// are silently discarded (students_count always serialized as 0).
+	// `-:migration` keeps AutoMigrate from trying to create columns that
+	// do not exist; read-only keeps Create/Save from writing them.
+	EducatorName    string `gorm:"->;-:migration" json:"educator_name,omitempty"`
+	InstitutionName string `gorm:"->;-:migration" json:"institution_name,omitempty"`
 	// StudentsCount is the number of active + completed enrollments,
 	// populated by a subquery in GetCourseByID/GetCourseBySlug only
 	// (list queries leave it 0). Withdrawn enrollments do not count.
-	StudentsCount    int64     `gorm:"-" json:"students_count"`
+	StudentsCount  int64          `gorm:"->;-:migration" json:"students_count"`
 	Price            *float64  `gorm:"type:decimal(12,2)" json:"price,omitempty"`
 	Currency         string    `gorm:"type:varchar(3);not null;default:'USD'" json:"currency"`
 	Status           string    `gorm:"type:varchar(30);not null;default:'draft';index" json:"status"`

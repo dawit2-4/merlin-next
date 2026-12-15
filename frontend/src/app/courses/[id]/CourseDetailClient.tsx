@@ -1942,8 +1942,9 @@ export default function CourseDetailClient({
                 <StatCard
                   icon={Users}
                   label="Students"
-                  // students_count is never populated by the backend, so
-                  // a 0 would be a fake number — show "—" instead.
+                  // students_count is active + completed enrollments,
+                  // populated by the backend course-detail query. A
+                  // genuine 0 shows "—" rather than a bare zero.
                   value={
                     course.students_count && course.students_count > 0
                       ? course.students_count

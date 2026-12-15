@@ -490,6 +490,14 @@ export const am: Partial<Record<TranslationKey, string>> = {
     "የምስክር ወረቀት {number} · የተሰጠው {date}",
   "achievements.certificateNotIssued": "የምስክር ወረቀት ገና አልተሰጠም።",
 
+  // ---- Learner: Certificate card ------------------------------------------------
+  "certificate.title": "የማጠናቀቂያ የምስክር ወረቀት",
+  "certificate.awardedTo": "ይህ የምስክር ወረቀት የተሰጠው ለ",
+  "certificate.forCompleting": "የሚከተለውን ኮርስ በተሳካ ሁኔታ በማጠናቀቅ",
+  "certificate.platform": "AdadiNEXT የትምህርት መድረክ",
+  "certificate.issuedOn": "የተሰጠው {date}",
+  "certificate.number": "የምስክር ወረቀት ቁጥር",
+
   // ---- Learner: My Reviews ------------------------------------------------------
   "reviews.subtitle":
     "ለተመዘገቡባቸው ኮርሶች የጻፉአቸው ግምገማዎች። እዚህ ማርትዕ ይችላሉ።",

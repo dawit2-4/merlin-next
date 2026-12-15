@@ -68,6 +68,10 @@ import {
   isCourseUnderReview,
 } from "@/types/course";
 import { formatDate, formatDuration, formatPrice } from "@/utils/formatters";
+import {
+  getProviderTypeLabel,
+  SKILLS_STAGES,
+} from "@/features/course/educatorCourse";
 import { cn } from "@/utils/cn";
 import { ROUTES } from "@/constants/routes";
 import { useTranslation } from "@/i18n/LanguageContext";
@@ -166,6 +170,20 @@ export default function EducatorCourseManagePage() {
   // under-review and archived courses are locked — the backend rejects
   // UpdateCourse and module/lesson/material writes in those states.
   const canEdit = isCourseEditable(courseStatus);
+
+  // Header identity line under the title: who provides the course.
+  // (The raw database course ID used to sit here — internal identifiers
+  // don't belong in the UI.) Institution courses name the institution
+  // when the API returns it; unknown provider shows no line at all.
+  const providerLabel = getProviderTypeLabel(course?.provider_type);
+  const providerLine = providerLabel
+    ? course?.provider_type === "institution" && course?.institution_name
+      ? `${providerLabel} · ${course.institution_name}`
+      : providerLabel
+    : null;
+  const skillsStage = SKILLS_STAGES.find(
+    (s) => s.id === course?.skills_stage,
+  );
 
   // Enrolled learners roster, filtered by the status chips.
   const studentCounts = useMemo(
@@ -1005,9 +1023,9 @@ export default function EducatorCourseManagePage() {
               <h1 className="truncate text-[28px] leading-[36px] font-bold tracking-tight text-[#1E293B]">
                 {course?.title || "Course Management"}
               </h1>
-              {course && (
-                <p className="truncate font-mono text-xs text-[#64748B]">
-                  {course.id}
+              {providerLine && (
+                <p className="truncate text-sm text-[#64748B]">
+                  {providerLine}
                 </p>
               )}
             </div>
@@ -1636,10 +1654,12 @@ export default function EducatorCourseManagePage() {
                 <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
                   <div>
                     <dt className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
-                      Course ID
+                      Age range
                     </dt>
-                    <dd className="mt-1 break-all font-mono text-xs text-[#1E293B]">
-                      {course.id}
+                    <dd className="mt-1 text-sm font-semibold text-[#1E293B]">
+                      {skillsStage
+                        ? `${skillsStage.ageRange} — ${skillsStage.label}`
+                        : "—"}
                     </dd>
                   </div>
                   <div>

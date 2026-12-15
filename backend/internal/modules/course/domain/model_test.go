@@ -1,7 +1,10 @@
 package domain
 
 import (
+	"sync"
 	"testing"
+
+	"gorm.io/gorm/schema"
 )
 
 // TestCourseDomainTableNames verifies that all course domain models map to the correct database tables.
@@ -70,5 +73,46 @@ func TestEnrollmentStatusConstants(t *testing.T) {
 	}
 	if EnrollmentStatusRefunded != "refunded" {
 		t.Errorf("EnrollmentStatusRefunded = %q, want %q", EnrollmentStatusRefunded, "refunded")
+	}
+}
+
+// TestCourseComputedFieldsAreReadable pins the GORM schema shape of the
+// join/subquery-populated Course fields (educator_name, institution_name,
+// students_count). GetCourseByID/GetCourseBySlug select these columns and
+// Scan into Course; GORM's Scan only assigns columns to fields that are
+// Readable with a matching DBName. Tagging them `gorm:"-"` makes them
+// non-readable with no DBName, so Scan silently discards the selected
+// values and students_count always serializes as 0 (the educator manage
+// page showed "LEARNERS 0" above a roster with 1 learner). They must stay
+// read-only (`->`): populated by queries, never written by Create/Save,
+// and excluded from migrations (no such columns exist).
+func TestCourseComputedFieldsAreReadable(t *testing.T) {
+	sch, err := schema.Parse(&Course{}, &sync.Map{}, schema.NamingStrategy{})
+	if err != nil {
+		t.Fatalf("parse Course schema: %v", err)
+	}
+
+	for _, tc := range []struct {
+		column string
+	}{
+		{"educator_name"},
+		{"institution_name"},
+		{"students_count"},
+	} {
+		field := sch.LookUpField(tc.column)
+		if field == nil {
+			t.Errorf("column %q: no schema field found; Scan would discard it", tc.column)
+			continue
+		}
+		if !field.Readable {
+			t.Errorf("column %q: field %s is not Readable; Scan would discard it", tc.column, field.Name)
+		}
+		if field.Creatable || field.Updatable {
+			t.Errorf("column %q: field %s must be read-only (Creatable=%v Updatable=%v); it is not a real column",
+				tc.column, field.Name, field.Creatable, field.Updatable)
+		}
+		if !field.IgnoreMigration {
+			t.Errorf("column %q: field %s must ignore migrations; no such column exists", tc.column, field.Name)
+		}
 	}
 }

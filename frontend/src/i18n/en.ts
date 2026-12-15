@@ -512,6 +512,14 @@ export const en = {
     "Certificate {number} · issued {date}",
   "achievements.certificateNotIssued": "Certificate not issued yet.",
 
+  // ---- Learner: Certificate card ------------------------------------------------
+  "certificate.title": "Certificate of Completion",
+  "certificate.awardedTo": "This certificate is awarded to",
+  "certificate.forCompleting": "for successfully completing the course",
+  "certificate.platform": "AdadiNEXT Learning Platform",
+  "certificate.issuedOn": "Issued on {date}",
+  "certificate.number": "Certificate No.",
+
   // ---- Learner: My Reviews ------------------------------------------------------
   "reviews.subtitle":
     "Reviews you have written for courses you enrolled in. You can edit them here.",

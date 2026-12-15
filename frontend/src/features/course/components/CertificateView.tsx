@@ -1,8 +1,10 @@
 "use client";
 
 import React from "react";
-import { FileText, Clock, CheckCircle2, Check } from "lucide-react";
+import { FileText, Clock, CheckCircle2, Check, Award } from "lucide-react";
 import { cn } from "@/utils/cn";
+import { formatDate } from "@/utils/formatters";
+import { useTranslation } from "@/i18n/LanguageContext";
 import type { CourseCertificate } from "@/types/course";
 import type { Enrollment } from "@/types/course";
 
@@ -23,65 +25,74 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
   learnerName,
   className = "",
 }) => {
+  const { t } = useTranslation();
   const courseTitle =
-    certificate.enrollment?.course?.title || "Course";
+    certificate.enrollment?.course?.title || t("common.course");
   const recipientName =
-    learnerName && learnerName.trim() ? learnerName.trim() : "Learner";
-  const issuedDate = new Date(certificate.issued_at).toLocaleDateString();
+    learnerName && learnerName.trim() ? learnerName.trim() : t("common.learner");
+  const issuedDate = formatDate(certificate.issued_at);
 
   return (
     <div
       className={cn(
-        "bg-white rounded-[12px] border border-[#E2E8F0] shadow-sm overflow-hidden",
+        "flex h-full flex-col overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white shadow-sm transition-shadow duration-150 motion-safe:hover:shadow-md",
         className
       )}
     >
-      {/* Certificate header ribbon */}
-      <div className="bg-[#FF7A00] px-6 py-3">
-        <h2 className="text-on-primary font-bold text-lg tracking-wider">
-          Certificate of Completion
-        </h2>
-      </div>
+      {/* Inner frame — the double-border treatment that makes the card
+          read as a certificate rather than a generic panel. */}
+      <div className="m-2.5 flex flex-1 flex-col rounded-[8px] border border-[#FFEDD5] px-6 py-7 text-center sm:px-8">
+        {/* Brand badge */}
+        <div className="mx-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#FFEDD5] text-[#C2410C] ring-1 ring-[#FFB366]/70">
+          <Award className="h-6 w-6" aria-hidden="true" />
+        </div>
 
-      {/* Certificate body */}
-      <div className="p-8 sm:p-12">
-        <div className="flex justify-between items-start mb-8">
-          <div>
-            <p className="text-slate-500 text-sm uppercase tracking-wider font-semibold">
-              This certificate is awarded to
-            </p>
-            <p className="text-2xl font-bold text-slate-900 mt-1">
-              {recipientName}
-            </p>
+        <p className="mt-4 text-[11px] font-bold uppercase tracking-[0.22em] text-[#C2410C]">
+          {t("certificate.title")}
+        </p>
+
+        {/* Divider with center diamond */}
+        <div className="mx-auto mt-5 flex w-full max-w-[220px] items-center gap-2" aria-hidden="true">
+          <span className="h-px flex-1 bg-[#E2E8F0]" />
+          <span className="h-1.5 w-1.5 rotate-45 bg-[#FF7A00]" />
+          <span className="h-px flex-1 bg-[#E2E8F0]" />
+        </div>
+
+        <p className="mt-5 text-sm text-[#64748B]">
+          {t("certificate.awardedTo")}
+        </p>
+        <p className="mt-1.5 break-words text-[26px] font-bold leading-8 tracking-tight text-[#1E293B]">
+          {recipientName}
+        </p>
+
+        <p className="mt-4 text-sm text-[#64748B]">
+          {t("certificate.forCompleting")}
+        </p>
+        <h3 className="mt-1.5 break-words text-xl font-bold leading-7 text-[#1E293B]">
+          {courseTitle}
+        </h3>
+        <p className="mb-6 mt-2 text-xs text-[#64748B]">
+          {t("certificate.platform")}
+        </p>
+
+        {/* Footer — real issuance record only: date + certificate number */}
+        <div className="mt-auto flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-t border-[#F1F5F9] pt-5 text-left">
+          <div className="flex items-center gap-2">
+            <CheckCircle2
+              className="h-5 w-5 shrink-0 text-[#059669]"
+              aria-hidden="true"
+            />
+            <span className="text-sm font-medium text-[#334155]">
+              {t("certificate.issuedOn", { date: issuedDate })}
+            </span>
           </div>
           <div className="text-right">
-            <p className="text-xs text-slate-400 uppercase tracking-wider font-semibold">
-              Certificate No.
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+              {t("certificate.number")}
             </p>
-            <p className="text-sm font-mono font-bold text-slate-900 mt-1">
+            <p className="mt-0.5 break-all font-mono text-xs font-semibold text-[#475569]">
               {certificate.certificate_number}
             </p>
-          </div>
-        </div>
-
-        <div className="bg-slate-50 rounded-[12px] p-6 border border-[#E2E8F0] mb-8">
-          <p className="text-slate-600 text-sm mb-2">
-            for successfully completing the course
-          </p>
-          <h3 className="text-xl font-bold text-slate-900 mb-1">
-            &ldquo;{courseTitle}&rdquo;
-          </h3>
-          <p className="text-xs text-slate-500 mt-1">
-            AdadiNEXT Learning Platform
-          </p>
-        </div>
-
-        <div className="flex justify-between items-center pt-6 border-t border-slate-100">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-            <span className="text-sm font-medium text-slate-700">
-              Issued on {issuedDate}
-            </span>
           </div>
         </div>
       </div>
