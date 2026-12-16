@@ -118,12 +118,21 @@ type Course struct {
 	ProviderType       string   `gorm:"type:varchar(20);not null;default:'institution'" json:"provider_type"`
 	SkillsStage        string   `gorm:"type:varchar(20)" json:"skills_stage,omitempty"`
 	LearningObjectives []string `gorm:"type:jsonb;serializer:json" json:"learning_objectives,omitempty"`
-	ThumbnailStorageKey    string `gorm:"type:varchar(500)" json:"thumbnail_storage_key,omitempty"`
-	ThumbnailStorageDriver string `gorm:"type:varchar(20)" json:"thumbnail_storage_driver,omitempty"`
-	ThumbnailChecksum      string `gorm:"type:varchar(64)" json:"thumbnail_checksum,omitempty"`
+	// Storage metadata is server-side only: the key/driver/checksum must
+	// never reach a payload (the cover is served through the authorized
+	// GET /courses/:id/cover endpoint, never a public object URL).
+	ThumbnailStorageKey    string `gorm:"type:varchar(500)" json:"-"`
+	ThumbnailStorageDriver string `gorm:"type:varchar(20)" json:"-"`
+	ThumbnailChecksum      string `gorm:"type:varchar(64)" json:"-"`
 	ThumbnailFileType      string `gorm:"type:varchar(100)" json:"thumbnail_file_type,omitempty"`
 	ThumbnailFileSize      int64  `gorm:"type:bigint;not null;default:0" json:"thumbnail_file_size,omitempty"`
 	ThumbnailUploadStatus  string `gorm:"type:varchar(20);not null;default:'confirmed'" json:"thumbnail_upload_status,omitempty"`
+	// ThumbnailURL is the cover-serving endpoint path for this course,
+	// populated by the service layer when an uploaded cover exists and
+	// left empty otherwise (the frontend then falls back to its AI cover
+	// art, then a tint placeholder). Computed, not a column: read-only
+	// (`->`) like EducatorName below, never `gorm:"-"`.
+	ThumbnailURL string `gorm:"->;-:migration" json:"thumbnail_url,omitempty"`
 	// P3: pointers to the current (editable draft) and published versions.
 	CurrentVersionID   *uuid.UUID `gorm:"type:uuid;index" json:"current_version_id,omitempty"`
 	PublishedVersionID *uuid.UUID `gorm:"type:uuid;index" json:"published_version_id,omitempty"`

@@ -30,7 +30,11 @@ type mockAuthRepo struct {
 	parentByUser   map[uuid.UUID]*domain.ParentProfile
 	repByUser      map[uuid.UUID]*domain.InstitutionRepresentativeProfile
 	links          map[uuid.UUID][]uuid.UUID // learnerID -> []parentID
-	fullNames      map[uuid.UUID]string      // userID -> users.full_name
+	linkMeta       map[[2]uuid.UUID]domain.LearnerParent
+	linkCodes      map[uuid.UUID]*domain.ParentLinkCode
+	failedAttempts map[uuid.UUID][]time.Time                  // parentProfileID -> attempt times
+	childCourses   map[uuid.UUID][]domain.ChildCourseProgress // learner userID -> courses
+	fullNames      map[uuid.UUID]string                       // userID -> users.full_name
 }
 
 func newMockAuthRepo() *mockAuthRepo {
@@ -45,6 +49,10 @@ func newMockAuthRepo() *mockAuthRepo {
 		parentByUser:   make(map[uuid.UUID]*domain.ParentProfile),
 		repByUser:      make(map[uuid.UUID]*domain.InstitutionRepresentativeProfile),
 		links:          make(map[uuid.UUID][]uuid.UUID),
+		linkMeta:       make(map[[2]uuid.UUID]domain.LearnerParent),
+		linkCodes:      make(map[uuid.UUID]*domain.ParentLinkCode),
+		failedAttempts: make(map[uuid.UUID][]time.Time),
+		childCourses:   make(map[uuid.UUID][]domain.ChildCourseProgress),
 		fullNames:      make(map[uuid.UUID]string),
 	}
 }
@@ -199,6 +207,7 @@ func (m *mockAuthRepo) IsParentLinkedToLearner(ctx context.Context, learnerID, p
 
 func (m *mockAuthRepo) LinkParentToLearner(ctx context.Context, link *domain.LearnerParent) error {
 	m.links[link.LearnerProfileID] = append(m.links[link.LearnerProfileID], link.ParentProfileID)
+	m.linkMeta[[2]uuid.UUID{link.LearnerProfileID, link.ParentProfileID}] = *link
 	return nil
 }
 
@@ -633,4 +642,108 @@ func TestUpdateLearnerProfileAtomicity(t *testing.T) {
 		stored.VerificationStatus != "approved" || stored.GradeLevelVerifiedAt == nil {
 		t.Errorf("failed update touched grade/verification: %+v", stored)
 	}
+}
+
+// ================= PARENT LINKING MOCK =================
+
+func (m *mockAuthRepo) UnlinkParentFromLearner(ctx context.Context, learnerID, parentID uuid.UUID) error {
+	parents := m.links[learnerID]
+	for i, pid := range parents {
+		if pid == parentID {
+			m.links[learnerID] = append(parents[:i], parents[i+1:]...)
+			delete(m.linkMeta, [2]uuid.UUID{learnerID, parentID})
+			return nil
+		}
+	}
+	return domain.ErrParentLinkNotFound
+}
+
+func (m *mockAuthRepo) GetLinkedParents(ctx context.Context, learnerID uuid.UUID) ([]domain.LinkedParent, error) {
+	result := []domain.LinkedParent{}
+	for _, pid := range m.links[learnerID] {
+		meta := m.linkMeta[[2]uuid.UUID{learnerID, pid}]
+		displayName := ""
+		if parent, ok := m.parents[pid]; ok {
+			displayName = m.fullNames[parent.UserID]
+		}
+		result = append(result, domain.LinkedParent{
+			ParentProfileID:  pid,
+			DisplayName:      displayName,
+			RelationshipType: meta.RelationshipType,
+			LinkedAt:         meta.CreatedAt,
+		})
+	}
+	return result, nil
+}
+
+func (m *mockAuthRepo) GetLinkedChildren(ctx context.Context, parentID uuid.UUID) ([]domain.LinkedChild, error) {
+	result := []domain.LinkedChild{}
+	for learnerID, parents := range m.links {
+		for _, pid := range parents {
+			if pid != parentID {
+				continue
+			}
+			learner := m.learners[learnerID]
+			meta := m.linkMeta[[2]uuid.UUID{learnerID, parentID}]
+			result = append(result, domain.LinkedChild{
+				LearnerProfileID: learnerID,
+				FirstName:        learner.FirstName,
+				LastName:         learner.LastName,
+				RelationshipType: meta.RelationshipType,
+				LinkedAt:         meta.CreatedAt,
+				LearnerUserID:    learner.UserID,
+			})
+		}
+	}
+	return result, nil
+}
+
+func (m *mockAuthRepo) GetChildCourseProgress(ctx context.Context, learnerUserID uuid.UUID) ([]domain.ChildCourseProgress, error) {
+	return m.childCourses[learnerUserID], nil
+}
+
+func (m *mockAuthRepo) ReplaceParentLinkCode(ctx context.Context, code *domain.ParentLinkCode) error {
+	now := time.Now().UTC()
+	for _, existing := range m.linkCodes {
+		if existing.LearnerProfileID == code.LearnerProfileID && existing.UsedAt == nil {
+			existing.UsedAt = &now
+		}
+	}
+	m.linkCodes[code.ID] = code
+	return nil
+}
+
+func (m *mockAuthRepo) GetParentLinkCodeByHash(ctx context.Context, codeHash string) (*domain.ParentLinkCode, error) {
+	for _, code := range m.linkCodes {
+		if code.CodeHash == codeHash {
+			return code, nil
+		}
+	}
+	return nil, domain.ErrLinkCodeInvalid
+}
+
+func (m *mockAuthRepo) ConsumeLinkCodeAndLink(ctx context.Context, codeID uuid.UUID, link *domain.LearnerParent) error {
+	code, ok := m.linkCodes[codeID]
+	if !ok || code.UsedAt != nil {
+		return domain.ErrLinkCodeUsed
+	}
+	now := time.Now().UTC()
+	code.UsedAt = &now
+	code.UsedByParentProfileID = &link.ParentProfileID
+	return m.LinkParentToLearner(ctx, link)
+}
+
+func (m *mockAuthRepo) RecordFailedLinkCodeAttempt(ctx context.Context, parentProfileID uuid.UUID) error {
+	m.failedAttempts[parentProfileID] = append(m.failedAttempts[parentProfileID], time.Now().UTC())
+	return nil
+}
+
+func (m *mockAuthRepo) CountRecentFailedLinkCodeAttempts(ctx context.Context, parentProfileID uuid.UUID, since time.Time) (int64, error) {
+	var count int64
+	for _, at := range m.failedAttempts[parentProfileID] {
+		if !at.Before(since) {
+			count++
+		}
+	}
+	return count, nil
 }

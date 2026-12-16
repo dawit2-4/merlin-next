@@ -25,7 +25,7 @@ import {
   isCourseEditable,
   isCourseUnderReview,
 } from "@/types/course";
-import { getCourseCoverImage } from "../courseCoverImages";
+import { useCourseCover } from "../useCourseCover";
 import {
   getProviderTypeLabel,
   getSkillsStageAgeRange,
@@ -103,15 +103,17 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   const educatorInitials = getInitials(educatorName || "Educator");
   const updatedAgo = formatDistanceToNow(course.updated_at);
 
-  // Cover image: a real uploaded cover (thumbnailUrl) always wins;
-  // otherwise a deterministic AI cover is chosen by keyword, then by
-  // Skills stage. When the image fails to load, the honest tint
-  // placeholder below shows instead — no broken image is ever rendered.
-  const [coverFailed, setCoverFailed] = useState(false);
-  const aiCoverImage = getCourseCoverImage(course);
-  const coverImage = coverFailed
-    ? undefined
-    : (thumbnailUrl ?? aiCoverImage ?? undefined);
+  // Cover image: the educator's uploaded cover (thumbnail_url from the
+  // API, or the thumbnailUrl prop override) always wins; otherwise a
+  // deterministic AI cover is chosen by keyword, then by Skills stage.
+  // Unpublished covers are fetched with auth inside the hook. When an
+  // image fails to load the chain advances (uploaded → AI → the honest
+  // tint placeholder below) — no broken image is ever rendered.
+  const { coverSrc, onCoverError } = useCourseCover({
+    ...course,
+    thumbnail_url: thumbnailUrl ?? course.thumbnail_url,
+  });
+  const coverImage = coverSrc ?? undefined;
 
   // Age range and provider chips — shown only when the course actually
   // carries the value; a missing stage or provider shows no chip.
@@ -155,9 +157,10 @@ export const CourseCard: React.FC<CourseCardProps> = ({
 
   // Stable visual fallback based on the full course title (hashing the
   // whole title spreads courses across the tints; the first character
-  // alone clustered almost everything into a few tints). Still an
-  // honest placeholder: no cover-image URL exists in the API, so no
-  // real imagery is faked here.
+  // alone clustered almost everything into a few tints). Shown only
+  // when there is no uploaded cover and no AI cover matches, or the
+  // cover image failed to load — an honest placeholder, never faked
+  // imagery.
   const titleSeed = Array.from(course.title ?? "").reduce(
     (acc, ch) => (acc * 31 + ch.charCodeAt(0)) >>> 0,
     7,
@@ -215,7 +218,13 @@ export const CourseCard: React.FC<CourseCardProps> = ({
           alt={`${course.title} course thumbnail`}
           fill
           className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
-          onError={() => setCoverFailed(true)}
+          onError={onCoverError}
+          // Uploaded covers come from the API origin (or a blob: URL
+          // for unpublished courses), which the Next image optimizer
+          // cannot fetch; local AI covers stay optimized.
+          unoptimized={
+            coverImage.startsWith("blob:") || coverImage.startsWith("http")
+          }
           sizes={
             imageSizes ||
             "(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
@@ -627,7 +636,11 @@ export const CourseCard: React.FC<CourseCardProps> = ({
                 fill
                 sizes="96px"
                 className="object-cover transition-transform duration-300 group-hover:scale-105"
-                onError={() => setCoverFailed(true)}
+                onError={onCoverError}
+                unoptimized={
+                  coverImage.startsWith("blob:") ||
+                  coverImage.startsWith("http")
+                }
               />
             ) : (
               <div

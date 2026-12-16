@@ -262,3 +262,140 @@ func (r *GormAuthRepository) MarkVerificationTokenUsed(ctx context.Context, id u
 		Where("id = ?", id).
 		Update("used_at", now).Error
 }
+
+// ================= PARENT LINKING =================
+
+func (r *GormAuthRepository) UnlinkParentFromLearner(ctx context.Context, learnerProfileID, parentProfileID uuid.UUID) error {
+	result := r.db.WithContext(ctx).
+		Where("learner_profile_id = ? AND parent_profile_id = ?", learnerProfileID, parentProfileID).
+		Delete(&domain.LearnerParent{})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return domain.ErrParentLinkNotFound
+	}
+	return nil
+}
+
+func (r *GormAuthRepository) GetLinkedParents(ctx context.Context, learnerProfileID uuid.UUID) ([]domain.LinkedParent, error) {
+	parents := []domain.LinkedParent{}
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT pp.id AS parent_profile_id,
+		       COALESCE(u.full_name, '') AS display_name,
+		       lp.relationship_type AS relationship_type,
+		       lp.created_at AS linked_at
+		FROM learner_parents lp
+		JOIN parent_profiles pp ON pp.id = lp.parent_profile_id AND pp.deleted_at IS NULL
+		JOIN users u ON u.id = pp.user_id AND u.deleted_at IS NULL
+		WHERE lp.learner_profile_id = ?
+		ORDER BY lp.created_at ASC`, learnerProfileID).Scan(&parents).Error
+	return parents, err
+}
+
+func (r *GormAuthRepository) GetLinkedChildren(ctx context.Context, parentProfileID uuid.UUID) ([]domain.LinkedChild, error) {
+	children := []domain.LinkedChild{}
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT lp.learner_profile_id AS learner_profile_id,
+		       l.first_name AS first_name,
+		       l.last_name AS last_name,
+		       lp.relationship_type AS relationship_type,
+		       lp.created_at AS linked_at,
+		       l.user_id AS learner_user_id
+		FROM learner_parents lp
+		JOIN learner_profiles l ON l.id = lp.learner_profile_id AND l.deleted_at IS NULL
+		WHERE lp.parent_profile_id = ?
+		ORDER BY lp.created_at ASC`, parentProfileID).Scan(&children).Error
+	return children, err
+}
+
+// GetChildCourseProgress reads enrollments/courses/certificates directly.
+// The persisted enrollments.progress percent is maintained by the course
+// module (recalculateEnrollmentProgress), so it is reused as-is rather
+// than recomputed here. enrollments.learner_id holds the learner's user
+// ID (see course IssueCertificate, which compares it to the JWT user ID).
+func (r *GormAuthRepository) GetChildCourseProgress(ctx context.Context, learnerUserID uuid.UUID) ([]domain.ChildCourseProgress, error) {
+	courses := []domain.ChildCourseProgress{}
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT e.id AS enrollment_id,
+		       e.course_id AS course_id,
+		       c.title AS course_title,
+		       e.status AS status,
+		       e.progress AS progress,
+		       e.enrolled_at AS enrolled_at,
+		       e.completed_at AS completed_at,
+		       COALESCE(cert.certificate_number, '') AS certificate_number,
+		       cert.issued_at AS certificate_issued_at
+		FROM enrollments e
+		JOIN courses c ON c.id = e.course_id AND c.deleted_at IS NULL
+		LEFT JOIN course_certificates cert
+		       ON cert.enrollment_id = e.id AND cert.deleted_at IS NULL
+		WHERE e.learner_id = ? AND e.deleted_at IS NULL
+		ORDER BY e.enrolled_at DESC`, learnerUserID).Scan(&courses).Error
+	return courses, err
+}
+
+func (r *GormAuthRepository) ReplaceParentLinkCode(ctx context.Context, code *domain.ParentLinkCode) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Regenerating invalidates the previous code: mark every
+		// still-unused code for this learner as used (consumed by
+		// nobody) so it can never be redeemed.
+		now := time.Now().UTC()
+		if err := tx.Model(&domain.ParentLinkCode{}).
+			Where("learner_profile_id = ? AND used_at IS NULL", code.LearnerProfileID).
+			Update("used_at", now).Error; err != nil {
+			return err
+		}
+		return tx.Create(code).Error
+	})
+}
+
+func (r *GormAuthRepository) GetParentLinkCodeByHash(ctx context.Context, codeHash string) (*domain.ParentLinkCode, error) {
+	var code domain.ParentLinkCode
+	if err := r.db.WithContext(ctx).First(&code, "code_hash = ?", codeHash).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domain.ErrLinkCodeInvalid
+		}
+		return nil, err
+	}
+	return &code, nil
+}
+
+func (r *GormAuthRepository) ConsumeLinkCodeAndLink(ctx context.Context, codeID uuid.UUID, link *domain.LearnerParent) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		now := time.Now().UTC()
+		// Conditional update is the single-use guard: only the first
+		// redemption to flip used_at from NULL wins.
+		result := tx.Model(&domain.ParentLinkCode{}).
+			Where("id = ? AND used_at IS NULL", codeID).
+			Updates(map[string]interface{}{
+				"used_at":                   now,
+				"used_by_parent_profile_id": link.ParentProfileID,
+			})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return domain.ErrLinkCodeUsed
+		}
+		// The max-2-parents DB trigger (migration 000002) also guards
+		// this insert; a failure rolls the code consumption back.
+		return tx.Create(link).Error
+	})
+}
+
+func (r *GormAuthRepository) RecordFailedLinkCodeAttempt(ctx context.Context, parentProfileID uuid.UUID) error {
+	return r.db.WithContext(ctx).Exec(
+		"INSERT INTO parent_link_code_attempts (parent_profile_id) VALUES (?)",
+		parentProfileID,
+	).Error
+}
+
+func (r *GormAuthRepository) CountRecentFailedLinkCodeAttempts(ctx context.Context, parentProfileID uuid.UUID, since time.Time) (int64, error) {
+	var count int64
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT COUNT(*) FROM parent_link_code_attempts WHERE parent_profile_id = ? AND attempted_at >= ?",
+		parentProfileID, since,
+	).Scan(&count).Error
+	return count, err
+}

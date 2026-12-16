@@ -4509,6 +4509,135 @@ func TestUploadCourseCoverAndReplace(t *testing.T) {
 	}
 }
 
+// TestGetCourseCoverAuthorization covers cover serving: a published
+// course's cover is public, an unpublished course's cover is limited to
+// the inspection audience (owner, platform admin, institution
+// representative of the course's institution), and a course without a
+// cover answers not-found. thumbnail_url is populated on detail/list
+// payloads only when a cover exists and never contains the storage key.
+func TestGetCourseCoverAuthorization(t *testing.T) {
+	ctx := context.Background()
+	educatorID := uuid.New()
+	adminID := uuid.New()
+	repID := uuid.New()
+	otherRepID := uuid.New()
+	strangerID := uuid.New()
+	institutionID := uuid.New()
+	otherInstitutionID := uuid.New()
+	repo := newMockCourseRepo()
+	repo.admins[adminID] = true
+	repo.memberships[institutionID] = map[uuid.UUID]bool{educatorID: true, repID: true}
+	repo.memberships[otherInstitutionID] = map[uuid.UUID]bool{otherRepID: true}
+	store := storage.NewLocalDiskStore(t.TempDir())
+	svc := service.NewServiceWithStorage(repo, store)
+
+	course, err := svc.CreateCourse(ctx, educatorID, service.CreateCourseInput{
+		Title: "Cover Auth Course", Slug: "cover-auth-course", Description: "desc",
+		InstitutionID: &institutionID, Level: domain.CourseLevelBeginner, Currency: "USD",
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	// No cover yet: not-found for everyone, and thumbnail_url stays
+	// empty so the frontend AI-cover fallback still applies.
+	if _, err := svc.GetCourseCover(ctx, educatorID, course.ID); !errors.Is(err, service.ErrCourseNotFound) {
+		t.Errorf("no cover (owner): expected ErrCourseNotFound, got %v", err)
+	}
+	detail, err := svc.GetCourse(ctx, course.ID, educatorID)
+	if err != nil {
+		t.Fatalf("get course: %v", err)
+	}
+	if detail.ThumbnailURL != "" {
+		t.Errorf("thumbnail_url without cover = %q, want empty", detail.ThumbnailURL)
+	}
+
+	png := []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52}
+	updated, err := svc.UploadCourseCover(ctx, educatorID, course.ID, service.UploadFileInput{FileName: "cover.png", Data: png})
+	if err != nil {
+		t.Fatalf("cover upload: %v", err)
+	}
+	wantURLPrefix := "/api/v1/courses/" + course.ID.String() + "/cover?v="
+	if !strings.HasPrefix(updated.ThumbnailURL, wantURLPrefix) {
+		t.Errorf("upload response thumbnail_url = %q, want prefix %q", updated.ThumbnailURL, wantURLPrefix)
+	}
+	if strings.Contains(updated.ThumbnailURL, updated.ThumbnailStorageKey) {
+		t.Errorf("thumbnail_url must never contain the storage key: %q", updated.ThumbnailURL)
+	}
+
+	// Unpublished (draft): owner, platform admin, and the institution
+	// representative may fetch it; a stranger, another institution's
+	// representative, and an anonymous caller get not-found.
+	for _, tc := range []struct {
+		name      string
+		requester uuid.UUID
+		wantErr   bool
+	}{
+		{"owner", educatorID, false},
+		{"platform admin", adminID, false},
+		{"institution representative", repID, false},
+		{"other institution representative", otherRepID, true},
+		{"stranger", strangerID, true},
+		{"anonymous", uuid.Nil, true},
+	} {
+		cover, err := svc.GetCourseCover(ctx, tc.requester, course.ID)
+		if tc.wantErr {
+			if !errors.Is(err, service.ErrCourseNotFound) {
+				t.Errorf("draft cover (%s): expected ErrCourseNotFound, got %v", tc.name, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("draft cover (%s): %v", tc.name, err)
+			continue
+		}
+		if cover.ContentType != "image/png" || cover.Published {
+			t.Errorf("draft cover (%s): content type %q published %v", tc.name, cover.ContentType, cover.Published)
+		}
+		_ = cover.Reader.Close()
+	}
+
+	// Educator list payload carries thumbnail_url.
+	mine, _, err := svc.ListCourses(ctx, educatorID, true, 0, 10, map[string]interface{}{"educator_id": educatorID.String()})
+	if err != nil {
+		t.Fatalf("educator list: %v", err)
+	}
+	if len(mine) != 1 || !strings.HasPrefix(mine[0].ThumbnailURL, wantURLPrefix) {
+		t.Errorf("educator list thumbnail_url = %+v", mine)
+	}
+
+	// Published: the cover is public, including anonymously, and the
+	// catalogue list carries thumbnail_url.
+	repo.courses[course.ID].Status = domain.CourseStatusPublished
+	cover, err := svc.GetCourseCover(ctx, uuid.Nil, course.ID)
+	if err != nil {
+		t.Fatalf("published cover (anonymous): %v", err)
+	}
+	if !cover.Published || cover.ContentType != "image/png" {
+		t.Errorf("published cover: published %v content type %q", cover.Published, cover.ContentType)
+	}
+	_ = cover.Reader.Close()
+	catalogue, _, err := svc.ListCourses(ctx, uuid.Nil, false, 0, 10, map[string]interface{}{})
+	if err != nil {
+		t.Fatalf("catalogue list: %v", err)
+	}
+	if len(catalogue) != 1 || !strings.HasPrefix(catalogue[0].ThumbnailURL, wantURLPrefix) {
+		t.Errorf("catalogue thumbnail_url = %+v", catalogue)
+	}
+	detail, err = svc.GetCourse(ctx, course.ID, uuid.Nil)
+	if err != nil {
+		t.Fatalf("published detail: %v", err)
+	}
+	if !strings.HasPrefix(detail.ThumbnailURL, wantURLPrefix) {
+		t.Errorf("published detail thumbnail_url = %q", detail.ThumbnailURL)
+	}
+
+	// A missing course is not-found, published or not.
+	if _, err := svc.GetCourseCover(ctx, uuid.Nil, uuid.New()); !errors.Is(err, service.ErrCourseNotFound) {
+		t.Errorf("missing course: expected ErrCourseNotFound, got %v", err)
+	}
+}
+
 func TestUploadCourseMaterialAndOrphanCleanup(t *testing.T) {
 	ctx := context.Background()
 	educatorID := uuid.New()

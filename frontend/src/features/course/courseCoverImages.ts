@@ -1,18 +1,54 @@
 /**
- * Decorative AI cover art for course cards.
+ * Course cover art: uploaded covers first, decorative AI covers second.
  *
- * There is no cover-URL endpoint and the Course type has no thumbnail_url,
- * so uploaded course covers cannot be displayed yet. Until that endpoint
- * exists, cards use one of the AI-generated covers shipped as static
- * assets under public/images/course-covers/ — decorative art only, never
- * presented as the course's own content or as a photo of a real class.
+ * When an educator uploaded a cover, the API returns thumbnail_url
+ * (the authorized GET /api/v1/courses/:id/cover endpoint path) and that
+ * image always wins. Courses without an uploaded cover use one of the
+ * AI-generated covers shipped as static assets under
+ * public/images/course-covers/ — decorative art only, never presented
+ * as the course's own content or as a photo of a real class.
  *
- * Selection is deterministic: keyword matching on the course title and
- * description first, then the Skills stage as a fallback. When neither
- * matches, this returns null and the card keeps its deterministic tint
- * placeholder. A real uploaded cover (thumbnailUrl prop) always wins
- * over the AI cover.
+ * AI selection is deterministic: keyword matching on the course title
+ * and description first, then the Skills stage as a fallback. When
+ * neither matches, getCourseCoverImage returns null and the card keeps
+ * its deterministic tint placeholder.
  */
+
+/**
+ * Resolve a backend thumbnail_url to a fetchable URL. The API returns a
+ * path ("/api/v1/courses/<id>/cover?v=<checksum-prefix>"); the frontend
+ * API base already ends in /api/v1, so the prefix is swapped for it.
+ * Absolute URLs pass through untouched; empty input returns null so
+ * callers fall through to the AI cover.
+ */
+export function resolveCourseCoverUrl(
+  thumbnailUrl: string | null | undefined,
+  apiUrl: string,
+): string | null {
+  if (!thumbnailUrl) return null;
+  if (/^https?:\/\//i.test(thumbnailUrl)) return thumbnailUrl;
+  const base = apiUrl.replace(/\/+$/, "");
+  if (thumbnailUrl.startsWith("/api/v1/")) {
+    return `${base}${thumbnailUrl.slice("/api/v1".length)}`;
+  }
+  if (thumbnailUrl.startsWith("/")) return `${base}${thumbnailUrl}`;
+  return `${base}/${thumbnailUrl}`;
+}
+
+/**
+ * The endpoint path (relative to the API base) for an authenticated
+ * cover fetch — unpublished covers need the Bearer token, which an
+ * <img> cannot send, so those are fetched as a blob instead.
+ */
+export function courseCoverEndpoint(
+  thumbnailUrl: string | null | undefined,
+): string | null {
+  if (!thumbnailUrl) return null;
+  if (thumbnailUrl.startsWith("/api/v1/")) {
+    return thumbnailUrl.slice("/api/v1".length);
+  }
+  return thumbnailUrl.startsWith("/") ? thumbnailUrl : `/${thumbnailUrl}`;
+}
 
 export const COURSE_COVER_IMAGES = {
   kidsPlayfulLearning: "/images/course-covers/kids-playful-learning.jpg",

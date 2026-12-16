@@ -164,8 +164,8 @@ export const DASHBOARD_VIEW_NAV: Partial<Record<ActiveRole, NavItem[]>> = {
     },
   ],
   /**
-   * Parent dashboard has one real view (Overview): there is no
-   * parent–child link endpoint and no linked-learner data, so
+   * Parent dashboard has one real view (Overview: link a learner by
+   * code + linked learners' progress), so
    * "Learner Progress", "Screen Time & Limits", "Teacher Messages",
    * "Safety & Controls" and "Settings" were dead tabs — clicking them
    * changed only the sidebar highlight while the content never changed.

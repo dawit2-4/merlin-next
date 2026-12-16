@@ -2,6 +2,7 @@ package course
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -63,6 +64,11 @@ type stubCourseService struct {
 	isPreview    func(ctx context.Context, filePath string) (bool, error)
 	getLesson    func(ctx context.Context, lessonID, userID uuid.UUID, enrollmentID *uuid.UUID) (*domain.Lesson, error)
 	listStudents func(ctx context.Context, courseID, requesterID uuid.UUID) ([]domain.CourseStudent, error)
+	getCover     func(ctx context.Context, requesterID, courseID uuid.UUID) (*service.CourseCover, error)
+}
+
+func (s *stubCourseService) GetCourseCover(ctx context.Context, requesterID, courseID uuid.UUID) (*service.CourseCover, error) {
+	return s.getCover(ctx, requesterID, courseID)
 }
 
 func (s *stubCourseService) ListCourseStudents(ctx context.Context, courseID, requesterID uuid.UUID) ([]domain.CourseStudent, error) {
@@ -378,5 +384,108 @@ func TestListCourseStudentsHandler(t *testing.T) {
 		if strings.Contains(body, leaked) {
 			t.Errorf("roster response leaks %q: %s", leaked, body)
 		}
+	}
+}
+
+// TestGetCourseCoverHandler pins the HTTP shape of cover serving:
+// published covers stream publicly with immutable caching on the
+// versioned URL and ETag revalidation; unpublished covers are
+// private/no-store; a not-found from the service (no cover, or an
+// unpublished course the caller may not inspect) is a plain 404.
+func TestGetCourseCoverHandler(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	ownerID := uuid.New()
+	courseID := uuid.New()
+	png := []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}
+
+	newRouter := func(published bool) *gin.Engine {
+		stub := &stubCourseService{
+			getCover: func(ctx context.Context, requesterID, cID uuid.UUID) (*service.CourseCover, error) {
+				if cID != courseID {
+					return nil, service.ErrCourseNotFound
+				}
+				// Mirror the service rule: unpublished covers need the owner.
+				if !published && requesterID != ownerID {
+					return nil, service.ErrCourseNotFound
+				}
+				return &service.CourseCover{
+					Reader:      io.NopCloser(strings.NewReader(string(png))),
+					ContentType: "image/png",
+					Checksum:    "0123456789abcdef0123456789abcdef",
+					FileSize:    int64(len(png)),
+					Published:   published,
+				}, nil
+			},
+		}
+		router := gin.New()
+		router.Use(testUserMiddleware)
+		router.GET("/api/v1/courses/:id/cover", NewHandler(stub).GetCourseCover)
+		return router
+	}
+
+	// Published + versioned URL: public immutable cache, correct type.
+	router := newRouter(true)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/courses/"+courseID.String()+"/cover?v=0123456789abcdef", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("published cover: expected 200, got %d (%s)", w.Code, w.Body.String())
+	}
+	if got := w.Header().Get("Content-Type"); got != "image/png" {
+		t.Errorf("published cover Content-Type = %q, want image/png", got)
+	}
+	if got := w.Header().Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
+		t.Errorf("published cover Cache-Control = %q", got)
+	}
+	if w.Body.String() != string(png) {
+		t.Errorf("published cover body mismatch")
+	}
+
+	// ETag revalidation: 304 with no body.
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/courses/"+courseID.String()+"/cover?v=0123456789abcdef", nil)
+	req.Header.Set("If-None-Match", `"0123456789abcdef0123456789abcdef"`)
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusNotModified || w.Body.Len() != 0 {
+		t.Errorf("ETag revalidation: expected 304 empty, got %d (%d bytes)", w.Code, w.Body.Len())
+	}
+
+	// Unpublished: owner gets it with private/no-store; stranger and
+	// anonymous get 404.
+	router = newRouter(false)
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/courses/"+courseID.String()+"/cover?v=0123456789abcdef", nil)
+	req.Header.Set("X-Test-User", ownerID.String())
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("draft cover (owner): expected 200, got %d (%s)", w.Code, w.Body.String())
+	}
+	if got := w.Header().Get("Cache-Control"); got != "private, no-store" {
+		t.Errorf("draft cover Cache-Control = %q, want private, no-store", got)
+	}
+	for _, tc := range []struct {
+		name string
+		user string
+	}{
+		{"stranger", uuid.New().String()},
+		{"anonymous", ""},
+	} {
+		req = httptest.NewRequest(http.MethodGet, "/api/v1/courses/"+courseID.String()+"/cover", nil)
+		if tc.user != "" {
+			req.Header.Set("X-Test-User", tc.user)
+		}
+		w = httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Code != http.StatusNotFound {
+			t.Errorf("draft cover (%s): expected 404, got %d", tc.name, w.Code)
+		}
+	}
+
+	// No cover / missing course: 404.
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/courses/"+uuid.New().String()+"/cover", nil)
+	w = httptest.NewRecorder()
+	newRouter(true).ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound {
+		t.Errorf("missing course cover: expected 404, got %d", w.Code)
 	}
 }

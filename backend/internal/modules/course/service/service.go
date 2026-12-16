@@ -151,6 +151,16 @@ type Service interface {
 	// UploadCourseCover stores a cover image (JPEG/PNG/WebP, <= 5 MB),
 	// replacing any previous cover object (safe replacement).
 	UploadCourseCover(ctx context.Context, educatorID uuid.UUID, courseID uuid.UUID, input UploadFileInput) (*domain.Course, error)
+	// GetCourseCover opens a course's uploaded cover image for the
+	// GET /courses/:id/cover endpoint. A published course's cover is a
+	// public marketing image (requesterID may be uuid.Nil); an
+	// unpublished course's cover is served only to the canInspectCourse
+	// audience (educator owner, platform admin, institution
+	// representative of the course's institution) — everyone else gets
+	// ErrCourseNotFound, exactly like GetCourse. A course with no
+	// uploaded cover also gets ErrCourseNotFound. The caller must close
+	// the returned reader.
+	GetCourseCover(ctx context.Context, requesterID uuid.UUID, courseID uuid.UUID) (*CourseCover, error)
 	// GetPrivateObject authorizes and opens a stored object for the
 	// ServePrivateFile proxy (no presigned public URLs). Returns the
 	// reader, its content type, and any error.
@@ -721,6 +731,7 @@ func (s *courseService) GetCourse(ctx context.Context, courseID uuid.UUID, reque
 	}
 	// Published courses are public.
 	if course.Status == domain.CourseStatusPublished {
+		populateThumbnailURL(course)
 		return course, nil
 	}
 	// Non-published courses are visible to the educator owner, platform
@@ -734,6 +745,7 @@ func (s *courseService) GetCourse(ctx context.Context, courseID uuid.UUID, reque
 	if !canInspect {
 		return nil, ErrCourseNotFound
 	}
+	populateThumbnailURL(course)
 	return course, nil
 }
 
@@ -1061,7 +1073,15 @@ func (s *courseService) ListCourses(ctx context.Context, requesterID uuid.UUID, 
 		}
 	}
 
-	return s.repo.ListCourses(ctx, offset, limit, filters)
+	courses, total, err := s.repo.ListCourses(ctx, offset, limit, filters)
+	if err != nil {
+		return nil, 0, err
+	}
+	// Catalogue cards and the educator's own list both render the cover
+	// from thumbnail_url; the storage key is already on each row, so
+	// this is a pure in-memory derivation (no extra queries).
+	populateThumbnailURLs(courses)
+	return courses, total, nil
 }
 
 // ---------- Course modules ----------
@@ -2337,7 +2357,12 @@ func (s *courseService) SubmitCourseForInstitutionReview(ctx context.Context, ed
 // ListPendingReviewCourses returns courses pending admin review.
 func (s *courseService) ListPendingReviewCourses(ctx context.Context, adminID uuid.UUID, offset, limit int) ([]domain.Course, int64, error) {
 	// Admin authorization is handled by middleware
-	return s.repo.ListPendingReviewCourses(ctx, offset, limit)
+	courses, total, err := s.repo.ListPendingReviewCourses(ctx, offset, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	populateThumbnailURLs(courses)
+	return courses, total, nil
 }
 
 // ApproveCourse approves a pending review course.
@@ -2465,7 +2490,12 @@ func (s *courseService) ListInstitutionPendingReviewCourses(ctx context.Context,
 		return nil, 0, ErrNotInstitutionRepresentative
 	}
 
-	return s.repo.ListInstitutionPendingReviewCourses(ctx, institutionID, offset, limit)
+	courses, total, err := s.repo.ListInstitutionPendingReviewCourses(ctx, institutionID, offset, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	populateThumbnailURLs(courses)
+	return courses, total, nil
 }
 
 // ApproveCourseByInstitution approves a course pending institution review.
@@ -2960,7 +2990,110 @@ func (s *courseService) UploadCourseCover(ctx context.Context, educatorID uuid.U
 		s.deleteStoredObject(ctx, store, oldKey)
 	}
 	s.confirmUpload(ctx, key)
+	populateThumbnailURL(course)
 	return course, nil
+}
+
+// CourseCover is an opened uploaded cover image plus the metadata the
+// handler needs to stream it (content type, cache policy, ETag). The
+// storage key is deliberately not part of it.
+type CourseCover struct {
+	Reader      io.ReadCloser
+	ContentType string
+	// Checksum is the stored SHA-256 of the image bytes, used as the
+	// ETag and as the thumbnail_url cache-busting version.
+	Checksum string
+	FileSize int64
+	// Published reports whether the course is published, which decides
+	// the cache policy: public for published covers, private/no-store
+	// for unpublished ones.
+	Published bool
+}
+
+// courseCoverURL derives the cover-serving endpoint path for a course,
+// or "" when the course has no confirmed uploaded cover (the frontend
+// then keeps its AI-cover / tint fallback). The ?v= version is a prefix
+// of the image checksum, so a replaced cover gets a fresh URL and the
+// published response can be cached immutably. The storage key itself
+// never appears in the URL.
+func courseCoverURL(course *domain.Course) string {
+	if course == nil || course.ThumbnailStorageKey == "" ||
+		course.ThumbnailUploadStatus != domain.UploadStatusConfirmed {
+		return ""
+	}
+	url := "/api/v1/courses/" + course.ID.String() + "/cover"
+	if len(course.ThumbnailChecksum) >= 16 {
+		url += "?v=" + course.ThumbnailChecksum[:16]
+	}
+	return url
+}
+
+// populateThumbnailURL fills the computed ThumbnailURL on one course.
+func populateThumbnailURL(course *domain.Course) {
+	if course == nil {
+		return
+	}
+	course.ThumbnailURL = courseCoverURL(course)
+}
+
+// populateThumbnailURLs fills ThumbnailURL on a course list in place.
+func populateThumbnailURLs(courses []domain.Course) {
+	for i := range courses {
+		populateThumbnailURL(&courses[i])
+	}
+}
+
+// GetCourseCover authorizes and opens a course's uploaded cover image.
+// Published covers are public marketing images; unpublished covers use
+// exactly the GetCourse inspection audience (educator owner, platform
+// admin, institution representative of the course's institution) and
+// answer ErrCourseNotFound to everyone else, so a draft course's cover
+// cannot be probed. A course with no uploaded cover is also
+// ErrCourseNotFound. The object is streamed from the store through the
+// backend — never a presigned or permanent public URL.
+func (s *courseService) GetCourseCover(ctx context.Context, requesterID uuid.UUID, courseID uuid.UUID) (*CourseCover, error) {
+	course, err := s.repo.GetCourseByID(ctx, courseID)
+	if err != nil {
+		return nil, ErrCourseNotFound
+	}
+	published := course.Status == domain.CourseStatusPublished
+	if !published {
+		canInspect, err := s.canInspectCourse(ctx, course, requesterID)
+		if err != nil {
+			return nil, err
+		}
+		if !canInspect {
+			return nil, ErrCourseNotFound
+		}
+	}
+	if course.ThumbnailStorageKey == "" ||
+		course.ThumbnailUploadStatus != domain.UploadStatusConfirmed {
+		return nil, ErrCourseNotFound
+	}
+	store, err := s.requireStore()
+	if err != nil {
+		return nil, err
+	}
+	reader, err := store.Get(ctx, course.ThumbnailStorageKey)
+	if err != nil {
+		if errors.Is(err, storage.ErrObjectNotFound) {
+			return nil, ErrCourseNotFound
+		}
+		return nil, err
+	}
+	// The stored type was sniffed from the bytes at upload time; only
+	// ever serve the allowed cover types back.
+	contentType := course.ThumbnailFileType
+	if !AllowedCoverFileTypes[contentType] {
+		contentType = "application/octet-stream"
+	}
+	return &CourseCover{
+		Reader:      reader,
+		ContentType: contentType,
+		Checksum:    course.ThumbnailChecksum,
+		FileSize:    course.ThumbnailFileSize,
+		Published:   published,
+	}, nil
 }
 
 // GetPrivateObject authorizes and opens a stored object for the

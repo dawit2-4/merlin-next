@@ -53,4 +53,29 @@ type ProfileRepository interface {
 	LinkParentToLearner(ctx context.Context, link *LearnerParent) error
 	GetParentsByLearnerID(ctx context.Context, learnerProfileID uuid.UUID) ([]ParentProfile, error)
 	GetLearnersByParentID(ctx context.Context, parentProfileID uuid.UUID) ([]LearnerProfile, error)
+	// UnlinkParentFromLearner deletes one junction row; it reports
+	// ErrParentLinkNotFound when no such link exists.
+	UnlinkParentFromLearner(ctx context.Context, learnerProfileID, parentProfileID uuid.UUID) error
+	// GetLinkedParents returns display summaries for the learner's parents.
+	GetLinkedParents(ctx context.Context, learnerProfileID uuid.UUID) ([]LinkedParent, error)
+	// GetLinkedChildren returns display summaries (without courses) for
+	// the parent's linked learners.
+	GetLinkedChildren(ctx context.Context, parentProfileID uuid.UUID) ([]LinkedChild, error)
+	// GetChildCourseProgress returns enrollments for one learner user ID
+	// (enrollments.learner_id holds the user ID). Callers must verify the
+	// parent-learner link before calling this.
+	GetChildCourseProgress(ctx context.Context, learnerUserID uuid.UUID) ([]ChildCourseProgress, error)
+
+	// Parent linking codes (hashed, single-use, expiring).
+	// ReplaceParentLinkCode invalidates every still-unused code for the
+	// learner and stores the new one, atomically.
+	ReplaceParentLinkCode(ctx context.Context, code *ParentLinkCode) error
+	GetParentLinkCodeByHash(ctx context.Context, codeHash string) (*ParentLinkCode, error)
+	// ConsumeLinkCodeAndLink marks the code used (only if still unused)
+	// and inserts the junction row in one transaction. It reports
+	// ErrLinkCodeUsed when the code was already consumed.
+	ConsumeLinkCodeAndLink(ctx context.Context, codeID uuid.UUID, link *LearnerParent) error
+	// Failed redemption attempts, for rate limiting.
+	RecordFailedLinkCodeAttempt(ctx context.Context, parentProfileID uuid.UUID) error
+	CountRecentFailedLinkCodeAttempts(ctx context.Context, parentProfileID uuid.UUID, since time.Time) (int64, error)
 }

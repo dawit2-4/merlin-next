@@ -74,9 +74,23 @@ type Service interface {
 	CreateInstitutionRepresentativeProfile(ctx context.Context, userID uuid.UUID) (*domain.InstitutionRepresentativeProfile, error)
 	GetInstitutionRepresentativeProfile(ctx context.Context, userID uuid.UUID) (*domain.InstitutionRepresentativeProfile, error)
 
+	// LinkParentToLearner is the internal link invariant check. It is
+	// not exposed over HTTP: the only way to create a link is redeeming
+	// a learner-generated code (RedeemParentLinkCode).
 	LinkParentToLearner(ctx context.Context, learnerProfileID, parentProfileID uuid.UUID, relationshipType string) error
 	GetLearnerParents(ctx context.Context, learnerProfileID uuid.UUID) ([]domain.ParentProfile, error)
 	GetParentLearners(ctx context.Context, parentProfileID uuid.UUID) ([]domain.LearnerProfile, error)
+
+	// Parent linking via learner-generated codes. Every method resolves
+	// the caller's own profile from the authenticated user ID; no
+	// client-supplied profile ID is trusted for the caller's side.
+	GenerateParentLinkCode(ctx context.Context, userID uuid.UUID) (*GeneratedParentLinkCode, error)
+	RedeemParentLinkCode(ctx context.Context, userID uuid.UUID, code, relationshipType string) (*domain.LinkedChild, error)
+	ListMyParents(ctx context.Context, userID uuid.UUID) ([]domain.LinkedParent, error)
+	ListMyChildren(ctx context.Context, userID uuid.UUID) ([]domain.LinkedChild, error)
+	GetMyChildProgress(ctx context.Context, userID, learnerProfileID uuid.UUID) (*domain.LinkedChild, error)
+	UnlinkParent(ctx context.Context, userID, parentProfileID uuid.UUID) error
+	UnlinkChild(ctx context.Context, userID, learnerProfileID uuid.UUID) error
 	IsAccountLocked(ctx context.Context, email string) (bool, error)
 }
 

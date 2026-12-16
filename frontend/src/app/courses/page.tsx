@@ -914,6 +914,7 @@ function CoursesPageContent() {
                     course={course}
                     educatorName={course.educator_name}
                     institutionName={course.institution_name}
+                    thumbnailUrl={course.thumbnail_url}
                     variant="default"
                   />
                 ))}
@@ -926,6 +927,7 @@ function CoursesPageContent() {
                     course={course}
                     educatorName={course.educator_name}
                     institutionName={course.institution_name}
+                    thumbnailUrl={course.thumbnail_url}
                     variant="compact"
                   />
                 ))}

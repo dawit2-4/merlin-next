@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"encoding/json"
+	"strings"
 	"sync"
 	"testing"
 
@@ -98,6 +100,10 @@ func TestCourseComputedFieldsAreReadable(t *testing.T) {
 		{"educator_name"},
 		{"institution_name"},
 		{"students_count"},
+		// thumbnail_url is populated by the service layer, but it must
+		// keep the same read-only schema shape so Create/Save never try
+		// to write a column that does not exist.
+		{"thumbnail_url"},
 	} {
 		field := sch.LookUpField(tc.column)
 		if field == nil {
@@ -114,5 +120,32 @@ func TestCourseComputedFieldsAreReadable(t *testing.T) {
 		if !field.IgnoreMigration {
 			t.Errorf("column %q: field %s must ignore migrations; no such column exists", tc.column, field.Name)
 		}
+	}
+}
+
+// TestCourseCoverStorageMetadataNotSerialized pins that a course payload
+// never exposes the cover's storage key, driver, or checksum: covers are
+// served only through GET /courses/:id/cover, which re-checks who may
+// see the course. thumbnail_url is the only cover field a client gets.
+func TestCourseCoverStorageMetadataNotSerialized(t *testing.T) {
+	course := Course{
+		Title:                  "Cover Course",
+		ThumbnailStorageKey:    "courses/abc/cover/secret-key.png",
+		ThumbnailStorageDriver: "s3",
+		ThumbnailChecksum:      "deadbeefcafe",
+		ThumbnailURL:           "/api/v1/courses/abc/cover?v=deadbeefcafe1234",
+	}
+	raw, err := json.Marshal(course)
+	if err != nil {
+		t.Fatalf("marshal course: %v", err)
+	}
+	payload := string(raw)
+	for _, forbidden := range []string{"thumbnail_storage_key", "thumbnail_storage_driver", "thumbnail_checksum", "secret-key"} {
+		if strings.Contains(payload, forbidden) {
+			t.Errorf("course payload leaks %q: %s", forbidden, payload)
+		}
+	}
+	if !strings.Contains(payload, `"thumbnail_url":"/api/v1/courses/abc/cover?v=deadbeefcafe1234"`) {
+		t.Errorf("course payload missing thumbnail_url: %s", payload)
 	}
 }

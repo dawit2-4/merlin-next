@@ -210,7 +210,7 @@ export const am: Partial<Record<TranslationKey, string>> = {
   "landing.parents.badge": "ለወላጆችና ለአሳዳጊዎች",
   "landing.parents.heading": "ልጅዎ እንዴት እንደሚማር ይመልከቱ",
   "landing.parents.body":
-    "ወላጆች በተፈቀደው የግንኙነት ሂደት ከመለያቸው ጋር የተገናኙ ልጆቻቸውን የትምህርት እንቅስቃሴ፣ ውጤቶችና ስኬቶች ይመለከታሉ። የልጅ ግንኙነት ገና አልተጀመረም — ወላጆች መለያ መፍጠርና መድረኩን ማሰስ ይችላሉ።",
+    "ወላጆች በተፈቀደው የግንኙነት ሂደት ከመለያቸው ጋር የተገናኙ ልጆቻቸውን የትምህርት እንቅስቃሴ፣ ውጤቶችና ስኬቶች ይመለከታሉ። ተማሪዎች ከመገለጫቸው የግንኙነት ኮድ ይፈጥራሉ፣ ወላጆችም እድገቱን ለማየት በዳሽቦርዳቸው ላይ ያስገቡታል።",
   "landing.progress.badge": "እድገትና ስኬቶች",
   "landing.progress.heading": "የሚታይ እድገት",
   "landing.progress.body":
@@ -346,7 +346,7 @@ export const am: Partial<Record<TranslationKey, string>> = {
   "setup.student": "ተማሪ",
   "setup.studentDesc": "ትምህርቶችን ያስሱ፣ እድገትዎን ይከታተሉ፣ የምስክር ወረቀቶችንም ያግኙ።",
   "setup.guardian": "አሳዳጊ",
-  "setup.parentDesc": "የወላጅ መለያዎን ይፍጠሩ። የልጅ ግንኙነት ገና አልተጀመረም።",
+  "setup.parentDesc": "የወላጅ መለያዎን ይፍጠሩ፣ ከዚያ ተማሪዎ በሚፈጥረው ኮድ ያገናኙት።",
   "setup.instructor": "አስተማሪ",
   "setup.educatorDesc": "ኮርሶችን ይፍጠሩ፣ ሞጁሎችንና ትምህርቶችን ያደራጁ፣ ተማሪዎችንም ይምሩ።",
   "setup.institutionRep": "የተቋም ተወካይ",
@@ -584,4 +584,78 @@ export const am: Partial<Record<TranslationKey, string>> = {
   "profile.saveError": "መገለጫዎን ማስቀመጥ አልተሳካም",
   "profile.noLearnerProfile":
     "በዚህ መለያ ገና የተማሪ መገለጫ የለም፣ ስለዚህ እዚህ የሚስተካከል ነገር የለም።",
+
+  // ---- Parent linking ---------------------------------------------------------------
+  "parentLink.learnerTitle": "ወላጆችና አሳዳጊዎች",
+  "parentLink.learnerSubtitle":
+    "የግንኙነት ኮድ ይፍጠሩና ለወላጅዎ ወይም ለአሳዳጊዎ ያጋሩ። የትምህርት እድገትዎን ለማየት በወላጅ ዳሽቦርዳቸው ላይ ያስገቡታል። ቢበዛ ሁለት ወላጆች ብቻ ሊገናኙ ይችላሉ።",
+  "parentLink.generate": "የግንኙነት ኮድ ይፍጠሩ",
+  "parentLink.regenerate": "አዲስ ኮድ ይፍጠሩ",
+  "parentLink.generating": "እየፈጠረ ነው…",
+  "parentLink.generateError": "የግንኙነት ኮድ መፍጠር አልተቻለም። እባክዎ እንደገና ይሞክሩ።",
+  "parentLink.codeLabel": "የእርስዎ የግንኙነት ኮድ",
+  "parentLink.copy": "ኮዱን ይቅዱ",
+  "parentLink.copied": "ተቅድቷል",
+  "parentLink.copyFailed": "መቅዳት አልተሳካም — እባክዎ ኮዱን በእጅዎ ይቅዱ።",
+  "parentLink.expiryNote":
+    "ይህ ኮድ በ{date} ያልፋል፣ አንድ ጊዜ ብቻ ጥቅም ላይ ሊውል ይችላል፣ አዲስ ኮድ ከፈጠሩም አይሠራም። ለወላጅዎ ወይም ለአሳዳጊዎ ብቻ ያጋሩት።",
+  "parentLink.maxParentsNote":
+    "ሁለት ወላጆች አስቀድመው ተገናኝተዋል፣ ይህም ከፍተኛው ቁጥር ነው። አዲስ ኮድ ከመፍጠርዎ በፊት ከታች አንድ ግንኙነት ያስወግዱ።",
+  "parentLink.linkedParents": "የተገናኙ ወላጆች",
+  "parentLink.noLinkedParents": "ገና የተገናኘ ወላጅ የለም።",
+  "parentLink.parentFallback": "ወላጅ",
+  "parentLink.linkedOn": "የተገናኘው {date}",
+  "parentLink.unlink": "ግንኙነቱን ያስወግዱ",
+  "parentLink.unlinking": "እያስወገደ ነው…",
+  "parentLink.unlinkConfirmTitle": "ይህን ግንኙነት ያስወግዱ?",
+  "parentLink.unlinkParentConfirmBody":
+    "ይህ ወላጅ ከእንግዲህ የትምህርት እድገትዎን ማየት አይችልም።",
+  "parentLink.unlinkChildConfirmBody":
+    "ከእንግዲህ የዚህን ተማሪ የትምህርት እድገት ማየት አይችሉም።",
+  "parentLink.unlinkConfirm": "አዎ፣ ግንኙነቱን ያስወግዱ",
+  "parentLink.unlinkError": "ግንኙነቱን ማስወገድ አልተቻለም። እባክዎ እንደገና ይሞክሩ።",
+  "parentLink.loadParentsError": "የተገናኙ ወላጆችዎን መጫን አልተቻለም።",
+  "parentLink.relation.other": "ሌላ",
+  "parentLink.dashTitle": "የወላጅ ዳሽቦርድ",
+  "parentLink.dashSubtitle":
+    "ለተገናኙ ተማሪዎችዎ የትምህርት እድገት፣ ለማንበብ ብቻ።",
+  "parentLink.enterCodeTitle": "ተማሪን ያገናኙ",
+  "parentLink.enterCodeBody":
+    "ተማሪዎ ከመገለጫ ገጹ (ወላጆችና አሳዳጊዎች) የግንኙነት ኮድ እንዲፈጥር ይጠይቁት፣ ከዚያ እዚህ ያስገቡት። ኮዶች ከ24 ሰዓታት በኋላ ያልፋሉ፣ አንድ ጊዜ ብቻም ጥቅም ላይ ሊውሉ ይችላሉ።",
+  "parentLink.codeInputLabel": "የግንኙነት ኮድ",
+  "parentLink.codePlaceholder": "ለምሳሌ ABCD-EFGH",
+  "parentLink.linkButton": "ተማሪውን ያገናኙ",
+  "parentLink.linking": "እያገናኘ ነው…",
+  "parentLink.codeRequired": "እባክዎ የግንኙነት ኮዱን ያስገቡ።",
+  "parentLink.linkSuccess": "{name} አሁን ከመለያዎ ጋር ተገናኝቷል።",
+  "parentLink.error.invalid":
+    "ያ ኮድ ትክክል አይደለም። እባክዎ ያረጋግጡትና እንደገና ይሞክሩ።",
+  "parentLink.error.expired":
+    "ያ ኮድ አልፏል። እባክዎ ተማሪዎ አዲስ ኮድ እንዲፈጥር ይጠይቁት።",
+  "parentLink.error.used":
+    "ያ ኮድ አስቀድሞ ጥቅም ላይ ውሏል። እባክዎ ተማሪዎ አዲስ ኮድ እንዲፈጥር ይጠይቁት።",
+  "parentLink.error.alreadyLinked": "ከዚህ ተማሪ ጋር አስቀድመው ተገናኝተዋል።",
+  "parentLink.error.maxParents":
+    "ይህ ተማሪ አስቀድሞ ሁለት ወላጆች ተገናኝተውታል፣ ይህም ከፍተኛው ቁጥር ነው።",
+  "parentLink.error.selfLink": "ከራስዎ የተማሪ መገለጫ ጋር መገናኘት አይችሉም።",
+  "parentLink.error.rateLimited":
+    "በጣም ብዙ ሙከራዎች። እባክዎ ከመሞከርዎ በፊት ትንሽ ይጠብቁ።",
+  "parentLink.error.noParentProfile":
+    "በዚህ መለያ ገና የወላጅ መገለጫ የለም። እባክዎ መጀመሪያ እንደ ወላጅ የመለያ ማዘጋጀትን ይጨርሱ።",
+  "parentLink.error.generic": "ተማሪውን ማገናኘት አልተቻለም። እባክዎ እንደገና ይሞክሩ።",
+  "parentLink.childrenTitle": "የተገናኙ ተማሪዎች",
+  "parentLink.emptyTitle": "ገና የተገናኘ ተማሪ የለም",
+  "parentLink.emptyBody":
+    "ተማሪዎን ለማገናኘት ከላይ የግንኙነት ኮድ ያስገቡ። ተማሪዎ ኮዱን ከመገለጫ ገጹ፣ ወላጆችና አሳዳጊዎች በሚለው ሥር ይፈጥራል።",
+  "parentLink.loadChildrenError": "የተገናኙ ተማሪዎችዎን መጫን አልተቻለም።",
+  "parentLink.noCourses": "ገና የትምህርት ምዝገባ የለም።",
+  "parentLink.completedCount": "{count} ተጠናቋል",
+  "parentLink.certificatesCount": "{count} የምስክር ወረቀቶች",
+  "parentLink.progressPercent": "{percent}% ተጠናቋል",
+  "parentLink.certificate": "የምስክር ወረቀት {number}",
+  "parentLink.status.active": "በሂደት ላይ",
+  "parentLink.status.completed": "ተጠናቋል",
+  "parentLink.status.withdrawn": "ተወግዷል",
+  "parentLink.status.cancelled": "ተሰርዟል",
+  "parentLink.status.refunded": "ገንዘብ ተመልሷል",
 };

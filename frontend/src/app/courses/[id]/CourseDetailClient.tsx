@@ -37,6 +37,7 @@ import {
 import { cn } from "@/utils/cn";
 import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services";
+import { useCourseCover } from "@/features/course/useCourseCover";
 
 import {
   ReviewList,
@@ -102,6 +103,12 @@ export default function CourseDetailClient({
   const { isAuthenticated, activeRole, user } = useAuth();
 
   const course = initialCourse;
+
+  // Hero cover: the uploaded cover wins, then AI cover art, then the
+  // plain decorative gradient. In preview mode the course is
+  // unpublished, so the hook fetches the cover with auth.
+  const { coverSrc: heroCoverSrc, onCoverError: onHeroCoverError } =
+    useCourseCover(course);
 
   // Preview mode only applies to unpublished courses; the preview route
   // redirects published courses to the public page, so this is defensive.
@@ -608,8 +615,21 @@ export default function CourseDetailClient({
           isPreviewMode && "rounded-[16px]",
         )}
       >
-        {/* Decorative background */}
+        {/* Decorative background: cover image (uploaded, else AI art)
+            under the dark slate gradients, so hero text keeps its
+            contrast. No cover at all keeps the plain gradient. */}
         <div className="absolute inset-0">
+          {heroCoverSrc && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={heroCoverSrc}
+              alt=""
+              aria-hidden="true"
+              onError={onHeroCoverError}
+              className="absolute inset-0 h-full w-full object-cover opacity-40"
+            />
+          )}
+
           <div
             className={cn(
               "absolute inset-0 bg-gradient-to-br opacity-50",

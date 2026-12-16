@@ -99,9 +99,10 @@ export interface Course {
   provider_type?: "institution" | "independent";
   skills_stage?: string;
   learning_objectives?: string[];
-  thumbnail_storage_key?: string;
-  thumbnail_storage_driver?: string;
-  thumbnail_checksum?: string;
+  // Cover image: thumbnail_url is the authorized cover endpoint path
+  // (GET /api/v1/courses/:id/cover?v=...), present only when the
+  // educator uploaded a cover. Storage keys are never exposed.
+  thumbnail_url?: string;
   thumbnail_file_type?: string;
   thumbnail_file_size?: number;
   thumbnail_upload_status?: string;

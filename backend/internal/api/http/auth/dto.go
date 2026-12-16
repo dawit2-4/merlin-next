@@ -2,7 +2,6 @@ package auth
 
 import (
 	"github.com/adadiko-org/NEXT/backend/internal/modules/auth/domain"
-	"github.com/google/uuid"
 )
 
 type RegisterRequest struct {
@@ -50,10 +49,11 @@ type CreateEducatorProfileRequest struct {
 	YearsOfExperience    int    `json:"years_of_experience" binding:"gte=0" example:"10"`
 }
 
-type LinkParentRequest struct {
-	LearnerProfileID uuid.UUID `json:"learner_profile_id" binding:"required" example:"00000000-0000-0000-0000-000000000000"`
-	ParentProfileID  uuid.UUID `json:"parent_profile_id" binding:"required" example:"00000000-0000-0000-0000-000000000000"`
-	RelationshipType string    `json:"relationship_type,omitempty" example:"mother"`
+// RedeemLinkCodeRequest is the payload a parent submits to link to a
+// learner: the learner-generated code, never profile IDs.
+type RedeemLinkCodeRequest struct {
+	Code             string `json:"code" binding:"required" example:"ABCD-EFGH"`
+	RelationshipType string `json:"relationship_type,omitempty" example:"mother"`
 }
 
 type VerifyEmailRequest struct {

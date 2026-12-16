@@ -77,3 +77,38 @@ test("matching is case-insensitive", () => {
     COURSE_COVER_IMAGES.scienceMathCoding,
   );
 });
+
+import {
+  resolveCourseCoverUrl,
+  courseCoverEndpoint,
+} from "./courseCoverImages.ts";
+
+test("resolveCourseCoverUrl swaps the /api/v1 prefix for the API base", () => {
+  const api = "http://localhost:8080/api/v1";
+  assert.equal(
+    resolveCourseCoverUrl("/api/v1/courses/abc/cover?v=0123456789abcdef", api),
+    "http://localhost:8080/api/v1/courses/abc/cover?v=0123456789abcdef",
+  );
+  // Trailing slash on the configured base must not double up.
+  assert.equal(
+    resolveCourseCoverUrl("/api/v1/courses/abc/cover", `${api}/`),
+    "http://localhost:8080/api/v1/courses/abc/cover",
+  );
+  // Absolute URLs pass through; no cover means AI/tint fallback (null).
+  assert.equal(
+    resolveCourseCoverUrl("https://cdn.example.com/cover.jpg", api),
+    "https://cdn.example.com/cover.jpg",
+  );
+  assert.equal(resolveCourseCoverUrl(undefined, api), null);
+  assert.equal(resolveCourseCoverUrl("", api), null);
+  assert.equal(resolveCourseCoverUrl(null, api), null);
+});
+
+test("courseCoverEndpoint returns the API-relative path for blob fetches", () => {
+  assert.equal(
+    courseCoverEndpoint("/api/v1/courses/abc/cover?v=0123456789abcdef"),
+    "/courses/abc/cover?v=0123456789abcdef",
+  );
+  assert.equal(courseCoverEndpoint(undefined), null);
+  assert.equal(courseCoverEndpoint(""), null);
+});

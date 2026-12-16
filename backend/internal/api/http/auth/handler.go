@@ -59,7 +59,6 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 			profiles.POST("/learner/:userId", h.CreateLearnerProfile)
 			profiles.POST("/educator/:userId", h.CreateEducatorProfile)
 			profiles.POST("/parent/:userId", h.CreateParentProfile)
-			profiles.POST("/link-parent", h.LinkParent)
 
 			// Authenticated Institution Representative Profile
 			if h.jwtManager != nil {
@@ -71,12 +70,18 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 				// Edit own learner profile (owner-only via JWT user ID;
 				// the handler also fails closed without a user context).
 				authProfiles.PATCH("/learner/me", h.UpdateMyLearnerProfile)
+				// Parent linking via learner-generated codes. This
+				// replaces the removed unauthenticated ID-based
+				// POST /profiles/link-parent endpoint.
+				registerParentLinkingRoutes(authProfiles, h)
 			} else {
 				profiles.POST("/institution-representative/:user_id", h.CreateInstitutionRepresentativeProfile)
 				profiles.POST("/institution-representative", h.CreateInstitutionRepresentativeProfile)
 				profiles.GET("/institution-representative/me", h.GetMyInstitutionRepresentativeProfile)
 				profiles.GET("/institution-representative", h.GetMyInstitutionRepresentativeProfile)
 				profiles.PATCH("/learner/me", h.UpdateMyLearnerProfile)
+				// Handlers fail closed without a user context.
+				registerParentLinkingRoutes(profiles, h)
 			}
 		}
 
@@ -629,42 +634,6 @@ func (h *Handler) UpdateMyLearnerProfile(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, "Learner profile updated successfully", profile)
-}
-
-// LinkParent godoc
-// @Summary      Link parent to learner
-// @Description  Associate a parent profile with a learner profile (max 2 parents per learner)
-// @Tags         auth
-// @Accept       json
-// @Produce      json
-// @Param        request body LinkParentRequest true "Parent-learner link payload"
-// @Success      200 {object} response.Response
-// @Failure      400 {object} response.Response
-// @Failure      404 {object} response.Response
-// @Failure      409 {object} response.Response
-// @Router       /auth/profiles/link-parent [post]
-func (h *Handler) LinkParent(c *gin.Context) {
-	var req LinkParentRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.ValidationError(c, err)
-		return
-	}
-
-	err := h.service.LinkParentToLearner(c.Request.Context(), req.LearnerProfileID, req.ParentProfileID, req.RelationshipType)
-	if err != nil {
-		if errors.Is(err, domain.ErrLearnerNotFound) || errors.Is(err, domain.ErrParentNotFound) {
-			response.Error(c, http.StatusNotFound, err.Error(), err.Error())
-			return
-		}
-		if errors.Is(err, domain.ErrMaxParentsReached) || errors.Is(err, domain.ErrParentAlreadyLinked) || errors.Is(err, domain.ErrSelfParentLinkInvalid) {
-			response.Error(c, http.StatusConflict, err.Error(), err.Error())
-			return
-		}
-		response.Error(c, http.StatusInternalServerError, "Failed to link parent to learner", err.Error())
-		return
-	}
-
-	response.Success(c, http.StatusOK, "Parent linked to learner successfully", nil)
 }
 
 type UploadResponse struct {

@@ -18,6 +18,7 @@ import type {
   UpdateCourseRequest,
   CourseAccessType,
 } from "@/types/course";
+import { useCourseCover } from "@/features/course/useCourseCover";
 
 interface FormFieldProps {
   label: string;
@@ -108,6 +109,16 @@ interface CourseFormProps {
   ) => void | Promise<void>;
   loading?: boolean;
   mode?: "create" | "edit";
+  /**
+   * The course's already-uploaded cover (edit mode), shown in the cover
+   * slot until the educator picks a replacement file. There is no
+   * cover-delete endpoint, so it can be replaced but not removed.
+   */
+  existingCover?: {
+    thumbnail_url?: string | null;
+    status?: string | null;
+    title?: string | null;
+  } | null;
   className?: string;
   /**
    * Stitch View 2: the create flow is a 3-step wizard — Course Info,
@@ -146,6 +157,7 @@ export const CourseForm: React.FC<CourseFormProps> = ({
   onSubmit,
   loading = false,
   mode = "create",
+  existingCover,
   className = "",
   wizard = false,
 }) => {
@@ -201,6 +213,18 @@ export const CourseForm: React.FC<CourseFormProps> = ({
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
   const [coverError, setCoverError] = useState<string | null>(null);
+
+  // Already-uploaded cover (edit mode): real cover only, no AI art.
+  // Unpublished covers are fetched with auth inside the hook.
+  const { coverSrc: existingCoverSrc, onCoverError: onExistingCoverError } =
+    useCourseCover(
+      {
+        title: existingCover?.title,
+        thumbnail_url: existingCover?.thumbnail_url,
+        status: existingCover?.status,
+      },
+      { fallbackToAiCover: false },
+    );
 
   const addObjective = () => {
     const value = objectiveDraft.trim();
@@ -751,6 +775,36 @@ export const CourseForm: React.FC<CourseFormProps> = ({
                   Remove
                 </button>
               </div>
+            </div>
+          </div>
+        ) : existingCoverSrc ? (
+          <div className="overflow-hidden rounded-[12px] border border-[#E2E8F0]">
+            <div className="relative">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={existingCoverSrc}
+                alt="Current course cover"
+                onError={onExistingCoverError}
+                className="h-48 w-full object-cover"
+              />
+              <span className="absolute left-3 top-3 rounded-full bg-[#1E293B]/80 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-sm">
+                Current cover
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-3 bg-white px-4 py-2.5">
+              <p className="min-w-0 truncate text-sm text-[#475569]">
+                This cover is shown on the course card and detail page.
+              </p>
+              <label className="shrink-0 cursor-pointer text-sm font-bold text-[#C2410C] hover:underline">
+                Replace
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  disabled={loading}
+                  onChange={(e) => handleCoverChange(e.target.files?.[0])}
+                />
+              </label>
             </div>
           </div>
         ) : (

@@ -8,6 +8,7 @@ import { authService } from "@/features/auth/services/authService";
 import type { User } from "@/types/auth";
 import { ROUTES } from "@/constants/routes";
 import { useTranslation } from "@/i18n/LanguageContext";
+import { LearnerParentLinkSection } from "@/features/dashboard/components/student/LearnerParentLinkSection";
 
 /**
  * My Profile.
@@ -297,6 +298,8 @@ export default function StudentProfilePage() {
               <p className="text-sm text-[#64748B] leading-relaxed">{t("profile.noLearnerProfile")}</p>
             </div>
           )}
+
+          {learner && <LearnerParentLinkSection />}
         </>
       )}
     </div>

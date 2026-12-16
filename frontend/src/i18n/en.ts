@@ -209,7 +209,7 @@ export const en = {
   "landing.parents.badge": "For Parents & Guardians",
   "landing.parents.heading": "See how your child is learning",
   "landing.parents.body":
-    "Parents view the learning activity, results, and achievements of children linked to their account through the approved linking process. Child linking is not available yet — parents can create an account and explore the platform in the meantime.",
+    "Parents view the learning activity, results, and achievements of children linked to their account through the approved linking process. Learners generate a linking code from their profile, and parents enter it on their dashboard to see progress.",
   "landing.progress.badge": "Progress & Achievements",
   "landing.progress.heading": "Progress you can see",
   "landing.progress.body":
@@ -357,7 +357,7 @@ export const en = {
     "Explore lessons, track your progress, and earn certificates.",
   "setup.guardian": "Guardian",
   "setup.parentDesc":
-    "Create your parent account. Child linking is not available yet.",
+    "Create your parent account, then link your learner with a code they generate.",
   "setup.instructor": "Instructor",
   "setup.educatorDesc":
     "Create courses, organize modules and lessons, and guide learners.",
@@ -607,6 +607,80 @@ export const en = {
   "profile.saveError": "Failed to save your profile",
   "profile.noLearnerProfile":
     "No learner profile exists on this account yet, so there is nothing to edit here.",
+
+  // ---- Parent linking ---------------------------------------------------------------
+  "parentLink.learnerTitle": "Parents & guardians",
+  "parentLink.learnerSubtitle":
+    "Generate a linking code and share it with your parent or guardian. They enter it on their Parent Dashboard to see your course progress. At most two parents can be linked.",
+  "parentLink.generate": "Generate linking code",
+  "parentLink.regenerate": "Generate a new code",
+  "parentLink.generating": "Generating…",
+  "parentLink.generateError": "Could not generate a linking code. Please try again.",
+  "parentLink.codeLabel": "Your linking code",
+  "parentLink.copy": "Copy code",
+  "parentLink.copied": "Copied",
+  "parentLink.copyFailed": "Copy failed — please copy the code manually.",
+  "parentLink.expiryNote":
+    "This code expires on {date}, can be used only once, and stops working if you generate a new one. Share it only with your parent or guardian.",
+  "parentLink.maxParentsNote":
+    "Two parents are already linked, which is the maximum. Remove a link below before generating a new code.",
+  "parentLink.linkedParents": "Linked parents",
+  "parentLink.noLinkedParents": "No parents linked yet.",
+  "parentLink.parentFallback": "Parent",
+  "parentLink.linkedOn": "Linked {date}",
+  "parentLink.unlink": "Remove link",
+  "parentLink.unlinking": "Removing…",
+  "parentLink.unlinkConfirmTitle": "Remove this link?",
+  "parentLink.unlinkParentConfirmBody":
+    "This parent will no longer be able to see your course progress.",
+  "parentLink.unlinkChildConfirmBody":
+    "You will no longer be able to see this learner's course progress.",
+  "parentLink.unlinkConfirm": "Yes, remove link",
+  "parentLink.unlinkError": "Could not remove the link. Please try again.",
+  "parentLink.loadParentsError": "Could not load your linked parents.",
+  "parentLink.relation.other": "Other",
+  "parentLink.dashTitle": "Parent Dashboard",
+  "parentLink.dashSubtitle":
+    "Course progress for your linked learners, read-only.",
+  "parentLink.enterCodeTitle": "Link a learner",
+  "parentLink.enterCodeBody":
+    "Ask your learner to generate a linking code from their profile page (Parents & guardians), then enter it here. Codes expire after 24 hours and can be used only once.",
+  "parentLink.codeInputLabel": "Linking code",
+  "parentLink.codePlaceholder": "e.g. ABCD-EFGH",
+  "parentLink.linkButton": "Link learner",
+  "parentLink.linking": "Linking…",
+  "parentLink.codeRequired": "Please enter the linking code.",
+  "parentLink.linkSuccess": "{name} is now linked to your account.",
+  "parentLink.error.invalid":
+    "That code is not valid. Please check it and try again.",
+  "parentLink.error.expired":
+    "That code has expired. Please ask your learner to generate a new one.",
+  "parentLink.error.used":
+    "That code has already been used. Please ask your learner to generate a new one.",
+  "parentLink.error.alreadyLinked": "You are already linked to this learner.",
+  "parentLink.error.maxParents":
+    "This learner already has two parents linked, which is the maximum.",
+  "parentLink.error.selfLink": "You cannot link to your own learner profile.",
+  "parentLink.error.rateLimited":
+    "Too many attempts. Please wait a while before trying again.",
+  "parentLink.error.noParentProfile":
+    "No parent profile exists on this account yet. Please finish account setup as a parent first.",
+  "parentLink.error.generic": "Could not link the learner. Please try again.",
+  "parentLink.childrenTitle": "Linked learners",
+  "parentLink.emptyTitle": "No linked learners yet",
+  "parentLink.emptyBody":
+    "Enter a linking code above to link your learner. Your learner generates the code from their profile page, under Parents & guardians.",
+  "parentLink.loadChildrenError": "Could not load your linked learners.",
+  "parentLink.noCourses": "No course enrollments yet.",
+  "parentLink.completedCount": "{count} completed",
+  "parentLink.certificatesCount": "{count} certificates",
+  "parentLink.progressPercent": "{percent}% complete",
+  "parentLink.certificate": "Certificate {number}",
+  "parentLink.status.active": "In progress",
+  "parentLink.status.completed": "Completed",
+  "parentLink.status.withdrawn": "Withdrawn",
+  "parentLink.status.cancelled": "Cancelled",
+  "parentLink.status.refunded": "Refunded",
 } as const;
 
 export type TranslationKey = keyof typeof en;

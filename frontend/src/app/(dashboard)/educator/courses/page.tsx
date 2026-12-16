@@ -767,6 +767,7 @@ export default function EducatorCoursesPage() {
                     course={course}
                     educatorName={course.educator_name}
                     institutionName={course.institution_name}
+                    thumbnailUrl={course.thumbnail_url}
                     variant={viewMode === "grid" ? "default" : "compact"}
                     showManageButton
                     onArchive={setArchiveTarget}

@@ -39,6 +39,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	// Public routes (read-only, limited fields)
 	rg.GET("/courses", h.ListCourses)
 	rg.GET("/courses/:id", h.GetCourse)
+	rg.GET("/courses/:id/cover", h.GetCourseCover)
 	rg.GET("/courses/:id/modules", h.ListCourseModules)
 	rg.GET("/courses/:id/modules/:moduleId/lessons", h.ListLessons)
 	rg.GET("/courses/:id/reviews", h.ListCourseReviews)
@@ -1857,6 +1858,79 @@ func (h *Handler) UploadCourseCover(c *gin.Context) {
 		return
 	}
 	response.Success(c, http.StatusOK, "Cover image uploaded successfully", course)
+}
+
+// GetCourseCover godoc
+// @Summary      Get a course cover image
+// @Description  Streams the uploaded cover image. Published course covers are public; unpublished course covers require the educator owner, a platform admin, or an institution representative of the course's institution. Courses without an uploaded cover return 404 so clients keep their fallback artwork.
+// @Tags         courses
+// @Produce      image/jpeg,image/png,image/webp
+// @Param        id path string true "Course UUID"
+// @Success      200 {file} file
+// @Failure      404 {object} response.Response
+// @Router       /courses/{id}/cover [get]
+func (h *Handler) GetCourseCover(c *gin.Context) {
+	// Optional auth: anonymous callers may fetch a published course's
+	// cover; the service applies the unpublished-inspection rule when
+	// the course is not published.
+	userID, _ := getUserID(c)
+	courseID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "Invalid course ID", "id must be a valid UUID")
+		return
+	}
+	cover, err := h.service.GetCourseCover(c.Request.Context(), userID, courseID)
+	if err != nil {
+		if errors.Is(err, service.ErrCourseNotFound) {
+			response.Error(c, http.StatusNotFound, "Course cover not found", "this course has no uploaded cover image")
+			return
+		}
+		if errors.Is(err, service.ErrStorageNotConfigured) {
+			response.Error(c, http.StatusServiceUnavailable, "Object storage is not configured", err.Error())
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Failed to retrieve course cover", err.Error())
+		return
+	}
+	defer cover.Reader.Close()
+
+	if cover.Checksum != "" {
+		etag := `"` + cover.Checksum + `"`
+		c.Header("ETag", etag)
+		if match := c.GetHeader("If-None-Match"); match == etag || match == "*" {
+			c.Status(http.StatusNotModified)
+			return
+		}
+	}
+	if cover.Published {
+		// thumbnail_url carries a checksum version (?v=...), so a
+		// replaced cover is a new URL and this response may be cached
+		// immutably. Without a checksum version, cache briefly and
+		// revalidate against the ETag.
+		if c.Query("v") != "" {
+			c.Header("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			c.Header("Cache-Control", "public, max-age=3600, must-revalidate")
+		}
+	} else {
+		// An unpublished cover is authorized content: shared caches
+		// must never store it, and the educator may replace it while
+		// editing.
+		c.Header("Cache-Control", "private, no-store")
+	}
+	c.Header("Content-Type", cover.ContentType)
+	c.Header("Content-Disposition", "inline")
+	c.Header("X-Content-Type-Options", "nosniff")
+	if cover.FileSize > 0 {
+		c.Header("Content-Length", strconv.FormatInt(cover.FileSize, 10))
+	}
+	c.Status(http.StatusOK)
+	if _, copyErr := io.Copy(c.Writer, cover.Reader); copyErr != nil {
+		// The status and headers are already sent; nothing useful can
+		// be reported to the client beyond the truncated body, which
+		// the image element treats as a load failure (fallback art).
+		return
+	}
 }
 
 // ListCourseVersions lists a course's versions (P3). Published courses are

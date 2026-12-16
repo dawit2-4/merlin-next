@@ -74,6 +74,7 @@ import {
 } from "@/features/course/educatorCourse";
 import { cn } from "@/utils/cn";
 import { ROUTES } from "@/constants/routes";
+import { useCourseCover } from "@/features/course/useCourseCover";
 import { useTranslation } from "@/i18n/LanguageContext";
 
 const buttonBase =
@@ -113,6 +114,19 @@ export default function EducatorCourseManagePage() {
   // (already used by the public course page) for the real rating.
   const [course, setCourse] = useState<Course | null>(null);
   const [courseStatus, setCourseStatus] = useState<string>("draft");
+
+  // The educator's real uploaded cover for the status card — no AI
+  // fallback art here, so a missing cover shows no image slot at all.
+  // Unpublished covers are fetched with auth inside the hook.
+  const { coverSrc: uploadedCoverSrc, onCoverError: onUploadedCoverError } =
+    useCourseCover(
+      {
+        title: course?.title,
+        thumbnail_url: course?.thumbnail_url,
+        status: course?.status,
+      },
+      { fallbackToAiCover: false },
+    );
   const [reviewFeedback, setReviewFeedback] = useState("");
 
   const [loading, setLoading] = useState(true);
@@ -1174,6 +1188,15 @@ export default function EducatorCourseManagePage() {
               <div className="absolute left-0 top-0 h-full w-1 bg-[#FF7A00]" />
               <div className="p-5 sm:p-6">
                 <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+                  {uploadedCoverSrc && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={uploadedCoverSrc}
+                      alt={`${course?.title ?? "Course"} cover`}
+                      onError={onUploadedCoverError}
+                      className="aspect-video w-full shrink-0 rounded-[12px] border border-[#E2E8F0] object-cover sm:w-44"
+                    />
+                  )}
                   <div>
                     <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#64748B]">
                       <GraduationCap size={15} />

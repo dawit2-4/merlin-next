@@ -16,6 +16,7 @@ import {
 import { useAuth } from "@/store/AuthContext";
 import { courseService } from "@/features/course/services";
 import { CourseForm, EmptyState } from "@/features/course/components";
+import type { CourseFormSubmitOptions } from "@/features/course/components/CourseForm";
 import type { Course, UpdateCourseRequest } from "@/types/course";
 import { isCourseEditable } from "@/types/course";
 import { ROUTES } from "@/constants/routes";
@@ -117,7 +118,7 @@ export default function EducatorCourseEditPage() {
   // --------------------------------------------------
 
   const handleSubmit = useCallback(
-    async (data: UpdateCourseRequest) => {
+    async (data: UpdateCourseRequest, options?: CourseFormSubmitOptions) => {
       if (submitting) return;
 
       setError(null);
@@ -161,6 +162,25 @@ export default function EducatorCourseEditPage() {
         };
 
         const updatedCourse = await courseService.updateCourse(id, payload);
+
+        // A cover picked in the form replaces the current one. This
+        // used to be silently dropped in edit mode: the picker existed
+        // but nothing uploaded the file.
+        if (options?.extras?.coverFile) {
+          try {
+            await courseService.uploadCourseCover(
+              updatedCourse.id,
+              options.extras.coverFile,
+            );
+          } catch (err) {
+            const message =
+              err instanceof Error ? err.message : "Cover upload failed.";
+            setError(
+              `Your course was updated, but the cover image could not be uploaded (${message}). Please try again.`,
+            );
+            return;
+          }
+        }
 
         router.push(ROUTES.EDUCATOR_COURSE_MANAGE(updatedCourse.id));
       } catch (err) {
@@ -491,6 +511,11 @@ export default function EducatorCourseEditPage() {
               onSubmit={handleSubmit}
               loading={submitting}
               mode="edit"
+              existingCover={{
+                thumbnail_url: course.thumbnail_url,
+                status: course.status,
+                title: course.title,
+              }}
             />
           </div>
         </section>

@@ -29,6 +29,10 @@ type mockAuthService struct {
 	createRepProfileFn     func(ctx context.Context, userID uuid.UUID) (*domain.InstitutionRepresentativeProfile, error)
 	getUserWithProfilesFn  func(ctx context.Context, id uuid.UUID) (*domain.User, error)
 	updateLearnerProfileFn func(ctx context.Context, userID uuid.UUID, input authService.UpdateLearnerProfileInput) (*domain.LearnerProfile, error)
+	generateLinkCodeFn     func(ctx context.Context, userID uuid.UUID) (*authService.GeneratedParentLinkCode, error)
+	redeemLinkCodeFn       func(ctx context.Context, userID uuid.UUID, code, relationshipType string) (*domain.LinkedChild, error)
+	listMyChildrenFn       func(ctx context.Context, userID uuid.UUID) ([]domain.LinkedChild, error)
+	getMyChildProgressFn   func(ctx context.Context, userID, learnerProfileID uuid.UUID) (*domain.LinkedChild, error)
 }
 
 func (m *mockAuthService) Register(ctx context.Context, email, password string, phoneNumber *string) (*domain.User, error) {
@@ -100,6 +104,39 @@ func (m *mockAuthService) GetParentLearners(ctx context.Context, parentProfileID
 func (m *mockAuthService) IsAccountLocked(ctx context.Context, email string) (bool, error) {
 	return false, nil
 }
+func (m *mockAuthService) GenerateParentLinkCode(ctx context.Context, userID uuid.UUID) (*authService.GeneratedParentLinkCode, error) {
+	if m.generateLinkCodeFn != nil {
+		return m.generateLinkCodeFn(ctx, userID)
+	}
+	return &authService.GeneratedParentLinkCode{Code: "ABCD-EFGH", ExpiresAt: time.Now().Add(24 * time.Hour)}, nil
+}
+func (m *mockAuthService) RedeemParentLinkCode(ctx context.Context, userID uuid.UUID, code, relationshipType string) (*domain.LinkedChild, error) {
+	if m.redeemLinkCodeFn != nil {
+		return m.redeemLinkCodeFn(ctx, userID, code, relationshipType)
+	}
+	return &domain.LinkedChild{LearnerProfileID: uuid.New(), FirstName: "Leo", LastName: "Student"}, nil
+}
+func (m *mockAuthService) ListMyParents(ctx context.Context, userID uuid.UUID) ([]domain.LinkedParent, error) {
+	return []domain.LinkedParent{}, nil
+}
+func (m *mockAuthService) ListMyChildren(ctx context.Context, userID uuid.UUID) ([]domain.LinkedChild, error) {
+	if m.listMyChildrenFn != nil {
+		return m.listMyChildrenFn(ctx, userID)
+	}
+	return []domain.LinkedChild{}, nil
+}
+func (m *mockAuthService) GetMyChildProgress(ctx context.Context, userID, learnerProfileID uuid.UUID) (*domain.LinkedChild, error) {
+	if m.getMyChildProgressFn != nil {
+		return m.getMyChildProgressFn(ctx, userID, learnerProfileID)
+	}
+	return nil, domain.ErrParentLinkNotFound
+}
+func (m *mockAuthService) UnlinkParent(ctx context.Context, userID, parentProfileID uuid.UUID) error {
+	return nil
+}
+func (m *mockAuthService) UnlinkChild(ctx context.Context, userID, learnerProfileID uuid.UUID) error {
+	return nil
+}
 
 func setupTestRouter(svc authService.Service, jwtManager *security.JWTManager) *gin.Engine {
 	gin.SetMode(gin.TestMode)
@@ -157,8 +194,8 @@ func TestCreateInstitutionRepresentativeProfile_Success(t *testing.T) {
 	}
 
 	var resp struct {
-		Success bool                                  `json:"success"`
-		Message string                                `json:"message"`
+		Success bool                                    `json:"success"`
+		Message string                                  `json:"message"`
 		Data    domain.InstitutionRepresentativeProfile `json:"data"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {

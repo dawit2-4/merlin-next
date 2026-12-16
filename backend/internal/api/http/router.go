@@ -132,6 +132,11 @@ func NewRouter(cfg *config.Config, db *database.Database) *gin.Engine {
 			coursePublic.GET("", cHandler.ListCourses)
 			coursePublic.GET("/categories", cHandler.ListAllCategories)
 			coursePublic.GET("/:id", cHandler.GetCourse)
+			// Cover image: published covers are public marketing images;
+			// unpublished covers are restricted by the service to the
+			// course-inspection audience (AuthenticateOptional supplies
+			// the identity when a token is present).
+			coursePublic.GET("/:id/cover", cHandler.GetCourseCover)
 			coursePublic.GET("/:id/modules", cHandler.ListCourseModules)
 			coursePublic.GET("/:id/modules/:moduleId/lessons", cHandler.ListLessons)
 			coursePublic.GET("/:id/reviews", cHandler.ListCourseReviews)
