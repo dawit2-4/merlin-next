@@ -1,4 +1,4 @@
-﻿package service_test
+package service_test
 
 import (
 	"context"
@@ -27,7 +27,7 @@ type mockCourseRepo struct {
 	courseReviews map[uuid.UUID]map[uuid.UUID]*domain.CourseReview // courseID -> userID -> review
 	// memberships maps institutionID -> set of active educator userIDs.
 	// The mock also uses it for HasInstitutionRole (representative checks).
-	memberships map[uuid.UUID]map[uuid.UUID]bool
+	memberships  map[uuid.UUID]map[uuid.UUID]bool
 	entitlements map[uuid.UUID]*domain.CourseEntitlement
 	// reviewHistory is the append-only audit trail (insertion order).
 	reviewHistory []domain.CourseReviewHistory
@@ -38,37 +38,40 @@ type mockCourseRepo struct {
 	// completedIDsCalls counts ListCompletedLessonIDs calls.
 	completedIDsCalls int
 	// versions / version content (P3) and storage uploads (P2).
-	versions             map[uuid.UUID]*domain.CourseVersion
-	versionModules       map[uuid.UUID]*domain.CourseVersionModule
-	versionLessons       map[uuid.UUID]*domain.CourseVersionLesson
-	versionMaterials     map[uuid.UUID]*domain.CourseVersionMaterial
-	versionLessonMats    map[uuid.UUID]*domain.CourseVersionLessonMaterial
-	storageUploads       map[string]*domain.StorageUpload
+	versions          map[uuid.UUID]*domain.CourseVersion
+	versionModules    map[uuid.UUID]*domain.CourseVersionModule
+	versionLessons    map[uuid.UUID]*domain.CourseVersionLesson
+	versionMaterials  map[uuid.UUID]*domain.CourseVersionMaterial
+	versionLessonMats map[uuid.UUID]*domain.CourseVersionLessonMaterial
+	storageUploads    map[string]*domain.StorageUpload
+	// Academic entities
+	programs map[uuid.UUID]*domain.Program
 }
 
 func uuidPtr(id uuid.UUID) *uuid.UUID { return &id }
 
 func newMockCourseRepo() *mockCourseRepo {
 	return &mockCourseRepo{
-		courses:       make(map[uuid.UUID]*domain.Course),
-		modules:       make(map[uuid.UUID]*domain.CourseModule),
-		lessons:       make(map[uuid.UUID]*domain.Lesson),
-		enrollments:   make(map[uuid.UUID]*domain.Enrollment),
-		progress:      make(map[string]*domain.LessonProgress),
-		certificates:  make(map[uuid.UUID]*domain.CourseCertificate),
-		reviews:       make(map[uuid.UUID]*domain.CourseReview),
-		courseReviews: make(map[uuid.UUID]map[uuid.UUID]*domain.CourseReview),
-		memberships:   make(map[uuid.UUID]map[uuid.UUID]bool),
-		entitlements:  make(map[uuid.UUID]*domain.CourseEntitlement),
-		reviewHistory: nil,
-		admins:        make(map[uuid.UUID]bool),
-		learnerNames:  make(map[uuid.UUID]string),
-		versions:             make(map[uuid.UUID]*domain.CourseVersion),
-		versionModules:       make(map[uuid.UUID]*domain.CourseVersionModule),
-		versionLessons:       make(map[uuid.UUID]*domain.CourseVersionLesson),
-		versionMaterials:     make(map[uuid.UUID]*domain.CourseVersionMaterial),
-		versionLessonMats:    make(map[uuid.UUID]*domain.CourseVersionLessonMaterial),
-		storageUploads:       make(map[string]*domain.StorageUpload),
+		courses:           make(map[uuid.UUID]*domain.Course),
+		modules:           make(map[uuid.UUID]*domain.CourseModule),
+		lessons:           make(map[uuid.UUID]*domain.Lesson),
+		enrollments:       make(map[uuid.UUID]*domain.Enrollment),
+		progress:          make(map[string]*domain.LessonProgress),
+		certificates:      make(map[uuid.UUID]*domain.CourseCertificate),
+		reviews:           make(map[uuid.UUID]*domain.CourseReview),
+		courseReviews:     make(map[uuid.UUID]map[uuid.UUID]*domain.CourseReview),
+		memberships:       make(map[uuid.UUID]map[uuid.UUID]bool),
+		entitlements:      make(map[uuid.UUID]*domain.CourseEntitlement),
+		reviewHistory:     nil,
+		admins:            make(map[uuid.UUID]bool),
+		learnerNames:      make(map[uuid.UUID]string),
+		versions:          make(map[uuid.UUID]*domain.CourseVersion),
+		versionModules:    make(map[uuid.UUID]*domain.CourseVersionModule),
+		versionLessons:    make(map[uuid.UUID]*domain.CourseVersionLesson),
+		versionMaterials:  make(map[uuid.UUID]*domain.CourseVersionMaterial),
+		versionLessonMats: make(map[uuid.UUID]*domain.CourseVersionLessonMaterial),
+		storageUploads:    make(map[string]*domain.StorageUpload),
+		programs:          make(map[uuid.UUID]*domain.Program),
 	}
 }
 
@@ -82,7 +85,9 @@ func (m *mockCourseRepo) GetDB() *gorm.DB { return nil }
 
 /* ---------- Course categories ---------- */
 
-func (m *mockCourseRepo) CreateCategory(ctx context.Context, category *domain.CourseCategory) error { return nil }
+func (m *mockCourseRepo) CreateCategory(ctx context.Context, category *domain.CourseCategory) error {
+	return nil
+}
 func (m *mockCourseRepo) GetCategoryByID(ctx context.Context, id uuid.UUID) (*domain.CourseCategory, error) {
 	return nil, service.ErrCourseNotFound
 }
@@ -313,7 +318,7 @@ func (m *mockCourseRepo) ListLessonsPublic(ctx context.Context, courseID uuid.UU
 /* ---------- Enrollments ---------- */
 
 func (m *mockCourseRepo) CreateEnrollment(ctx context.Context, enrollment *domain.Enrollment) error {
-		enrollment.ID = uuid.New()
+	enrollment.ID = uuid.New()
 	m.enrollments[enrollment.ID] = enrollment
 	return nil
 }
@@ -517,7 +522,9 @@ func (m *mockCourseRepo) ListCourseMaterialsByCourse(ctx context.Context, course
 	return nil, nil
 }
 
-func (m *mockCourseRepo) SoftDeleteCourseMaterial(ctx context.Context, id uuid.UUID) error { return nil }
+func (m *mockCourseRepo) SoftDeleteCourseMaterial(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
 
 /* ---------- Lesson materials ---------- */
 
@@ -533,7 +540,9 @@ func (m *mockCourseRepo) ListLessonMaterialsByLesson(ctx context.Context, lesson
 	return nil, nil
 }
 
-func (m *mockCourseRepo) SoftDeleteLessonMaterial(ctx context.Context, id uuid.UUID) error { return nil }
+func (m *mockCourseRepo) SoftDeleteLessonMaterial(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
 
 /* ---------- Soft-delete cascade ---------- */
 
@@ -555,10 +564,12 @@ func (m *mockCourseRepo) SoftDeleteCourseCascade(ctx context.Context, courseID u
 	return nil
 }
 func (m *mockCourseRepo) SoftDeleteModuleCascade(ctx context.Context, moduleID uuid.UUID) error {
-		delete(m.modules, moduleID)
-		return nil
-	}
-func (m *mockCourseRepo) SoftDeleteEnrollmentCascade(ctx context.Context, enrollmentID uuid.UUID) error { return nil }
+	delete(m.modules, moduleID)
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteEnrollmentCascade(ctx context.Context, enrollmentID uuid.UUID) error {
+	return nil
+}
 
 func (m *mockCourseRepo) ValidateEducatorInInstitution(ctx context.Context, educatorID, institutionID uuid.UUID) (bool, error) {
 	educators, ok := m.memberships[institutionID]
@@ -735,7 +746,6 @@ func (m *mockCourseRepo) ListCompletedLessonIDs(ctx context.Context, enrollmentI
 func (m *mockCourseRepo) IsPlatformAdmin(ctx context.Context, userID uuid.UUID) (bool, error) {
 	return m.admins[userID], nil
 }
-
 
 /* ---------- Course versions (P3) ---------- */
 
@@ -959,21 +969,462 @@ func (m *mockCourseRepo) DeleteStorageUpload(ctx context.Context, id uuid.UUID) 
 	return nil
 }
 
+/* ---------- Programs ---------- */
+
+func (m *mockCourseRepo) CreateProgram(ctx context.Context, program *domain.Program) error {
+	return nil
+}
+func (m *mockCourseRepo) GetProgramByID(ctx context.Context, id uuid.UUID) (*domain.Program, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) GetProgramByCode(ctx context.Context, code string) (*domain.Program, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateProgram(ctx context.Context, program *domain.Program) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteProgram(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+func (m *mockCourseRepo) PermanentDeleteProgram(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+func (m *mockCourseRepo) ListPrograms(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.Program, int64, error) {
+	return nil, 0, nil
+}
+
+func (m *mockCourseRepo) ListProgramsByAcademicYear(ctx context.Context, academicYearID uuid.UUID) ([]domain.Program, error) {
+	// Returns programs associated with an academic year through learner_academic_enrollments
+	// For mock, we return empty since tests don't set up enrollments for this query
+	var programs []domain.Program
+	return programs, nil
+}
+
+/* ---------- Academic Levels ---------- */
+
+func (m *mockCourseRepo) CreateAcademicLevel(ctx context.Context, level *domain.AcademicLevel) error {
+	return nil
+}
+func (m *mockCourseRepo) GetAcademicLevelByID(ctx context.Context, id uuid.UUID) (*domain.AcademicLevel, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateAcademicLevel(ctx context.Context, level *domain.AcademicLevel) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteAcademicLevel(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+func (m *mockCourseRepo) ListAcademicLevels(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.AcademicLevel, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockCourseRepo) PermanentDeleteAcademicLevel(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+func (m *mockCourseRepo) ListAcademicLevelsByProgram(ctx context.Context, programID uuid.UUID) ([]domain.AcademicLevel, error) {
+	return nil, nil
+}
+
+// Grade Levels
+func (m *mockCourseRepo) CreateGradeLevel(ctx context.Context, gradeLevel *domain.GradeLevel) error {
+	return nil
+}
+
+func (m *mockCourseRepo) GetGradeLevelByID(ctx context.Context, id uuid.UUID) (*domain.GradeLevel, error) {
+	return nil, nil
+}
+
+func (m *mockCourseRepo) UpdateGradeLevel(ctx context.Context, gradeLevel *domain.GradeLevel) error {
+	return nil
+}
+
+func (m *mockCourseRepo) SoftDeleteGradeLevel(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+
+func (m *mockCourseRepo) ListGradeLevels(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.GradeLevel, int64, error) {
+	return nil, 0, nil
+}
+
+func (m *mockCourseRepo) PermanentDeleteGradeLevel(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+
+// Academic Grade Levels
+func (m *mockCourseRepo) CreateAcademicGradeLevel(ctx context.Context, gradeLevel *domain.AcademicGradeLevel) error {
+	return nil
+}
+
+func (m *mockCourseRepo) GetAcademicGradeLevelByID(ctx context.Context, id uuid.UUID) (*domain.AcademicGradeLevel, error) {
+	return nil, nil
+}
+
+func (m *mockCourseRepo) GetAcademicGradeLevelByCode(ctx context.Context, code string) (*domain.AcademicGradeLevel, error) {
+	return nil, nil
+}
+
+func (m *mockCourseRepo) UpdateAcademicGradeLevel(ctx context.Context, gradeLevel *domain.AcademicGradeLevel) error {
+	return nil
+}
+
+func (m *mockCourseRepo) SoftDeleteAcademicGradeLevel(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+
+func (m *mockCourseRepo) PermanentDeleteAcademicGradeLevel(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+
+func (m *mockCourseRepo) ListAcademicGradeLevels(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.AcademicGradeLevel, int64, error) {
+	return nil, 0, nil
+}
+
+func (m *mockCourseRepo) ListAcademicGradeLevelsByAcademicLevel(ctx context.Context, academicLevelID uuid.UUID) ([]domain.AcademicGradeLevel, error) {
+	return nil, nil
+}
+
+func (m *mockCourseRepo) CreateAcademicAssessmentQuestion(ctx context.Context, aq *domain.AcademicAssessmentQuestion) error {
+	return nil
+}
+
+func (m *mockCourseRepo) CreateLearnerAcademicEnrollment(ctx context.Context, enrollment *domain.LearnerAcademicEnrollment) error {
+	return nil
+}
+
+func (m *mockCourseRepo) CreateAcademicYear(ctx context.Context, year *domain.AcademicYear) error {
+	return nil
+}
+func (m *mockCourseRepo) CreateAcademicTerm(ctx context.Context, term *domain.AcademicTerm) error {
+	return nil
+}
+func (m *mockCourseRepo) CreateAcademicCourseEnrollment(ctx context.Context, enrollment *domain.AcademicCourseEnrollment) error {
+	return nil
+}
+func (m *mockCourseRepo) CreateAcademicSubject(ctx context.Context, subject *domain.AcademicSubject) error {
+	return nil
+}
+func (m *mockCourseRepo) CreateAcademicSubjectGradeLevel(ctx context.Context, sgl *domain.AcademicSubjectGradeLevel) error {
+	return nil
+}
+func (m *mockCourseRepo) CreateAcademicCourse(ctx context.Context, course *domain.AcademicCourse) error {
+	return nil
+}
+func (m *mockCourseRepo) CreateAcademicCourseVersion(ctx context.Context, version *domain.AcademicCourseVersion) error {
+	return nil
+}
+func (m *mockCourseRepo) CreateAcademicCourseTopic(ctx context.Context, topic *domain.AcademicCourseTopic) error {
+	return nil
+}
+func (m *mockCourseRepo) CreateAcademicCourseLesson(ctx context.Context, lesson *domain.AcademicCourseLesson) error {
+	return nil
+}
+func (m *mockCourseRepo) CreateAcademicCourseLessonContent(ctx context.Context, content *domain.AcademicCourseLessonContent) error {
+	return nil
+}
+func (m *mockCourseRepo) CreateAcademicCourseResource(ctx context.Context, resource *domain.AcademicCourseResource) error {
+	return nil
+}
+func (m *mockCourseRepo) CreateAcademicMediaAsset(ctx context.Context, asset *domain.AcademicMediaAsset) error {
+	return nil
+}
+func (m *mockCourseRepo) CreateAcademicCourseAssessment(ctx context.Context, assessment *domain.AcademicCourseAssessment) error {
+	return nil
+}
+func (m *mockCourseRepo) CreateAcademicCourseQuestion(ctx context.Context, question *domain.AcademicCourseQuestion) error {
+	return nil
+}
+func (m *mockCourseRepo) CreateAcademicCourseQuestionOption(ctx context.Context, option *domain.AcademicCourseQuestionOption) error {
+	return nil
+}
+
+func (m *mockCourseRepo) GetAcademicYearByID(ctx context.Context, id uuid.UUID) (*domain.AcademicYear, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) GetAcademicYearByCode(ctx context.Context, code string) (*domain.AcademicYear, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) GetCurrentAcademicYear(ctx context.Context) (*domain.AcademicYear, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateAcademicYear(ctx context.Context, year *domain.AcademicYear) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteAcademicYear(ctx context.Context, id uuid.UUID) error { return nil }
+func (m *mockCourseRepo) ListAcademicYears(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.AcademicYear, int64, error) {
+	return nil, 0, nil
+}
+
+func (m *mockCourseRepo) GetAcademicTermByID(ctx context.Context, id uuid.UUID) (*domain.AcademicTerm, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateAcademicTerm(ctx context.Context, term *domain.AcademicTerm) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteAcademicTerm(ctx context.Context, id uuid.UUID) error { return nil }
+func (m *mockCourseRepo) ListAcademicTermsByAcademicYear(ctx context.Context, academicYearID uuid.UUID) ([]domain.AcademicTerm, error) {
+	return nil, nil
+}
+
+func (m *mockCourseRepo) GetLearnerAcademicEnrollmentByID(ctx context.Context, id uuid.UUID) (*domain.LearnerAcademicEnrollment, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) GetLearnerAcademicEnrollmentByLearnerAndYear(ctx context.Context, learnerID, academicYearID uuid.UUID) (*domain.LearnerAcademicEnrollment, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateLearnerAcademicEnrollment(ctx context.Context, enrollment *domain.LearnerAcademicEnrollment) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteLearnerAcademicEnrollment(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+func (m *mockCourseRepo) ListLearnerAcademicEnrollments(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.LearnerAcademicEnrollment, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockCourseRepo) ListLearnerAcademicEnrollmentsByLearner(ctx context.Context, learnerID uuid.UUID) ([]domain.LearnerAcademicEnrollment, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) PromoteLearnerAcademicEnrollment(ctx context.Context, enrollmentID uuid.UUID, promotedToGradeLevelID uuid.UUID) error {
+	return nil
+}
+
+func (m *mockCourseRepo) GetAcademicCourseEnrollmentByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseEnrollment, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) GetAcademicCourseEnrollmentByLearnerEnrollmentAndCourse(ctx context.Context, learnerAcademicEnrollmentID, courseID uuid.UUID) (*domain.AcademicCourseEnrollment, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateAcademicCourseEnrollment(ctx context.Context, enrollment *domain.AcademicCourseEnrollment) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteAcademicCourseEnrollment(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+func (m *mockCourseRepo) ListAcademicCourseEnrollments(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.AcademicCourseEnrollment, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockCourseRepo) ListAcademicCourseEnrollmentsByLearnerEnrollment(ctx context.Context, learnerAcademicEnrollmentID uuid.UUID) ([]domain.AcademicCourseEnrollment, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) GetPublishedAcademicCourseVersion(ctx context.Context, courseID uuid.UUID) (*domain.AcademicCourseVersion, error) {
+	return nil, nil
+}
+
+func (m *mockCourseRepo) GetAcademicSubjectByID(ctx context.Context, id uuid.UUID) (*domain.AcademicSubject, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) GetAcademicSubjectByCode(ctx context.Context, code string) (*domain.AcademicSubject, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateAcademicSubject(ctx context.Context, subject *domain.AcademicSubject) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteAcademicSubject(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+func (m *mockCourseRepo) ListAcademicSubjects(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.AcademicSubject, int64, error) {
+	return nil, 0, nil
+}
+
+func (m *mockCourseRepo) GetAcademicSubjectGradeLevelByID(ctx context.Context, id uuid.UUID) (*domain.AcademicSubjectGradeLevel, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) GetAcademicSubjectGradeLevelBySubjectAndGrade(ctx context.Context, subjectID, gradeLevelID uuid.UUID) (*domain.AcademicSubjectGradeLevel, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateAcademicSubjectGradeLevel(ctx context.Context, sgl *domain.AcademicSubjectGradeLevel) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteAcademicSubjectGradeLevel(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+func (m *mockCourseRepo) ListAcademicSubjectGradeLevels(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.AcademicSubjectGradeLevel, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockCourseRepo) ListAcademicSubjectGradeLevelsBySubject(ctx context.Context, subjectID uuid.UUID) ([]domain.AcademicSubjectGradeLevel, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) ListAcademicSubjectGradeLevelsByGradeLevel(ctx context.Context, gradeLevelID uuid.UUID) ([]domain.AcademicSubjectGradeLevel, error) {
+	return nil, nil
+}
+
+func (m *mockCourseRepo) GetAcademicCourseByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourse, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) GetAcademicCourseByCode(ctx context.Context, code string) (*domain.AcademicCourse, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateAcademicCourse(ctx context.Context, course *domain.AcademicCourse) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteAcademicCourse(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+func (m *mockCourseRepo) ListAcademicCourses(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.AcademicCourse, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockCourseRepo) ListAcademicCoursesBySubjectGradeLevel(ctx context.Context, subjectGradeLevelID uuid.UUID) ([]domain.AcademicCourse, error) {
+	return nil, nil
+}
+
+func (m *mockCourseRepo) GetAcademicCourseVersionByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseVersion, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) GetAcademicCourseVersionByCourseAndNumber(ctx context.Context, courseID uuid.UUID, versionNumber int) (*domain.AcademicCourseVersion, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) GetPublishedCourseVersionByCourse(ctx context.Context, courseID uuid.UUID) (*domain.AcademicCourseVersion, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateAcademicCourseVersion(ctx context.Context, version *domain.AcademicCourseVersion) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteAcademicCourseVersion(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+func (m *mockCourseRepo) ListAcademicCourseVersions(ctx context.Context, courseID uuid.UUID) ([]domain.AcademicCourseVersion, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) PublishAcademicCourseVersion(ctx context.Context, versionID uuid.UUID, publishedAt time.Time) error {
+	return nil
+}
+func (m *mockCourseRepo) RetireAcademicCourseVersion(ctx context.Context, versionID uuid.UUID) error {
+	return nil
+}
+
+func (m *mockCourseRepo) GetAcademicCourseTopicByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseTopic, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateAcademicCourseTopic(ctx context.Context, topic *domain.AcademicCourseTopic) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteAcademicCourseTopic(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+func (m *mockCourseRepo) ListAcademicCourseTopicsByCourseVersion(ctx context.Context, courseVersionID uuid.UUID) ([]domain.AcademicCourseTopic, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) ReorderAcademicCourseTopics(ctx context.Context, courseVersionID uuid.UUID, topicIDs []uuid.UUID) error {
+	return nil
+}
+
+func (m *mockCourseRepo) GetAcademicCourseLessonByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseLesson, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) GetAcademicCourseLessonWithContent(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseLesson, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateAcademicCourseLesson(ctx context.Context, lesson *domain.AcademicCourseLesson) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteAcademicCourseLesson(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+func (m *mockCourseRepo) ListAcademicCourseLessonsByTopic(ctx context.Context, topicID uuid.UUID) ([]domain.AcademicCourseLesson, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) ListAcademicCourseLessonsByCourseVersion(ctx context.Context, courseVersionID uuid.UUID) ([]domain.AcademicCourseLesson, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) ReorderAcademicCourseLessons(ctx context.Context, topicID uuid.UUID, lessonIDs []uuid.UUID) error {
+	return nil
+}
+
+func (m *mockCourseRepo) GetAcademicCourseLessonContent(ctx context.Context, lessonID uuid.UUID) (*domain.AcademicCourseLessonContent, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateAcademicCourseLessonContent(ctx context.Context, content *domain.AcademicCourseLessonContent) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteAcademicCourseLessonContent(ctx context.Context, lessonID uuid.UUID) error {
+	return nil
+}
+
+func (m *mockCourseRepo) GetAcademicCourseResourceByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseResource, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateAcademicCourseResource(ctx context.Context, resource *domain.AcademicCourseResource) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteAcademicCourseResource(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+func (m *mockCourseRepo) ListAcademicCourseResources(ctx context.Context, courseVersionID uuid.UUID, topicID, lessonID *uuid.UUID) ([]domain.AcademicCourseResource, error) {
+	return nil, nil
+}
+
+func (m *mockCourseRepo) GetAcademicMediaAssetByID(ctx context.Context, id uuid.UUID) (*domain.AcademicMediaAsset, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) SoftDeleteAcademicMediaAsset(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+
+func (m *mockCourseRepo) GetAcademicCourseAssessmentByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseAssessment, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateAcademicCourseAssessment(ctx context.Context, assessment *domain.AcademicCourseAssessment) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteAcademicCourseAssessment(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+func (m *mockCourseRepo) ListAcademicCourseAssessments(ctx context.Context, courseVersionID uuid.UUID, topicID, lessonID *uuid.UUID) ([]domain.AcademicCourseAssessment, error) {
+	return nil, nil
+}
+
+func (m *mockCourseRepo) GetAcademicCourseQuestionByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseQuestion, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateAcademicCourseQuestion(ctx context.Context, question *domain.AcademicCourseQuestion) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteAcademicCourseQuestion(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+func (m *mockCourseRepo) ListAcademicCourseQuestions(ctx context.Context, courseVersionID uuid.UUID) ([]domain.AcademicCourseQuestion, error) {
+	return nil, nil
+}
+
+func (m *mockCourseRepo) GetAcademicCourseQuestionOptionByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseQuestionOption, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateAcademicCourseQuestionOption(ctx context.Context, option *domain.AcademicCourseQuestionOption) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteAcademicCourseQuestionOption(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+func (m *mockCourseRepo) ListAcademicCourseQuestionOptionsByQuestion(ctx context.Context, questionID uuid.UUID) ([]domain.AcademicCourseQuestionOption, error) {
+	return nil, nil
+}
+
+func (m *mockCourseRepo) GetAcademicAssessmentQuestionByID(ctx context.Context, id uuid.UUID) (*domain.AcademicAssessmentQuestion, error) {
+	return nil, nil
+}
+func (m *mockCourseRepo) UpdateAcademicAssessmentQuestion(ctx context.Context, aq *domain.AcademicAssessmentQuestion) error {
+	return nil
+}
+func (m *mockCourseRepo) SoftDeleteAcademicAssessmentQuestion(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+func (m *mockCourseRepo) ListAcademicAssessmentQuestionsByAssessment(ctx context.Context, assessmentID uuid.UUID) ([]domain.AcademicAssessmentQuestion, error) {
+	return nil, nil
+}
+
 /* ---------- Test helpers ---------- */
 
 func newTestCourse(educatorID uuid.UUID) *domain.Course {
 	return &domain.Course{
-		ID:             uuid.New(),
-		Title:          "Test Course",
-		Slug:           "test-course",
-		Description:    "A test course",
+		ID:               uuid.New(),
+		Title:            "Test Course",
+		Slug:             "test-course",
+		Description:      "A test course",
 		ShortDescription: "Short desc",
-		InstitutionID:  uuidPtr(uuid.New()),
-		EducatorID:     educatorID,
-		Status:         domain.CourseStatusDraft,
-		Level:          domain.CourseLevelBeginner,
-		Currency:       "USD",
-		AccessType:     domain.CourseAccessTypeFree,
+		InstitutionID:    uuidPtr(uuid.New()),
+		EducatorID:       educatorID,
+		Status:           domain.CourseStatusDraft,
+		Level:            domain.CourseLevelBeginner,
+		Currency:         "USD",
+		AccessType:       domain.CourseAccessTypeFree,
 	}
 }
 
@@ -1376,13 +1827,13 @@ func TestCreateCourseRequiresEducatorMembership(t *testing.T) {
 	svc := service.NewService(repo)
 
 	courseInput := service.CreateCourseInput{
-		Title:          "Valid Course",
-		Slug:           "valid-course",
-		Description:    "A valid course",
+		Title:            "Valid Course",
+		Slug:             "valid-course",
+		Description:      "A valid course",
 		ShortDescription: "Short desc",
-		InstitutionID:  uuidPtr(institutionID),
-		Level:          domain.CourseLevelBeginner,
-		Currency:       "USD",
+		InstitutionID:    uuidPtr(institutionID),
+		Level:            domain.CourseLevelBeginner,
+		Currency:         "USD",
 	}
 	_, err := svc.CreateCourse(ctx, educatorID, courseInput)
 	if err != nil {
@@ -1395,13 +1846,13 @@ func TestCreateCourseRequiresEducatorMembership(t *testing.T) {
 	svc2 := service.NewService(repo2)
 
 	courseInput2 := service.CreateCourseInput{
-		Title:          "No Membership Course",
-		Slug:           "no-membership-course",
-		Description:    "A course without membership",
+		Title:            "No Membership Course",
+		Slug:             "no-membership-course",
+		Description:      "A course without membership",
 		ShortDescription: "Short desc",
-		InstitutionID:  uuidPtr(institutionID),
-		Level:          domain.CourseLevelBeginner,
-		Currency:       "USD",
+		InstitutionID:    uuidPtr(institutionID),
+		Level:            domain.CourseLevelBeginner,
+		Currency:         "USD",
 	}
 	_, err = svc2.CreateCourse(ctx, educatorID, courseInput2)
 	if err != service.ErrEducatorNotInInstitution {
@@ -1414,13 +1865,13 @@ func TestCreateCourseRequiresEducatorMembership(t *testing.T) {
 	svc3 := service.NewService(repo3)
 
 	courseInput3 := service.CreateCourseInput{
-		Title:          "Wrong Institution Course",
-		Slug:           "wrong-institution-course",
-		Description:    "A course for another institution",
+		Title:            "Wrong Institution Course",
+		Slug:             "wrong-institution-course",
+		Description:      "A course for another institution",
 		ShortDescription: "Short desc",
-		InstitutionID:  uuidPtr(otherInstitutionID),
-		Level:          domain.CourseLevelBeginner,
-		Currency:       "USD",
+		InstitutionID:    uuidPtr(otherInstitutionID),
+		Level:            domain.CourseLevelBeginner,
+		Currency:         "USD",
 	}
 	_, err = svc3.CreateCourse(ctx, educatorID, courseInput3)
 	if err != service.ErrEducatorNotInInstitution {
@@ -1434,13 +1885,13 @@ func TestCreateCourseRequiresEducatorMembership(t *testing.T) {
 	svc4 := service.NewService(repo4)
 
 	courseInput4 := service.CreateCourseInput{
-		Title:          "Cross Institution Course",
-		Slug:           "cross-institution-course",
-		Description:    "Educator not in this institution",
+		Title:            "Cross Institution Course",
+		Slug:             "cross-institution-course",
+		Description:      "Educator not in this institution",
 		ShortDescription: "Short desc",
-		InstitutionID:  uuidPtr(otherInstitutionID),
-		Level:          domain.CourseLevelBeginner,
-		Currency:       "USD",
+		InstitutionID:    uuidPtr(otherInstitutionID),
+		Level:            domain.CourseLevelBeginner,
+		Currency:         "USD",
 	}
 	_, err = svc4.CreateCourse(ctx, educatorID, courseInput4)
 	if err != service.ErrEducatorNotInInstitution {
@@ -1463,26 +1914,26 @@ func TestListCoursesAuthorization(t *testing.T) {
 	institutionID := uuid.New()
 
 	publishedCourse := &domain.Course{
-		ID:             uuid.New(),
-		Title:          "Published Course",
-		Slug:           "published-course",
-		Description:    "A published course",
-		InstitutionID:  uuidPtr(institutionID),
-		EducatorID:     educatorID,
-		Status:         domain.CourseStatusPublished,
-		Level:          domain.CourseLevelBeginner,
-		Currency:       "USD",
+		ID:            uuid.New(),
+		Title:         "Published Course",
+		Slug:          "published-course",
+		Description:   "A published course",
+		InstitutionID: uuidPtr(institutionID),
+		EducatorID:    educatorID,
+		Status:        domain.CourseStatusPublished,
+		Level:         domain.CourseLevelBeginner,
+		Currency:      "USD",
 	}
 	draftCourse := &domain.Course{
-		ID:             uuid.New(),
-		Title:          "Draft Course",
-		Slug:           "draft-course",
-		Description:    "A draft course",
-		InstitutionID:  uuidPtr(institutionID),
-		EducatorID:     educatorID,
-		Status:         domain.CourseStatusDraft,
-		Level:          domain.CourseLevelBeginner,
-		Currency:       "USD",
+		ID:            uuid.New(),
+		Title:         "Draft Course",
+		Slug:          "draft-course",
+		Description:   "A draft course",
+		InstitutionID: uuidPtr(institutionID),
+		EducatorID:    educatorID,
+		Status:        domain.CourseStatusDraft,
+		Level:         domain.CourseLevelBeginner,
+		Currency:      "USD",
 	}
 
 	t.Run("unauthenticated published courses succeeds", func(t *testing.T) {
@@ -1603,6 +2054,7 @@ func TestListCoursesAuthorization(t *testing.T) {
 		}
 	})
 }
+
 /* ---------- Course module tests ---------- */
 
 func TestCreateModule(t *testing.T) {
@@ -1614,15 +2066,15 @@ func TestCreateModule(t *testing.T) {
 
 	// Create the course first
 	repo.CreateCourse(ctx, &domain.Course{
-		ID:          courseID,
-		Title:       "Test Course",
-		Slug:        "test-course",
-		Description: "A test course",
+		ID:            courseID,
+		Title:         "Test Course",
+		Slug:          "test-course",
+		Description:   "A test course",
 		InstitutionID: uuidPtr(uuid.New()),
-		EducatorID:  educatorID,
-		Status:      domain.CourseStatusDraft,
-		Level:       domain.CourseLevelBeginner,
-		Currency:    "USD",
+		EducatorID:    educatorID,
+		Status:        domain.CourseStatusDraft,
+		Level:         domain.CourseLevelBeginner,
+		Currency:      "USD",
 	})
 
 	// --- Case 1: Successful module creation ---
@@ -1699,15 +2151,15 @@ func TestListCourseModules(t *testing.T) {
 
 	// Create a course first
 	repo.CreateCourse(ctx, &domain.Course{
-		ID:          courseID,
-		Title:       "Test Course",
-		Slug:        "test-course",
-		Description: "A test course",
+		ID:            courseID,
+		Title:         "Test Course",
+		Slug:          "test-course",
+		Description:   "A test course",
 		InstitutionID: uuidPtr(uuid.New()),
-		EducatorID:  educatorID,
-		Status:      domain.CourseStatusDraft,
-		Level:       domain.CourseLevelBeginner,
-		Currency:    "USD",
+		EducatorID:    educatorID,
+		Status:        domain.CourseStatusDraft,
+		Level:         domain.CourseLevelBeginner,
+		Currency:      "USD",
 	})
 
 	// --- Case 1: List modules for a course with no modules ---
@@ -1780,15 +2232,15 @@ func TestUpdateModule(t *testing.T) {
 
 	// Create a course and module
 	repo.CreateCourse(ctx, &domain.Course{
-		ID:          courseID,
-		Title:       "Test Course",
-		Slug:        "test-course",
-		Description: "A test course",
+		ID:            courseID,
+		Title:         "Test Course",
+		Slug:          "test-course",
+		Description:   "A test course",
 		InstitutionID: uuidPtr(uuid.New()),
-		EducatorID:  educatorID,
-		Status:      domain.CourseStatusDraft,
-		Level:       domain.CourseLevelBeginner,
-		Currency:    "USD",
+		EducatorID:    educatorID,
+		Status:        domain.CourseStatusDraft,
+		Level:         domain.CourseLevelBeginner,
+		Currency:      "USD",
 	})
 	module := newTestModule(courseID)
 	module.Title = "Original Title"
@@ -1834,15 +2286,15 @@ func TestDeleteModule(t *testing.T) {
 
 	// Create a course and module
 	repo.CreateCourse(ctx, &domain.Course{
-		ID:          courseID,
-		Title:       "Test Course",
-		Slug:        "test-course",
-		Description: "A test course",
+		ID:            courseID,
+		Title:         "Test Course",
+		Slug:          "test-course",
+		Description:   "A test course",
 		InstitutionID: uuidPtr(uuid.New()),
-		EducatorID:  educatorID,
-		Status:      domain.CourseStatusDraft,
-		Level:       domain.CourseLevelBeginner,
-		Currency:    "USD",
+		EducatorID:    educatorID,
+		Status:        domain.CourseStatusDraft,
+		Level:         domain.CourseLevelBeginner,
+		Currency:      "USD",
 	})
 	module := newTestModule(courseID)
 	repo.CreateModule(ctx, module)
@@ -1884,15 +2336,15 @@ func TestModuleOwnership(t *testing.T) {
 
 	// Create a course owned by educatorID
 	repo.CreateCourse(ctx, &domain.Course{
-		ID:          courseID,
-		Title:       "Test Course",
-		Slug:        "test-course",
-		Description: "A test course",
+		ID:            courseID,
+		Title:         "Test Course",
+		Slug:          "test-course",
+		Description:   "A test course",
 		InstitutionID: uuidPtr(uuid.New()),
-		EducatorID:  educatorID,
-		Status:      domain.CourseStatusDraft,
-		Level:       domain.CourseLevelBeginner,
-		Currency:    "USD",
+		EducatorID:    educatorID,
+		Status:        domain.CourseStatusDraft,
+		Level:         domain.CourseLevelBeginner,
+		Currency:      "USD",
 	})
 
 	// --- Case 1: Other educator cannot create module for this course ---
@@ -2788,12 +3240,12 @@ func TestPrivateFilePremiumEntitlement(t *testing.T) {
 
 	// Create lesson material (private file)
 	material := &domain.LessonMaterial{
-		ID:        uuid.New(),
-		LessonID:  premiumLesson.ID,
-		Title:     "Private Material",
-		FileURL:   "courses/" + premiumCourse.ID.String() + "/lessons/" + premiumLesson.ID.String() + "/materials/" + uuid.New().String(),
-		FileType:  "application/pdf",
-		FileSize:  1024,
+		ID:       uuid.New(),
+		LessonID: premiumLesson.ID,
+		Title:    "Private Material",
+		FileURL:  "courses/" + premiumCourse.ID.String() + "/lessons/" + premiumLesson.ID.String() + "/materials/" + uuid.New().String(),
+		FileType: "application/pdf",
+		FileSize: 1024,
 	}
 	if err := repo.CreateLessonMaterial(ctx, material); err != nil {
 		t.Fatalf("failed to create lesson material: %v", err)
@@ -2860,12 +3312,12 @@ func TestPrivateFilePremiumEntitlement(t *testing.T) {
 		t.Fatalf("failed to create preview lesson: %v", err)
 	}
 	previewMaterial := &domain.LessonMaterial{
-		ID:        uuid.New(),
-		LessonID:  previewLesson.ID,
-		Title:     "Preview Material",
-		FileURL:   "courses/" + premiumCourse.ID.String() + "/lessons/" + previewLesson.ID.String() + "/materials/" + uuid.New().String(),
-		FileType:  "application/pdf",
-		FileSize:  1024,
+		ID:       uuid.New(),
+		LessonID: previewLesson.ID,
+		Title:    "Preview Material",
+		FileURL:  "courses/" + premiumCourse.ID.String() + "/lessons/" + previewLesson.ID.String() + "/materials/" + uuid.New().String(),
+		FileType: "application/pdf",
+		FileSize: 1024,
 	}
 	if err := repo.CreateLessonMaterial(ctx, previewMaterial); err != nil {
 		t.Fatalf("failed to create preview material: %v", err)
@@ -2894,12 +3346,12 @@ func TestPrivateFilePremiumEntitlement(t *testing.T) {
 
 	// Test 7: Course material (not lesson material) is not preview
 	courseMaterial := &domain.CourseMaterial{
-		ID:        uuid.New(),
-		CourseID:  premiumCourse.ID,
-		Title:     "Course Material",
-		FileURL:   "courses/" + premiumCourse.ID.String() + "/materials/" + uuid.New().String(),
-		FileType:  "application/pdf",
-		FileSize:  1024,
+		ID:       uuid.New(),
+		CourseID: premiumCourse.ID,
+		Title:    "Course Material",
+		FileURL:  "courses/" + premiumCourse.ID.String() + "/materials/" + uuid.New().String(),
+		FileType: "application/pdf",
+		FileSize: 1024,
 	}
 	if err := repo.CreateCourseMaterial(ctx, courseMaterial); err != nil {
 		t.Fatalf("failed to create course material: %v", err)
@@ -2914,7 +3366,6 @@ func TestPrivateFilePremiumEntitlement(t *testing.T) {
 		t.Log("Test 7 PASSED: course material correctly not identified as preview")
 	}
 }
-
 
 /* ---------- Backend lifecycle phase (2026-12-02) ---------- */
 
@@ -4280,9 +4731,9 @@ func TestCreateCourseRejectsInvalidLearningObjectives(t *testing.T) {
 	svc := service.NewService(repo)
 	_, err := svc.CreateCourse(ctx, educatorID, service.CreateCourseInput{
 		Title: "Too Many Objectives", Slug: "too-many", Description: "desc",
-		ProviderType: domain.ProviderTypeIndependent,
+		ProviderType:       domain.ProviderTypeIndependent,
 		LearningObjectives: []string{"a", "b", "c", "d", "e", "f", "g", "h", "i"},
-		Level: domain.CourseLevelBeginner, Currency: "USD",
+		Level:              domain.CourseLevelBeginner, Currency: "USD",
 	})
 	if !errors.Is(err, service.ErrInvalidLearningObjectives) {
 		t.Errorf("expected ErrInvalidLearningObjectives for 9 objectives, got %v", err)
