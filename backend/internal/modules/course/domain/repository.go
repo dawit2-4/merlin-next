@@ -177,13 +177,187 @@ type CourseRepository interface {
 	UpdateStorageUpload(ctx context.Context, upload *StorageUpload) error
 	ListPendingStorageUploadsOlderThan(ctx context.Context, olderThan time.Time) ([]StorageUpload, error)
 	DeleteStorageUpload(ctx context.Context, id uuid.UUID) error
+
+	// Academic Years
+	CreateAcademicYear(ctx context.Context, year *AcademicYear) error
+	GetAcademicYearByID(ctx context.Context, id uuid.UUID) (*AcademicYear, error)
+	GetCurrentAcademicYear(ctx context.Context) (*AcademicYear, error)
+	UpdateAcademicYear(ctx context.Context, year *AcademicYear) error
+	SoftDeleteAcademicYear(ctx context.Context, id uuid.UUID) error
+	ListAcademicYears(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]AcademicYear, int64, error)
+
+	// Programs
+	CreateProgram(ctx context.Context, program *Program) error
+	GetProgramByID(ctx context.Context, id uuid.UUID) (*Program, error)
+	GetProgramByCode(ctx context.Context, code string) (*Program, error)
+	UpdateProgram(ctx context.Context, program *Program) error
+	SoftDeleteProgram(ctx context.Context, id uuid.UUID) error
+	PermanentDeleteProgram(ctx context.Context, id uuid.UUID) error
+	ListPrograms(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]Program, int64, error)
+	ListProgramsByAcademicYear(ctx context.Context, academicYearID uuid.UUID) ([]Program, error)
+
+	// Academic Levels
+	CreateAcademicLevel(ctx context.Context, level *AcademicLevel) error
+	GetAcademicLevelByID(ctx context.Context, id uuid.UUID) (*AcademicLevel, error)
+	UpdateAcademicLevel(ctx context.Context, level *AcademicLevel) error
+	SoftDeleteAcademicLevel(ctx context.Context, id uuid.UUID) error
+	ListAcademicLevels(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]AcademicLevel, int64, error)
+	PermanentDeleteAcademicLevel(ctx context.Context, id uuid.UUID) error
+	ListAcademicLevelsByProgram(ctx context.Context, programID uuid.UUID) ([]AcademicLevel, error)
+
+	// Grade Levels
+	CreateGradeLevel(ctx context.Context, gradeLevel *GradeLevel) error
+	GetGradeLevelByID(ctx context.Context, id uuid.UUID) (*GradeLevel, error)
+	UpdateGradeLevel(ctx context.Context, gradeLevel *GradeLevel) error
+	SoftDeleteGradeLevel(ctx context.Context, id uuid.UUID) error
+	PermanentDeleteGradeLevel(ctx context.Context, id uuid.UUID) error
+	ListGradeLevels(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]GradeLevel, int64, error)
+
+	// Academic Grade Levels
+	CreateAcademicGradeLevel(ctx context.Context, gradeLevel *AcademicGradeLevel) error
+	GetAcademicGradeLevelByID(ctx context.Context, id uuid.UUID) (*AcademicGradeLevel, error)
+	GetAcademicGradeLevelByCode(ctx context.Context, code string) (*AcademicGradeLevel, error)
+	UpdateAcademicGradeLevel(ctx context.Context, gradeLevel *AcademicGradeLevel) error
+	SoftDeleteAcademicGradeLevel(ctx context.Context, id uuid.UUID) error
+	PermanentDeleteAcademicGradeLevel(ctx context.Context, id uuid.UUID) error
+	ListAcademicGradeLevels(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]AcademicGradeLevel, int64, error)
+	ListAcademicGradeLevelsByAcademicLevel(ctx context.Context, academicLevelID uuid.UUID) ([]AcademicGradeLevel, error)
+
+	// Academic Terms
+	CreateAcademicTerm(ctx context.Context, term *AcademicTerm) error
+	GetAcademicTermByID(ctx context.Context, id uuid.UUID) (*AcademicTerm, error)
+	UpdateAcademicTerm(ctx context.Context, term *AcademicTerm) error
+	SoftDeleteAcademicTerm(ctx context.Context, id uuid.UUID) error
+	ListAcademicTermsByAcademicYear(ctx context.Context, academicYearID uuid.UUID) ([]AcademicTerm, error)
+
+	// Learner Academic Enrollments
+	CreateLearnerAcademicEnrollment(ctx context.Context, enrollment *LearnerAcademicEnrollment) error
+	GetLearnerAcademicEnrollmentByID(ctx context.Context, id uuid.UUID) (*LearnerAcademicEnrollment, error)
+	GetLearnerAcademicEnrollmentByLearnerAndYear(ctx context.Context, learnerID, academicYearID uuid.UUID) (*LearnerAcademicEnrollment, error)
+	UpdateLearnerAcademicEnrollment(ctx context.Context, enrollment *LearnerAcademicEnrollment) error
+	SoftDeleteLearnerAcademicEnrollment(ctx context.Context, id uuid.UUID) error
+	ListLearnerAcademicEnrollments(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]LearnerAcademicEnrollment, int64, error)
+	ListLearnerAcademicEnrollmentsByLearner(ctx context.Context, learnerID uuid.UUID) ([]LearnerAcademicEnrollment, error)
+	PromoteLearnerAcademicEnrollment(ctx context.Context, enrollmentID uuid.UUID, promotedToGradeLevelID uuid.UUID) error
+
+	// Academic Course Enrollments
+	CreateAcademicCourseEnrollment(ctx context.Context, enrollment *AcademicCourseEnrollment) error
+	GetAcademicCourseEnrollmentByID(ctx context.Context, id uuid.UUID) (*AcademicCourseEnrollment, error)
+	GetAcademicCourseEnrollmentByLearnerEnrollmentAndCourse(ctx context.Context, learnerAcademicEnrollmentID, courseID uuid.UUID) (*AcademicCourseEnrollment, error)
+	UpdateAcademicCourseEnrollment(ctx context.Context, enrollment *AcademicCourseEnrollment) error
+	SoftDeleteAcademicCourseEnrollment(ctx context.Context, id uuid.UUID) error
+	ListAcademicCourseEnrollments(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]AcademicCourseEnrollment, int64, error)
+	ListAcademicCourseEnrollmentsByLearnerEnrollment(ctx context.Context, learnerAcademicEnrollmentID uuid.UUID) ([]AcademicCourseEnrollment, error)
+	GetPublishedAcademicCourseVersion(ctx context.Context, courseID uuid.UUID) (*AcademicCourseVersion, error)
+
+	// Academic Subjects
+	CreateAcademicSubject(ctx context.Context, subject *AcademicSubject) error
+	GetAcademicSubjectByID(ctx context.Context, id uuid.UUID) (*AcademicSubject, error)
+	GetAcademicSubjectByCode(ctx context.Context, code string) (*AcademicSubject, error)
+	UpdateAcademicSubject(ctx context.Context, subject *AcademicSubject) error
+	SoftDeleteAcademicSubject(ctx context.Context, id uuid.UUID) error
+	ListAcademicSubjects(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]AcademicSubject, int64, error)
+
+	// Academic Subject Grade Levels
+	CreateAcademicSubjectGradeLevel(ctx context.Context, sgl *AcademicSubjectGradeLevel) error
+	GetAcademicSubjectGradeLevelByID(ctx context.Context, id uuid.UUID) (*AcademicSubjectGradeLevel, error)
+	GetAcademicSubjectGradeLevelBySubjectAndGrade(ctx context.Context, subjectID, gradeLevelID uuid.UUID) (*AcademicSubjectGradeLevel, error)
+	UpdateAcademicSubjectGradeLevel(ctx context.Context, sgl *AcademicSubjectGradeLevel) error
+	SoftDeleteAcademicSubjectGradeLevel(ctx context.Context, id uuid.UUID) error
+	ListAcademicSubjectGradeLevels(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]AcademicSubjectGradeLevel, int64, error)
+	ListAcademicSubjectGradeLevelsBySubject(ctx context.Context, subjectID uuid.UUID) ([]AcademicSubjectGradeLevel, error)
+	ListAcademicSubjectGradeLevelsByGradeLevel(ctx context.Context, gradeLevelID uuid.UUID) ([]AcademicSubjectGradeLevel, error)
+
+	// Academic Courses
+	CreateAcademicCourse(ctx context.Context, course *AcademicCourse) error
+	GetAcademicCourseByID(ctx context.Context, id uuid.UUID) (*AcademicCourse, error)
+	GetAcademicCourseByCode(ctx context.Context, code string) (*AcademicCourse, error)
+	UpdateAcademicCourse(ctx context.Context, course *AcademicCourse) error
+	SoftDeleteAcademicCourse(ctx context.Context, id uuid.UUID) error
+	ListAcademicCourses(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]AcademicCourse, int64, error)
+	ListAcademicCoursesBySubjectGradeLevel(ctx context.Context, subjectGradeLevelID uuid.UUID) ([]AcademicCourse, error)
+
+	// Academic Course Versions
+	CreateAcademicCourseVersion(ctx context.Context, version *AcademicCourseVersion) error
+	GetAcademicCourseVersionByID(ctx context.Context, id uuid.UUID) (*AcademicCourseVersion, error)
+	GetAcademicCourseVersionByCourseAndNumber(ctx context.Context, courseID uuid.UUID, versionNumber int) (*AcademicCourseVersion, error)
+	GetPublishedCourseVersionByCourse(ctx context.Context, courseID uuid.UUID) (*AcademicCourseVersion, error)
+	UpdateAcademicCourseVersion(ctx context.Context, version *AcademicCourseVersion) error
+	SoftDeleteAcademicCourseVersion(ctx context.Context, id uuid.UUID) error
+	ListAcademicCourseVersions(ctx context.Context, courseID uuid.UUID) ([]AcademicCourseVersion, error)
+	PublishAcademicCourseVersion(ctx context.Context, versionID uuid.UUID, publishedAt time.Time) error
+	RetireAcademicCourseVersion(ctx context.Context, versionID uuid.UUID) error
+
+	// Academic Course Topics
+	CreateAcademicCourseTopic(ctx context.Context, topic *AcademicCourseTopic) error
+	GetAcademicCourseTopicByID(ctx context.Context, id uuid.UUID) (*AcademicCourseTopic, error)
+	UpdateAcademicCourseTopic(ctx context.Context, topic *AcademicCourseTopic) error
+	SoftDeleteAcademicCourseTopic(ctx context.Context, id uuid.UUID) error
+	ListAcademicCourseTopicsByCourseVersion(ctx context.Context, courseVersionID uuid.UUID) ([]AcademicCourseTopic, error)
+	ReorderAcademicCourseTopics(ctx context.Context, courseVersionID uuid.UUID, topicIDs []uuid.UUID) error
+
+	// Academic Course Lessons
+	CreateAcademicCourseLesson(ctx context.Context, lesson *AcademicCourseLesson) error
+	GetAcademicCourseLessonByID(ctx context.Context, id uuid.UUID) (*AcademicCourseLesson, error)
+	GetAcademicCourseLessonWithContent(ctx context.Context, id uuid.UUID) (*AcademicCourseLesson, error)
+	UpdateAcademicCourseLesson(ctx context.Context, lesson *AcademicCourseLesson) error
+	SoftDeleteAcademicCourseLesson(ctx context.Context, id uuid.UUID) error
+	ListAcademicCourseLessonsByTopic(ctx context.Context, topicID uuid.UUID) ([]AcademicCourseLesson, error)
+	ListAcademicCourseLessonsByCourseVersion(ctx context.Context, courseVersionID uuid.UUID) ([]AcademicCourseLesson, error)
+	ReorderAcademicCourseLessons(ctx context.Context, topicID uuid.UUID, lessonIDs []uuid.UUID) error
+
+	// Academic Course Lesson Contents
+	CreateAcademicCourseLessonContent(ctx context.Context, content *AcademicCourseLessonContent) error
+	GetAcademicCourseLessonContent(ctx context.Context, lessonID uuid.UUID) (*AcademicCourseLessonContent, error)
+	UpdateAcademicCourseLessonContent(ctx context.Context, content *AcademicCourseLessonContent) error
+	SoftDeleteAcademicCourseLessonContent(ctx context.Context, lessonID uuid.UUID) error
+
+	// Academic Course Resources
+	CreateAcademicCourseResource(ctx context.Context, resource *AcademicCourseResource) error
+	GetAcademicCourseResourceByID(ctx context.Context, id uuid.UUID) (*AcademicCourseResource, error)
+	UpdateAcademicCourseResource(ctx context.Context, resource *AcademicCourseResource) error
+	SoftDeleteAcademicCourseResource(ctx context.Context, id uuid.UUID) error
+	ListAcademicCourseResources(ctx context.Context, courseVersionID uuid.UUID, topicID, lessonID *uuid.UUID) ([]AcademicCourseResource, error)
+
+	// Academic Media Assets
+	CreateAcademicMediaAsset(ctx context.Context, asset *AcademicMediaAsset) error
+	GetAcademicMediaAssetByID(ctx context.Context, id uuid.UUID) (*AcademicMediaAsset, error)
+	SoftDeleteAcademicMediaAsset(ctx context.Context, id uuid.UUID) error
+
+	// Academic Course Assessments
+	CreateAcademicCourseAssessment(ctx context.Context, assessment *AcademicCourseAssessment) error
+	GetAcademicCourseAssessmentByID(ctx context.Context, id uuid.UUID) (*AcademicCourseAssessment, error)
+	UpdateAcademicCourseAssessment(ctx context.Context, assessment *AcademicCourseAssessment) error
+	SoftDeleteAcademicCourseAssessment(ctx context.Context, id uuid.UUID) error
+	ListAcademicCourseAssessments(ctx context.Context, courseVersionID uuid.UUID, topicID, lessonID *uuid.UUID) ([]AcademicCourseAssessment, error)
+
+	// Academic Course Questions
+	CreateAcademicCourseQuestion(ctx context.Context, question *AcademicCourseQuestion) error
+	GetAcademicCourseQuestionByID(ctx context.Context, id uuid.UUID) (*AcademicCourseQuestion, error)
+	UpdateAcademicCourseQuestion(ctx context.Context, question *AcademicCourseQuestion) error
+	SoftDeleteAcademicCourseQuestion(ctx context.Context, id uuid.UUID) error
+	ListAcademicCourseQuestions(ctx context.Context, courseVersionID uuid.UUID) ([]AcademicCourseQuestion, error)
+
+	// Academic Course Question Options
+	CreateAcademicCourseQuestionOption(ctx context.Context, option *AcademicCourseQuestionOption) error
+	GetAcademicCourseQuestionOptionByID(ctx context.Context, id uuid.UUID) (*AcademicCourseQuestionOption, error)
+	UpdateAcademicCourseQuestionOption(ctx context.Context, option *AcademicCourseQuestionOption) error
+	SoftDeleteAcademicCourseQuestionOption(ctx context.Context, id uuid.UUID) error
+	ListAcademicCourseQuestionOptionsByQuestion(ctx context.Context, questionID uuid.UUID) ([]AcademicCourseQuestionOption, error)
+
+	// Academic Assessment Questions
+	CreateAcademicAssessmentQuestion(ctx context.Context, aq *AcademicAssessmentQuestion) error
+	GetAcademicAssessmentQuestionByID(ctx context.Context, id uuid.UUID) (*AcademicAssessmentQuestion, error)
+	UpdateAcademicAssessmentQuestion(ctx context.Context, aq *AcademicAssessmentQuestion) error
+	SoftDeleteAcademicAssessmentQuestion(ctx context.Context, id uuid.UUID) error
+	ListAcademicAssessmentQuestionsByAssessment(ctx context.Context, assessmentID uuid.UUID) ([]AcademicAssessmentQuestion, error)
 }
 
 // DuplicateActiveEnrollment is one (course, learner) pair with more than
 // one active enrollment — the rows migration 000026 cleans up.
 type DuplicateActiveEnrollment struct {
-	CourseID   uuid.UUID
-	LearnerID  uuid.UUID
+	CourseID    uuid.UUID
+	LearnerID   uuid.UUID
 	ActiveCount int
 	// EnrollmentIDs lists the active enrollment IDs, oldest first; the
 	// first is retained by the migration, the rest are withdrawn.

@@ -95,7 +95,7 @@ func (r *GormCourseRepository) GetCourseByID(ctx context.Context, id uuid.UUID) 
 	// subquery counts current students (active + completed enrollments).
 	err := r.dbFromCtx(ctx).
 		Table("courses c").
-		Select("c.*, u.full_name as educator_name, i.name as institution_name, " +
+		Select("c.*, u.full_name as educator_name, i.name as institution_name, "+
 			"(SELECT COUNT(*) FROM enrollments e WHERE e.course_id = c.id AND e.deleted_at IS NULL AND e.status IN ('active', 'completed')) AS students_count").
 		Joins("LEFT JOIN users u ON u.id = c.educator_id").
 		Joins("LEFT JOIN institutions i ON i.id = c.institution_id").
@@ -115,7 +115,7 @@ func (r *GormCourseRepository) GetCourseBySlug(ctx context.Context, slug string)
 	var course domain.Course
 	err := r.dbFromCtx(ctx).
 		Table("courses c").
-		Select("c.*, u.full_name as educator_name, i.name as institution_name, " +
+		Select("c.*, u.full_name as educator_name, i.name as institution_name, "+
 			"(SELECT COUNT(*) FROM enrollments e WHERE e.course_id = c.id AND e.deleted_at IS NULL AND e.status IN ('active', 'completed')) AS students_count").
 		Joins("LEFT JOIN users u ON u.id = c.educator_id").
 		Joins("LEFT JOIN institutions i ON i.id = c.institution_id").
@@ -355,9 +355,9 @@ func (r *GormCourseRepository) ListCourseStudents(ctx context.Context, courseID 
 	var students []domain.CourseStudent
 	err := r.dbFromCtx(ctx).
 		Table("enrollments e").
-		Select("e.id AS enrollment_id, e.learner_id AS learner_id, " +
-			"COALESCE(u.full_name, '') AS learner_name, e.status AS status, " +
-			"e.enrolled_at AS enrolled_at, e.completed_at AS completed_at, " +
+		Select("e.id AS enrollment_id, e.learner_id AS learner_id, "+
+			"COALESCE(u.full_name, '') AS learner_name, e.status AS status, "+
+			"e.enrolled_at AS enrolled_at, e.completed_at AS completed_at, "+
 			"e.progress AS progress").
 		Joins("LEFT JOIN users u ON u.id = e.learner_id").
 		Where("e.deleted_at IS NULL AND e.course_id = ?", courseID).
@@ -464,8 +464,8 @@ func (r *GormCourseRepository) ListReviewsByUser(ctx context.Context, userID uui
 	var reviews []domain.UserCourseReview
 	err := r.dbFromCtx(ctx).
 		Table("course_reviews r").
-		Select("r.id AS id, r.course_id AS course_id, COALESCE(c.title, '') AS course_title, " +
-			"r.rating AS rating, r.title AS title, r.comment AS comment, " +
+		Select("r.id AS id, r.course_id AS course_id, COALESCE(c.title, '') AS course_title, "+
+			"r.rating AS rating, r.title AS title, r.comment AS comment, "+
 			"r.created_at AS created_at, r.updated_at AS updated_at").
 		Joins("LEFT JOIN courses c ON c.id = r.course_id").
 		Where("r.deleted_at IS NULL AND r.user_id = ?", userID).
@@ -1140,4 +1140,1163 @@ func (r *GormCourseRepository) ListPendingStorageUploadsOlderThan(ctx context.Co
 
 func (r *GormCourseRepository) DeleteStorageUpload(ctx context.Context, id uuid.UUID) error {
 	return r.dbFromCtx(ctx).Delete(&domain.StorageUpload{}, "id = ?", id).Error
+}
+
+// ============================================================================
+// Academic Years
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicYear(ctx context.Context, year *domain.AcademicYear) error {
+	return r.dbFromCtx(ctx).Create(year).Error
+}
+
+func (r *GormCourseRepository) GetAcademicYearByID(ctx context.Context, id uuid.UUID) (*domain.AcademicYear, error) {
+	var year domain.AcademicYear
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&year, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &year, nil
+}
+
+func (r *GormCourseRepository) GetCurrentAcademicYear(ctx context.Context) (*domain.AcademicYear, error) {
+	var year domain.AcademicYear
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND is_current = TRUE").First(&year).Error
+	if err != nil {
+		return nil, err
+	}
+	return &year, nil
+}
+
+func (r *GormCourseRepository) UpdateAcademicYear(ctx context.Context, year *domain.AcademicYear) error {
+	return r.dbFromCtx(ctx).Save(year).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicYear(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicYear{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListAcademicYears(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.AcademicYear, int64, error) {
+	var years []domain.AcademicYear
+	var total int64
+
+	q := r.dbFromCtx(ctx).Model(&domain.AcademicYear{}).Where("deleted_at IS NULL")
+	for k, v := range filters {
+		switch k {
+		case "status":
+			q = q.Where("status = ?", v)
+		case "is_current":
+			if v.(bool) {
+				q = q.Where("is_current = TRUE")
+			}
+		case "search":
+			searchPattern := "%" + v.(string) + "%"
+			q = q.Where("LOWER(name) LIKE LOWER(?)", searchPattern)
+		default:
+			q = q.Where(k+" = ?", v)
+		}
+	}
+
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := q.Offset(offset).Limit(limit).Order("start_date DESC").Find(&years).Error; err != nil {
+		return nil, 0, err
+	}
+	return years, total, nil
+}
+
+// ============================================================================
+// Academic Terms
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicTerm(ctx context.Context, term *domain.AcademicTerm) error {
+	return r.dbFromCtx(ctx).Create(term).Error
+}
+
+func (r *GormCourseRepository) GetAcademicTermByID(ctx context.Context, id uuid.UUID) (*domain.AcademicTerm, error) {
+	var term domain.AcademicTerm
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&term, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &term, nil
+}
+
+func (r *GormCourseRepository) UpdateAcademicTerm(ctx context.Context, term *domain.AcademicTerm) error {
+	return r.dbFromCtx(ctx).Save(term).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicTerm(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicTerm{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListAcademicTermsByAcademicYear(ctx context.Context, academicYearID uuid.UUID) ([]domain.AcademicTerm, error) {
+	var terms []domain.AcademicTerm
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND academic_year_id = ?", academicYearID).Order("sequence_number ASC").Find(&terms).Error
+	return terms, err
+}
+
+// ============================================================================
+// Learner Academic Enrollments
+// ============================================================================
+
+func (r *GormCourseRepository) CreateLearnerAcademicEnrollment(ctx context.Context, enrollment *domain.LearnerAcademicEnrollment) error {
+	return r.dbFromCtx(ctx).Create(enrollment).Error
+}
+
+func (r *GormCourseRepository) GetLearnerAcademicEnrollmentByID(ctx context.Context, id uuid.UUID) (*domain.LearnerAcademicEnrollment, error) {
+	var enrollment domain.LearnerAcademicEnrollment
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&enrollment, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &enrollment, nil
+}
+
+func (r *GormCourseRepository) GetLearnerAcademicEnrollmentByLearnerAndYear(ctx context.Context, learnerID, academicYearID uuid.UUID) (*domain.LearnerAcademicEnrollment, error) {
+	var enrollment domain.LearnerAcademicEnrollment
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND learner_id = ? AND academic_year_id = ?", learnerID, academicYearID).First(&enrollment).Error
+	if err != nil {
+		return nil, err
+	}
+	return &enrollment, nil
+}
+
+func (r *GormCourseRepository) UpdateLearnerAcademicEnrollment(ctx context.Context, enrollment *domain.LearnerAcademicEnrollment) error {
+	return r.dbFromCtx(ctx).Save(enrollment).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteLearnerAcademicEnrollment(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.LearnerAcademicEnrollment{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListLearnerAcademicEnrollments(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.LearnerAcademicEnrollment, int64, error) {
+	var enrollments []domain.LearnerAcademicEnrollment
+	var total int64
+
+	q := r.dbFromCtx(ctx).Model(&domain.LearnerAcademicEnrollment{}).Where("deleted_at IS NULL")
+	for k, v := range filters {
+		switch k {
+		case "learner_id":
+			q = q.Where("learner_id = ?", v)
+		case "academic_year_id":
+			q = q.Where("academic_year_id = ?", v)
+		case "program_id":
+			q = q.Where("program_id = ?", v)
+		case "academic_grade_level_id":
+			q = q.Where("academic_grade_level_id = ?", v)
+		case "status":
+			q = q.Where("status = ?", v)
+		default:
+			q = q.Where(k+" = ?", v)
+		}
+	}
+
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := q.Offset(offset).Limit(limit).Order("created_at DESC").Find(&enrollments).Error; err != nil {
+		return nil, 0, err
+	}
+	return enrollments, total, nil
+}
+
+func (r *GormCourseRepository) ListLearnerAcademicEnrollmentsByLearner(ctx context.Context, learnerID uuid.UUID) ([]domain.LearnerAcademicEnrollment, error) {
+	var enrollments []domain.LearnerAcademicEnrollment
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND learner_id = ?", learnerID).Order("created_at DESC").Find(&enrollments).Error
+	return enrollments, err
+}
+
+func (r *GormCourseRepository) PromoteLearnerAcademicEnrollment(ctx context.Context, enrollmentID uuid.UUID, promotedToGradeLevelID uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.LearnerAcademicEnrollment{}).
+		Where("id = ? AND deleted_at IS NULL", enrollmentID).
+		Updates(map[string]interface{}{
+			"status":     domain.LearnerAcademicEnrollmentStatusPromoted,
+			"updated_at": time.Now(),
+		}).Error
+}
+
+// ============================================================================
+// Academic Course Enrollments
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicCourseEnrollment(ctx context.Context, enrollment *domain.AcademicCourseEnrollment) error {
+	return r.dbFromCtx(ctx).Create(enrollment).Error
+}
+
+func (r *GormCourseRepository) GetAcademicCourseEnrollmentByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseEnrollment, error) {
+	var enrollment domain.AcademicCourseEnrollment
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&enrollment, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &enrollment, nil
+}
+
+func (r *GormCourseRepository) GetAcademicCourseEnrollmentByLearnerEnrollmentAndCourse(ctx context.Context, learnerAcademicEnrollmentID, courseID uuid.UUID) (*domain.AcademicCourseEnrollment, error) {
+	var enrollment domain.AcademicCourseEnrollment
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND learner_academic_enrollment_id = ? AND course_id = ?", learnerAcademicEnrollmentID, courseID).First(&enrollment).Error
+	if err != nil {
+		return nil, err
+	}
+	return &enrollment, nil
+}
+
+func (r *GormCourseRepository) UpdateAcademicCourseEnrollment(ctx context.Context, enrollment *domain.AcademicCourseEnrollment) error {
+	return r.dbFromCtx(ctx).Save(enrollment).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicCourseEnrollment(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicCourseEnrollment{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListAcademicCourseEnrollments(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.AcademicCourseEnrollment, int64, error) {
+	var enrollments []domain.AcademicCourseEnrollment
+	var total int64
+
+	q := r.dbFromCtx(ctx).Model(&domain.AcademicCourseEnrollment{}).Where("deleted_at IS NULL")
+	for k, v := range filters {
+		switch k {
+		case "learner_academic_enrollment_id":
+			q = q.Where("learner_academic_enrollment_id = ?", v)
+		case "course_id":
+			q = q.Where("course_id = ?", v)
+		case "course_version_id":
+			q = q.Where("course_version_id = ?", v)
+		case "status":
+			q = q.Where("status = ?", v)
+		default:
+			q = q.Where(k+" = ?", v)
+		}
+	}
+
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := q.Offset(offset).Limit(limit).Order("enrolled_at DESC").Find(&enrollments).Error; err != nil {
+		return nil, 0, err
+	}
+	return enrollments, total, nil
+}
+
+func (r *GormCourseRepository) ListAcademicCourseEnrollmentsByLearnerEnrollment(ctx context.Context, learnerAcademicEnrollmentID uuid.UUID) ([]domain.AcademicCourseEnrollment, error) {
+	var enrollments []domain.AcademicCourseEnrollment
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND learner_academic_enrollment_id = ?", learnerAcademicEnrollmentID).Order("enrolled_at DESC").Find(&enrollments).Error
+	return enrollments, err
+}
+
+func (r *GormCourseRepository) GetPublishedAcademicCourseVersion(ctx context.Context, courseID uuid.UUID) (*domain.AcademicCourseVersion, error) {
+	var version domain.AcademicCourseVersion
+	err := r.dbFromCtx(ctx).
+		Where("course_id = ? AND status = ? AND deleted_at IS NULL", courseID, domain.AcademicCourseVersionStatusPublished).
+		First(&version).Error
+	if err != nil {
+		return nil, err
+	}
+	return &version, nil
+}
+
+// ============================================================================
+// Academic Subjects
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicSubject(ctx context.Context, subject *domain.AcademicSubject) error {
+	return r.dbFromCtx(ctx).Create(subject).Error
+}
+
+func (r *GormCourseRepository) GetAcademicSubjectByID(ctx context.Context, id uuid.UUID) (*domain.AcademicSubject, error) {
+	var subject domain.AcademicSubject
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&subject, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &subject, nil
+}
+
+func (r *GormCourseRepository) GetAcademicSubjectByCode(ctx context.Context, code string) (*domain.AcademicSubject, error) {
+	var subject domain.AcademicSubject
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND LOWER(code) = LOWER(?)", code).First(&subject).Error
+	if err != nil {
+		return nil, err
+	}
+	return &subject, nil
+}
+
+func (r *GormCourseRepository) UpdateAcademicSubject(ctx context.Context, subject *domain.AcademicSubject) error {
+	return r.dbFromCtx(ctx).Save(subject).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicSubject(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicSubject{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListAcademicSubjects(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.AcademicSubject, int64, error) {
+	var subjects []domain.AcademicSubject
+	var total int64
+
+	q := r.dbFromCtx(ctx).Model(&domain.AcademicSubject{}).Where("deleted_at IS NULL")
+	for k, v := range filters {
+		switch k {
+		case "status":
+			q = q.Where("status = ?", v)
+		case "search":
+			searchPattern := "%" + v.(string) + "%"
+			q = q.Where("(LOWER(name) LIKE LOWER(?) OR LOWER(code) LIKE LOWER(?))", searchPattern, searchPattern)
+		default:
+			q = q.Where(k+" = ?", v)
+		}
+	}
+
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := q.Offset(offset).Limit(limit).Order("display_order ASC, name ASC").Find(&subjects).Error; err != nil {
+		return nil, 0, err
+	}
+	return subjects, total, nil
+}
+
+// ============================================================================
+// Academic Subject Grade Levels
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicSubjectGradeLevel(ctx context.Context, sgl *domain.AcademicSubjectGradeLevel) error {
+	return r.dbFromCtx(ctx).Create(sgl).Error
+}
+
+func (r *GormCourseRepository) GetAcademicSubjectGradeLevelByID(ctx context.Context, id uuid.UUID) (*domain.AcademicSubjectGradeLevel, error) {
+	var sgl domain.AcademicSubjectGradeLevel
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&sgl, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &sgl, nil
+}
+
+func (r *GormCourseRepository) GetAcademicSubjectGradeLevelBySubjectAndGrade(ctx context.Context, subjectID, academicGradeLevelID uuid.UUID) (*domain.AcademicSubjectGradeLevel, error) {
+	var sgl domain.AcademicSubjectGradeLevel
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND subject_id = ? AND grade_level_id = ?", subjectID, academicGradeLevelID).First(&sgl).Error
+	if err != nil {
+		return nil, err
+	}
+	return &sgl, nil
+}
+
+func (r *GormCourseRepository) UpdateAcademicSubjectGradeLevel(ctx context.Context, sgl *domain.AcademicSubjectGradeLevel) error {
+	return r.dbFromCtx(ctx).Save(sgl).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicSubjectGradeLevel(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicSubjectGradeLevel{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListAcademicSubjectGradeLevels(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.AcademicSubjectGradeLevel, int64, error) {
+	var sgls []domain.AcademicSubjectGradeLevel
+	var total int64
+
+	q := r.dbFromCtx(ctx).Model(&domain.AcademicSubjectGradeLevel{}).Where("deleted_at IS NULL")
+	for k, v := range filters {
+		switch k {
+		case "subject_id":
+			q = q.Where("subject_id = ?", v)
+		case "grade_level_id":
+			q = q.Where("grade_level_id = ?", v)
+		case "status":
+			q = q.Where("status = ?", v)
+		case "search":
+			searchPattern := "%" + v.(string) + "%"
+			q = q.Where("LOWER(code) LIKE LOWER(?)", searchPattern)
+		default:
+			q = q.Where(k+" = ?", v)
+		}
+	}
+
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := q.Offset(offset).Limit(limit).Order("code ASC").Find(&sgls).Error; err != nil {
+		return nil, 0, err
+	}
+	return sgls, total, nil
+}
+
+func (r *GormCourseRepository) ListAcademicSubjectGradeLevelsBySubject(ctx context.Context, subjectID uuid.UUID) ([]domain.AcademicSubjectGradeLevel, error) {
+	var sgls []domain.AcademicSubjectGradeLevel
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND subject_id = ?", subjectID).Order("code ASC").Find(&sgls).Error
+	return sgls, err
+}
+
+func (r *GormCourseRepository) ListAcademicSubjectGradeLevelsByGradeLevel(ctx context.Context, academicGradeLevelID uuid.UUID) ([]domain.AcademicSubjectGradeLevel, error) {
+	var sgls []domain.AcademicSubjectGradeLevel
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND grade_level_id = ?", academicGradeLevelID).Order("code ASC").Find(&sgls).Error
+	return sgls, err
+}
+
+// ============================================================================
+// Academic Courses
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicCourse(ctx context.Context, course *domain.AcademicCourse) error {
+	return r.dbFromCtx(ctx).Create(course).Error
+}
+
+func (r *GormCourseRepository) GetAcademicCourseByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourse, error) {
+	var course domain.AcademicCourse
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").
+		Preload("SubjectGradeLevel").
+		Preload("SubjectGradeLevel.Subject").
+		Preload("SubjectGradeLevel.AcademicGradeLevel").
+		First(&course, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &course, nil
+}
+
+func (r *GormCourseRepository) GetAcademicCourseByCode(ctx context.Context, code string) (*domain.AcademicCourse, error) {
+	var course domain.AcademicCourse
+	err := r.dbFromCtx(ctx).
+		Preload("SubjectGradeLevel").
+		Preload("SubjectGradeLevel.Subject").
+		Preload("SubjectGradeLevel.AcademicGradeLevel").
+		Joins("JOIN academic_subject_grade_levels sgl ON academic_courses.subject_grade_level_id = sgl.id").
+		Where("deleted_at IS NULL AND LOWER(sgl.code) = LOWER(?)", code).
+		First(&course).Error
+	if err != nil {
+		return nil, err
+	}
+	return &course, nil
+}
+
+func (r *GormCourseRepository) UpdateAcademicCourse(ctx context.Context, course *domain.AcademicCourse) error {
+	return r.dbFromCtx(ctx).Save(course).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicCourse(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicCourse{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListAcademicCourses(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.AcademicCourse, int64, error) {
+	var courses []domain.AcademicCourse
+	var total int64
+
+	q := r.dbFromCtx(ctx).Model(&domain.AcademicCourse{}).Where("deleted_at IS NULL").Preload("SubjectGradeLevel").Preload("SubjectGradeLevel.Subject").Preload("SubjectGradeLevel.AcademicGradeLevel")
+	for k, v := range filters {
+		switch k {
+		case "subject_grade_level_id":
+			q = q.Where("subject_grade_level_id = ?", v)
+		case "status":
+			q = q.Where("status = ?", v)
+		case "search":
+			searchPattern := "%" + v.(string) + "%"
+			// Search in academic courses JOIN academic_subject_grade_levels and academic_subjects/academic_grade_levels
+			q = q.Joins("JOIN academic_subject_grade_levels sgl ON academic_courses.subject_grade_level_id = sgl.id").
+				Where("(LOWER(sgl.code) LIKE LOWER(?) OR LOWER(sgl.code) LIKE LOWER(?) OR LOWER(sgl.id) LIKE LOWER(?) )", searchPattern, searchPattern, searchPattern)
+		default:
+			q = q.Where(k+" = ?", v)
+		}
+	}
+
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := q.Offset(offset).Limit(limit).Order("created_at DESC").Find(&courses).Error; err != nil {
+		return nil, 0, err
+	}
+	return courses, total, nil
+}
+
+func (r *GormCourseRepository) ListAcademicCoursesBySubjectGradeLevel(ctx context.Context, subjectGradeLevelID uuid.UUID) ([]domain.AcademicCourse, error) {
+	var courses []domain.AcademicCourse
+	err := r.dbFromCtx(ctx).
+		Where("deleted_at IS NULL AND subject_grade_level_id = ?", subjectGradeLevelID).
+		Preload("SubjectGradeLevel").
+		Preload("SubjectGradeLevel.Subject").
+		Preload("SubjectGradeLevel.AcademicGradeLevel").
+		Order("created_at DESC").Find(&courses).Error
+	return courses, err
+}
+
+// ============================================================================
+// Academic Course Versions
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicCourseVersion(ctx context.Context, version *domain.AcademicCourseVersion) error {
+	return r.dbFromCtx(ctx).Create(version).Error
+}
+
+func (r *GormCourseRepository) GetAcademicCourseVersionByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseVersion, error) {
+	var version domain.AcademicCourseVersion
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&version, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &version, nil
+}
+
+func (r *GormCourseRepository) GetAcademicCourseVersionByCourseAndNumber(ctx context.Context, courseID uuid.UUID, versionNumber int) (*domain.AcademicCourseVersion, error) {
+	var version domain.AcademicCourseVersion
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_id = ? AND version_number = ?", courseID, versionNumber).First(&version).Error
+	if err != nil {
+		return nil, err
+	}
+	return &version, nil
+}
+
+func (r *GormCourseRepository) GetPublishedCourseVersionByCourse(ctx context.Context, courseID uuid.UUID) (*domain.AcademicCourseVersion, error) {
+	var version domain.AcademicCourseVersion
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_id = ? AND status = ?", courseID, domain.AcademicCourseVersionStatusPublished).First(&version).Error
+	if err != nil {
+		return nil, err
+	}
+	return &version, nil
+}
+
+func (r *GormCourseRepository) UpdateAcademicCourseVersion(ctx context.Context, version *domain.AcademicCourseVersion) error {
+	return r.dbFromCtx(ctx).Save(version).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicCourseVersion(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicCourseVersion{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListAcademicCourseVersions(ctx context.Context, courseID uuid.UUID) ([]domain.AcademicCourseVersion, error) {
+	var versions []domain.AcademicCourseVersion
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_id = ?", courseID).Order("version_number DESC").Find(&versions).Error
+	return versions, err
+}
+
+func (r *GormCourseRepository) PublishAcademicCourseVersion(ctx context.Context, versionID uuid.UUID, publishedAt time.Time) error {
+	return r.dbFromCtx(ctx).Transaction(func(tx *gorm.DB) error {
+		// First, retire any existing published version for the same course
+		var version domain.AcademicCourseVersion
+		if err := tx.Where("id = ? AND deleted_at IS NULL", versionID).First(&version).Error; err != nil {
+			return err
+		}
+
+		// Retire existing published version
+		if err := tx.Model(&domain.AcademicCourseVersion{}).
+			Where("course_id = ? AND status = ? AND deleted_at IS NULL AND id != ?", version.CourseID, domain.AcademicCourseVersionStatusPublished, versionID).
+			Updates(map[string]interface{}{
+				"status":     domain.AcademicCourseVersionStatusRetired,
+				"updated_at": time.Now(),
+			}).Error; err != nil {
+			return err
+		}
+
+		// Publish the new version
+		return tx.Model(&domain.AcademicCourseVersion{}).
+			Where("id = ? AND deleted_at IS NULL", versionID).
+			Updates(map[string]interface{}{
+				"status":       domain.AcademicCourseVersionStatusPublished,
+				"published_at": publishedAt,
+				"updated_at":   time.Now(),
+			}).Error
+	})
+}
+
+func (r *GormCourseRepository) RetireAcademicCourseVersion(ctx context.Context, versionID uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicCourseVersion{}).
+		Where("id = ? AND deleted_at IS NULL", versionID).
+		Updates(map[string]interface{}{
+			"status":     domain.AcademicCourseVersionStatusRetired,
+			"updated_at": time.Now(),
+		}).Error
+}
+
+// ============================================================================
+// Academic Course Topics
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicCourseTopic(ctx context.Context, topic *domain.AcademicCourseTopic) error {
+	return r.dbFromCtx(ctx).Create(topic).Error
+}
+
+func (r *GormCourseRepository) GetAcademicCourseTopicByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseTopic, error) {
+	var topic domain.AcademicCourseTopic
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&topic, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &topic, nil
+}
+
+func (r *GormCourseRepository) UpdateAcademicCourseTopic(ctx context.Context, topic *domain.AcademicCourseTopic) error {
+	return r.dbFromCtx(ctx).Save(topic).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicCourseTopic(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicCourseTopic{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListAcademicCourseTopicsByCourseVersion(ctx context.Context, courseVersionID uuid.UUID) ([]domain.AcademicCourseTopic, error) {
+	var topics []domain.AcademicCourseTopic
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_version_id = ?", courseVersionID).Order("sequence_number ASC").Find(&topics).Error
+	return topics, err
+}
+
+func (r *GormCourseRepository) ReorderAcademicCourseTopics(ctx context.Context, courseVersionID uuid.UUID, topicIDs []uuid.UUID) error {
+	return r.dbFromCtx(ctx).Transaction(func(tx *gorm.DB) error {
+		for i, topicID := range topicIDs {
+			if err := tx.Model(&domain.AcademicCourseTopic{}).
+				Where("id = ? AND course_version_id = ? AND deleted_at IS NULL", topicID, courseVersionID).
+				Update("sequence_number", i+1).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// ============================================================================
+// Academic Course Lessons
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicCourseLesson(ctx context.Context, lesson *domain.AcademicCourseLesson) error {
+	return r.dbFromCtx(ctx).Create(lesson).Error
+}
+
+func (r *GormCourseRepository) GetAcademicCourseLessonByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseLesson, error) {
+	var lesson domain.AcademicCourseLesson
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&lesson, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &lesson, nil
+}
+
+func (r *GormCourseRepository) GetAcademicCourseLessonWithContent(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseLesson, error) {
+	var lesson domain.AcademicCourseLesson
+	err := r.dbFromCtx(ctx).
+		Preload("Contents").
+		Preload("Resources").
+		Preload("Assessments").
+		Where("deleted_at IS NULL").
+		First(&lesson, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &lesson, nil
+}
+
+func (r *GormCourseRepository) UpdateAcademicCourseLesson(ctx context.Context, lesson *domain.AcademicCourseLesson) error {
+	return r.dbFromCtx(ctx).Save(lesson).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicCourseLesson(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicCourseLesson{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListAcademicCourseLessonsByTopic(ctx context.Context, topicID uuid.UUID) ([]domain.AcademicCourseLesson, error) {
+	var lessons []domain.AcademicCourseLesson
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND topic_id = ?", topicID).Order("sequence_number ASC").Find(&lessons).Error
+	return lessons, err
+}
+
+func (r *GormCourseRepository) ListAcademicCourseLessonsByCourseVersion(ctx context.Context, courseVersionID uuid.UUID) ([]domain.AcademicCourseLesson, error) {
+	var lessons []domain.AcademicCourseLesson
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_version_id = ?", courseVersionID).Order("sequence_number ASC").Find(&lessons).Error
+	return lessons, err
+}
+
+func (r *GormCourseRepository) ReorderAcademicCourseLessons(ctx context.Context, topicID uuid.UUID, lessonIDs []uuid.UUID) error {
+	return r.dbFromCtx(ctx).Transaction(func(tx *gorm.DB) error {
+		for i, lessonID := range lessonIDs {
+			if err := tx.Model(&domain.AcademicCourseLesson{}).
+				Where("id = ? AND topic_id = ? AND deleted_at IS NULL", lessonID, topicID).
+				Update("sequence_number", i+1).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// ============================================================================
+// Academic Course Lesson Contents
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicCourseLessonContent(ctx context.Context, content *domain.AcademicCourseLessonContent) error {
+	return r.dbFromCtx(ctx).Create(content).Error
+}
+
+func (r *GormCourseRepository) GetAcademicCourseLessonContent(ctx context.Context, lessonID uuid.UUID) (*domain.AcademicCourseLessonContent, error) {
+	var content domain.AcademicCourseLessonContent
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND lesson_id = ?", lessonID).First(&content).Error
+	if err != nil {
+		return nil, err
+	}
+	return &content, nil
+}
+
+func (r *GormCourseRepository) UpdateAcademicCourseLessonContent(ctx context.Context, content *domain.AcademicCourseLessonContent) error {
+	return r.dbFromCtx(ctx).Save(content).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicCourseLessonContent(ctx context.Context, lessonID uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicCourseLessonContent{}).Where("lesson_id = ?", lessonID).Update("deleted_at", time.Now()).Error
+}
+
+// ============================================================================
+// Academic Course Resources
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicCourseResource(ctx context.Context, resource *domain.AcademicCourseResource) error {
+	return r.dbFromCtx(ctx).Create(resource).Error
+}
+
+func (r *GormCourseRepository) GetAcademicCourseResourceByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseResource, error) {
+	var resource domain.AcademicCourseResource
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&resource, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &resource, nil
+}
+
+func (r *GormCourseRepository) UpdateAcademicCourseResource(ctx context.Context, resource *domain.AcademicCourseResource) error {
+	return r.dbFromCtx(ctx).Save(resource).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicCourseResource(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicCourseResource{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListAcademicCourseResources(ctx context.Context, courseVersionID uuid.UUID, topicID, lessonID *uuid.UUID) ([]domain.AcademicCourseResource, error) {
+	var resources []domain.AcademicCourseResource
+	q := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_version_id = ?", courseVersionID)
+
+	if topicID != nil {
+		q = q.Where("topic_id = ?", *topicID)
+	}
+	if lessonID != nil {
+		q = q.Where("lesson_id = ?", *lessonID)
+	}
+
+	err := q.Order("sequence_number ASC").Find(&resources).Error
+	return resources, err
+}
+
+// ============================================================================
+// Academic Media Assets
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicMediaAsset(ctx context.Context, asset *domain.AcademicMediaAsset) error {
+	return r.dbFromCtx(ctx).Create(asset).Error
+}
+
+func (r *GormCourseRepository) GetAcademicMediaAssetByID(ctx context.Context, id uuid.UUID) (*domain.AcademicMediaAsset, error) {
+	var asset domain.AcademicMediaAsset
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&asset, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &asset, nil
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicMediaAsset(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicMediaAsset{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+// ============================================================================
+// Academic Course Assessments
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicCourseAssessment(ctx context.Context, assessment *domain.AcademicCourseAssessment) error {
+	return r.dbFromCtx(ctx).Create(assessment).Error
+}
+
+func (r *GormCourseRepository) GetAcademicCourseAssessmentByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseAssessment, error) {
+	var assessment domain.AcademicCourseAssessment
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&assessment, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &assessment, nil
+}
+
+func (r *GormCourseRepository) UpdateAcademicCourseAssessment(ctx context.Context, assessment *domain.AcademicCourseAssessment) error {
+	return r.dbFromCtx(ctx).Save(assessment).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicCourseAssessment(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicCourseAssessment{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListAcademicCourseAssessments(ctx context.Context, courseVersionID uuid.UUID, topicID, lessonID *uuid.UUID) ([]domain.AcademicCourseAssessment, error) {
+	var assessments []domain.AcademicCourseAssessment
+	q := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_version_id = ?", courseVersionID)
+
+	if topicID != nil {
+		q = q.Where("topic_id = ?", *topicID)
+	}
+	if lessonID != nil {
+		q = q.Where("lesson_id = ?", *lessonID)
+	}
+
+	err := q.Order("sequence_number ASC").Find(&assessments).Error
+	return assessments, err
+}
+
+// ============================================================================
+// Academic Course Questions
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicCourseQuestion(ctx context.Context, question *domain.AcademicCourseQuestion) error {
+	return r.dbFromCtx(ctx).Create(question).Error
+}
+
+func (r *GormCourseRepository) GetAcademicCourseQuestionByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseQuestion, error) {
+	var question domain.AcademicCourseQuestion
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&question, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &question, nil
+}
+
+func (r *GormCourseRepository) UpdateAcademicCourseQuestion(ctx context.Context, question *domain.AcademicCourseQuestion) error {
+	return r.dbFromCtx(ctx).Save(question).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicCourseQuestion(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicCourseQuestion{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListAcademicCourseQuestions(ctx context.Context, courseVersionID uuid.UUID) ([]domain.AcademicCourseQuestion, error) {
+	var questions []domain.AcademicCourseQuestion
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND course_version_id = ?", courseVersionID).Order("created_at DESC").Find(&questions).Error
+	return questions, err
+}
+
+// ============================================================================
+// Academic Course Question Options
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicCourseQuestionOption(ctx context.Context, option *domain.AcademicCourseQuestionOption) error {
+	return r.dbFromCtx(ctx).Create(option).Error
+}
+
+func (r *GormCourseRepository) GetAcademicCourseQuestionOptionByID(ctx context.Context, id uuid.UUID) (*domain.AcademicCourseQuestionOption, error) {
+	var option domain.AcademicCourseQuestionOption
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&option, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &option, nil
+}
+
+func (r *GormCourseRepository) UpdateAcademicCourseQuestionOption(ctx context.Context, option *domain.AcademicCourseQuestionOption) error {
+	return r.dbFromCtx(ctx).Save(option).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicCourseQuestionOption(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicCourseQuestionOption{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListAcademicCourseQuestionOptionsByQuestion(ctx context.Context, questionID uuid.UUID) ([]domain.AcademicCourseQuestionOption, error) {
+	var options []domain.AcademicCourseQuestionOption
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND question_id = ?", questionID).Order("sequence_number ASC").Find(&options).Error
+	return options, err
+}
+
+// ============================================================================
+// Academic Assessment Questions
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicAssessmentQuestion(ctx context.Context, aq *domain.AcademicAssessmentQuestion) error {
+	return r.dbFromCtx(ctx).Create(aq).Error
+}
+
+func (r *GormCourseRepository) GetAcademicAssessmentQuestionByID(ctx context.Context, id uuid.UUID) (*domain.AcademicAssessmentQuestion, error) {
+	var aq domain.AcademicAssessmentQuestion
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&aq, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &aq, nil
+}
+
+func (r *GormCourseRepository) UpdateAcademicAssessmentQuestion(ctx context.Context, aq *domain.AcademicAssessmentQuestion) error {
+	return r.dbFromCtx(ctx).Save(aq).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicAssessmentQuestion(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicAssessmentQuestion{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListAcademicAssessmentQuestionsByAssessment(ctx context.Context, assessmentID uuid.UUID) ([]domain.AcademicAssessmentQuestion, error) {
+	var aqs []domain.AcademicAssessmentQuestion
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND assessment_id = ?", assessmentID).Order("sequence_number ASC").Find(&aqs).Error
+	return aqs, err
+}
+
+// ============================================================================
+// Programs
+// ============================================================================
+
+func (r *GormCourseRepository) CreateProgram(ctx context.Context, program *domain.Program) error {
+	return r.dbFromCtx(ctx).Create(program).Error
+}
+
+func (r *GormCourseRepository) GetProgramByID(ctx context.Context, id uuid.UUID) (*domain.Program, error) {
+	var program domain.Program
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&program, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &program, nil
+}
+
+func (r *GormCourseRepository) GetProgramByCode(ctx context.Context, code string) (*domain.Program, error) {
+	var program domain.Program
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND LOWER(code) = LOWER(?)", code).First(&program).Error
+	if err != nil {
+		return nil, err
+	}
+	return &program, nil
+}
+
+func (r *GormCourseRepository) UpdateProgram(ctx context.Context, program *domain.Program) error {
+	return r.dbFromCtx(ctx).Save(program).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteProgram(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.Program{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) PermanentDeleteProgram(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Unscoped().Delete(&domain.Program{}, id).Error
+}
+
+func (r *GormCourseRepository) ListPrograms(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.Program, int64, error) {
+	var programs []domain.Program
+	var total int64
+
+	q := r.dbFromCtx(ctx).Model(&domain.Program{}).Where("deleted_at IS NULL")
+	for k, v := range filters {
+		switch k {
+		case "status":
+			q = q.Where("status = ?", v)
+		case "search":
+			searchPattern := "%" + v.(string) + "%"
+			q = q.Where("(LOWER(code) LIKE LOWER(?) OR LOWER(name) LIKE LOWER(?))", searchPattern, searchPattern)
+		default:
+			q = q.Where(k+" = ?", v)
+		}
+	}
+
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := q.Offset(offset).Limit(limit).Order("display_order ASC, name ASC").Find(&programs).Error; err != nil {
+		return nil, 0, err
+	}
+	return programs, total, nil
+}
+
+// ============================================================================
+// Grade Levels
+// ============================================================================
+
+func (r *GormCourseRepository) CreateGradeLevel(ctx context.Context, gradeLevel *domain.GradeLevel) error {
+	return r.dbFromCtx(ctx).Create(gradeLevel).Error
+}
+
+func (r *GormCourseRepository) GetGradeLevelByID(ctx context.Context, id uuid.UUID) (*domain.GradeLevel, error) {
+	var gradeLevel domain.GradeLevel
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&gradeLevel, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &gradeLevel, nil
+}
+
+func (r *GormCourseRepository) UpdateGradeLevel(ctx context.Context, gradeLevel *domain.GradeLevel) error {
+	return r.dbFromCtx(ctx).Save(gradeLevel).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteGradeLevel(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.GradeLevel{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) PermanentDeleteGradeLevel(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Unscoped().Where("id = ?", id).Delete(&domain.GradeLevel{}).Error
+}
+
+func (r *GormCourseRepository) ListGradeLevels(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.GradeLevel, int64, error) {
+	var gradeLevels []domain.GradeLevel
+	var total int64
+
+	q := r.dbFromCtx(ctx).Model(&domain.GradeLevel{}).Where("deleted_at IS NULL")
+	for k, v := range filters {
+		switch k {
+		case "status":
+			q = q.Where("status = ?", v)
+		case "search":
+			searchPattern := "%" + v.(string) + "%"
+			q = q.Where("(LOWER(name) LIKE LOWER(?))", searchPattern)
+		default:
+			q = q.Where(k+" = ?", v)
+		}
+	}
+
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := q.Offset(offset).Limit(limit).Order("sequence_number ASC, name ASC").Find(&gradeLevels).Error; err != nil {
+		return nil, 0, err
+	}
+	return gradeLevels, total, nil
+}
+
+// ============================================================================
+// Academic Grade Levels
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicGradeLevel(ctx context.Context, gradeLevel *domain.AcademicGradeLevel) error {
+	return r.dbFromCtx(ctx).Create(gradeLevel).Error
+}
+
+func (r *GormCourseRepository) GetAcademicGradeLevelByID(ctx context.Context, id uuid.UUID) (*domain.AcademicGradeLevel, error) {
+	var gradeLevel domain.AcademicGradeLevel
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&gradeLevel, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &gradeLevel, nil
+}
+
+func (r *GormCourseRepository) GetAcademicGradeLevelByCode(ctx context.Context, code string) (*domain.AcademicGradeLevel, error) {
+	var gradeLevel domain.AcademicGradeLevel
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND LOWER(code) = LOWER(?)", code).First(&gradeLevel).Error
+	if err != nil {
+		return nil, err
+	}
+	return &gradeLevel, nil
+}
+
+func (r *GormCourseRepository) UpdateAcademicGradeLevel(ctx context.Context, gradeLevel *domain.AcademicGradeLevel) error {
+	return r.dbFromCtx(ctx).Save(gradeLevel).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicGradeLevel(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicGradeLevel{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) PermanentDeleteAcademicGradeLevel(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Unscoped().Where("id = ?", id).Delete(&domain.AcademicGradeLevel{}).Error
+}
+
+func (r *GormCourseRepository) ListAcademicGradeLevels(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.AcademicGradeLevel, int64, error) {
+	var gradeLevels []domain.AcademicGradeLevel
+	var total int64
+
+	q := r.dbFromCtx(ctx).Model(&domain.AcademicGradeLevel{}).Where("deleted_at IS NULL")
+	for k, v := range filters {
+		switch k {
+		case "academic_level_id":
+			q = q.Where("academic_level_id = ?", v)
+		case "status":
+			q = q.Where("status = ?", v)
+		case "search":
+			searchPattern := "%" + v.(string) + "%"
+			q = q.Where("(LOWER(name) LIKE LOWER(?))", searchPattern)
+		default:
+			q = q.Where(k+" = ?", v)
+		}
+	}
+
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := q.Offset(offset).Limit(limit).Order("sequence_number ASC, name ASC").Find(&gradeLevels).Error; err != nil {
+		return nil, 0, err
+	}
+	return gradeLevels, total, nil
+}
+
+func (r *GormCourseRepository) ListAcademicGradeLevelsByAcademicLevel(ctx context.Context, academicLevelID uuid.UUID) ([]domain.AcademicGradeLevel, error) {
+	var gradeLevels []domain.AcademicGradeLevel
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND academic_level_id = ?", academicLevelID).Order("sequence_number ASC, name ASC").Find(&gradeLevels).Error
+	return gradeLevels, err
+}
+
+// ============================================================================
+// Academic Levels
+// ============================================================================
+
+func (r *GormCourseRepository) CreateAcademicLevel(ctx context.Context, level *domain.AcademicLevel) error {
+	return r.dbFromCtx(ctx).Create(level).Error
+}
+
+func (r *GormCourseRepository) GetAcademicLevelByID(ctx context.Context, id uuid.UUID) (*domain.AcademicLevel, error) {
+	var level domain.AcademicLevel
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL").First(&level, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &level, nil
+}
+
+func (r *GormCourseRepository) UpdateAcademicLevel(ctx context.Context, level *domain.AcademicLevel) error {
+	return r.dbFromCtx(ctx).Save(level).Error
+}
+
+func (r *GormCourseRepository) SoftDeleteAcademicLevel(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Model(&domain.AcademicLevel{}).Where("id = ?", id).Update("deleted_at", time.Now()).Error
+}
+
+func (r *GormCourseRepository) ListAcademicLevelsByProgram(ctx context.Context, programID uuid.UUID) ([]domain.AcademicLevel, error) {
+	var levels []domain.AcademicLevel
+	err := r.dbFromCtx(ctx).Where("deleted_at IS NULL AND program_id = ?", programID).Order("display_order ASC, name ASC").Find(&levels).Error
+	return levels, err
+}
+
+func (r *GormCourseRepository) ListAcademicLevels(ctx context.Context, offset, limit int, filters map[string]interface{}) ([]domain.AcademicLevel, int64, error) {
+	var levels []domain.AcademicLevel
+	var total int64
+
+	q := r.dbFromCtx(ctx).Model(&domain.AcademicLevel{}).Where("deleted_at IS NULL")
+	for k, v := range filters {
+		switch k {
+		case "program_id":
+			q = q.Where("program_id = ?", v)
+		case "status":
+			q = q.Where("status = ?", v)
+		case "search":
+			searchPattern := "%" + v.(string) + "%"
+			q = q.Where("(LOWER(code) LIKE LOWER(?) OR LOWER(name) LIKE LOWER(?))", searchPattern, searchPattern)
+		default:
+			q = q.Where(k+" = ?", v)
+		}
+	}
+
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := q.Offset(offset).Limit(limit).Order("display_order ASC, name ASC").Find(&levels).Error; err != nil {
+		return nil, 0, err
+	}
+	return levels, total, nil
+}
+
+// PermanentDeleteAcademicLevel permanently deletes an academic level (hard delete).
+func (r *GormCourseRepository) PermanentDeleteAcademicLevel(ctx context.Context, id uuid.UUID) error {
+	return r.dbFromCtx(ctx).Unscoped().Where("id = ?", id).Delete(&domain.AcademicLevel{}).Error
+}
+
+// ListProgramsByAcademicYear lists programs associated with a specific academic year
+// through learner academic enrollments.
+func (r *GormCourseRepository) ListProgramsByAcademicYear(ctx context.Context, academicYearID uuid.UUID) ([]domain.Program, error) {
+	var programs []domain.Program
+	err := r.dbFromCtx(ctx).
+		Table("programs p").
+		Select("DISTINCT p.*").
+		Joins("JOIN learner_academic_enrollments lae ON lae.program_id = p.id").
+		Where("lae.academic_year_id = ? AND p.deleted_at IS NULL AND lae.deleted_at IS NULL", academicYearID).
+		Order("p.display_order ASC, p.name ASC").
+		Find(&programs).Error
+	return programs, err
 }

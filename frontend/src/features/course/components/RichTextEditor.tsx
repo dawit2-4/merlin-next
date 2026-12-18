@@ -7,7 +7,7 @@ import Underline from "@tiptap/extension-underline";
 import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
 import Youtube from "@tiptap/extension-youtube";
-import Table from "@tiptap/extension-table";
+import { Table } from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
 import TableHeader from "@tiptap/extension-table-header";
 import TableCell from "@tiptap/extension-table-cell";
@@ -73,6 +73,10 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
+        // TipTap v3 StarterKit bundles Link and Underline; both are added
+        // explicitly below with custom configuration.
+        link: false,
+        underline: false,
       }),
       Underline,
       Link.configure({
@@ -108,7 +112,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
     if (editor && value !== previousValue.current) {
       previousValue.current = value;
       const current = editor.getHTML();
-      if (current !== value) editor.commands.setContent(value || "", false);
+      if (current !== value) editor.commands.setContent(value || "", { emitUpdate: false });
     }
   }, [editor, value]);
 
